@@ -9,52 +9,38 @@
  * → 工具行（内容计数 + 搜索）→ 文档行列表 → 底部（加载更多 / 没有更多内容了）。
  */
 
-import type { KnowledgeBaseRuntime } from './KnowledgeBaseRoutes';
-import type { KnowledgeBaseDocument } from '../types';
-import DocumentFileIcon, { FILE_FOLDER_ICON } from '../components/kb/DocumentFileIcon';
-import KnowledgeBaseEmptyState from '../components/kb/KnowledgeBaseEmptyState';
-import KnowledgeBaseQueuePanel from '../components/kb/KnowledgeBaseQueuePanel';
-import KnowledgeBaseUploadModal from '../components/kb/KnowledgeBaseUploadModal';
-import KnowledgeBaseTextModal from '../components/kb/KnowledgeBaseTextModal';
-import AddMaterialIcon from '../assets/svgs/file-add.svg?component';
-import QueueIcon from '../assets/svgs/file-queue.svg?component';
-import ReparseIcon from '../assets/svgs/file-reparse.svg?component';
-import SortAscIcon from '../assets/svgs/file-sort-asc.svg?component';
-import SortDescIcon from '../assets/svgs/file-sort-desc.svg?component';
-import { useKnowledgeBaseDocuments } from '../hooks/useKnowledgeBaseDocuments';
-import { useKnowledgeBaseQueue } from '../hooks/useKnowledgeBaseQueue';
-import { useKnowledgeBaseDocumentDelete } from '../hooks/useKnowledgeBaseDocumentDelete';
-import { useKnowledgeBaseDocumentReparse } from '../hooks/useKnowledgeBaseDocumentReparse';
-import { useKnowledgeBaseUpload } from '../hooks/useKnowledgeBaseUpload';
-import type { KnowledgeBaseUploadFile } from '../hooks/useKnowledgeBaseUpload';
-import { interpolateI18n } from '../utils/knowledgeBaseUtils';
-import KnowledgeBaseAvatar from '../components/KnowledgeBaseAvatar';
-import { AppIcon, AsyncBoundary, ConfirmModal, MoreMenu } from '@aionui/ui';
-import { Button, Input, Message } from '@arco-design/web-react';
+import type { KnowledgeBaseRuntime } from '../KnowledgeBaseRoutes';
+import type { KnowledgeBaseDocument } from '../../types';
+import DocumentFileIcon, { FILE_FOLDER_ICON } from '../../components/kb/DocumentFileIcon';
+import KnowledgeBaseDocumentList from '../../components/KnowledgeBaseDocumentList';
+import KnowledgeBaseQueuePanel from '../../components/kb/KnowledgeBaseQueuePanel';
+import KnowledgeBaseUploadModal from '../../components/kb/KnowledgeBaseUploadModal';
+import KnowledgeBaseTextModal from '../../components/kb/KnowledgeBaseTextModal';
+import AddMaterialIcon from '../../assets/svgs/file-add.svg?component';
+import QueueIcon from '../../assets/svgs/file-queue.svg?component';
+import ReparseIcon from '../../assets/svgs/file-reparse.svg?component';
+import { useKnowledgeBaseDocuments } from '../../hooks/useKnowledgeBaseDocuments';
+import { useKnowledgeBaseQueue } from '../../hooks/useKnowledgeBaseQueue';
+import { useKnowledgeBaseDocumentDelete } from '../../hooks/useKnowledgeBaseDocumentDelete';
+import { useKnowledgeBaseDocumentReparse } from '../../hooks/useKnowledgeBaseDocumentReparse';
+import { useKnowledgeBaseUpload } from '../../hooks/useKnowledgeBaseUpload';
+import type { KnowledgeBaseUploadFile } from '../../hooks/useKnowledgeBaseUpload';
+import KnowledgeBaseAvatar from '../../components/KnowledgeBaseAvatar';
+import { AppIcon, ConfirmModal, MoreMenu } from '@aionui/ui';
+import { Button, Message } from '@arco-design/web-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useAppRuntime } from '../AppContext';
-import styles from './KnowledgeBaseDetailPage.module.css';
+import styles from './index.module.css';
 
 export type KnowledgeBaseDetailPageProps = {
   /** 页面级共享状态与回调，由路由层从 Context 取。 */
   runtime: KnowledgeBaseRuntime;
 };
 
-/**
- * 文档更新时间截到分钟显示（设计稿形如 `2025-08-29 12:18`）。
- *
- * 数据层保留接口原样字符串（`2026-11-17 15:09:47.0`），只在视图层格式化；
- * 兼容后端将来改成带 `T` 的 ISO 形式（`2026-11-17T15:09:47`）。
- */
-const formatUpdatedAt = (value: string): string => value.replace('T', ' ').slice(0, 16);
-
 const KnowledgeBaseDetailPage: React.FC<KnowledgeBaseDetailPageProps> = ({ runtime }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // shell 路由跳转（跨进程，去「问知识库」页）；微应用内返回用上面的 react-router navigate。
-  const { navigate: shellNavigate } = useAppRuntime();
   const { knowledgeBaseId } = useParams<{ knowledgeBaseId: string }>();
   const [searching, setSearching] = useState(false);
   const [uploadVisible, setUploadVisible] = useState(false);
@@ -77,22 +63,6 @@ const KnowledgeBaseDetailPage: React.FC<KnowledgeBaseDetailPageProps> = ({ runti
     sortOrder,
     toggleSortOrder,
   } = useKnowledgeBaseDocuments(knowledgeBaseId);
-
-  /*
-   * 收起搜索 —— 清空搜索词并关掉搜索框。
-   *
-   * 对应设计稿的「清除搜索」按钮（`clear-search`：清空 + 收起）。
-   * 只清词不收起的话，搜索框会一直占着工具行的位置，用户没法回到普通视图。
-   */
-  const closeSearch = useCallback(() => {
-    setKeyword('');
-    setSearching(false);
-  }, [setKeyword]);
-
-  const sortLabel =
-    sortOrder === 'desc'
-      ? t('settings.knowledgeBaseDetailSortDesc', { defaultValue: '按创建时间排序（最新在前）' })
-      : t('settings.knowledgeBaseDetailSortAsc', { defaultValue: '按创建时间排序（最早在前）' });
 
   /*
    * 文件处理队列 —— 独立请求文档列表接口，取行上的 `progress`。
@@ -384,7 +354,7 @@ const KnowledgeBaseDetailPage: React.FC<KnowledgeBaseDetailPageProps> = ({ runti
           type='primary'
           className={styles.askButton}
           disabled={!knowledgeBase}
-          onClick={() => shellNavigate(`/kb-chat/${encodeURIComponent(knowledgeBaseId ?? '')}`)}
+          onClick={() => navigate(`/kb/${encodeURIComponent(knowledgeBaseId ?? '')}/ask`)}
           data-testid='kb-detail-ask'
         >
           {t('settings.knowledgeBaseDetailAsk', { defaultValue: '问知识库' })}
@@ -412,168 +382,46 @@ const KnowledgeBaseDetailPage: React.FC<KnowledgeBaseDetailPageProps> = ({ runti
           </div>
         </div>
 
-        <div className={styles.toolbar}>
-          <span className={styles.toolbarTitle} data-testid='kb-detail-count'>
-            {activeKeyword
-              ? t('settings.knowledgeBaseDetailSearchResults', { defaultValue: '搜索结果' })
-              : t('settings.knowledgeBaseDetailContent', { defaultValue: '内容' })}{' '}
-            ({total})
-          </span>
-          {searching ? (
-            <div className={styles.search}>
-              <AppIcon name='search' size={16} className={styles.searchIcon} />
-              <Input
-                value={keyword}
-                onChange={setKeyword}
-                placeholder={t('settings.knowledgeBaseDetailSearchPlaceholder', { defaultValue: '搜索文件' })}
-                onKeyDown={(event) => {
-                  // Esc 收起搜索 —— 与设计稿的「清除搜索」按钮同义。
-                  if (event.key === 'Escape') closeSearch();
-                }}
-                data-testid='kb-detail-search'
-              />
-              <Button
-                type='text'
-                className={styles.searchClose}
-                onClick={closeSearch}
-                aria-label={t('settings.knowledgeBaseClearSearch', { defaultValue: '清除搜索' })}
-                title={t('settings.knowledgeBaseClearSearch', { defaultValue: '清除搜索' })}
-                data-testid='kb-detail-search-close'
-              >
-                <AppIcon name='close-small' size={14} />
-              </Button>
-            </div>
-          ) : (
-            <Button
-              type='text'
-              className={styles.iconButton}
-              onClick={() => setSearching(true)}
-              aria-label={t('settings.knowledgeBaseDetailSearchPlaceholder', { defaultValue: '搜索文件' })}
-              data-testid='kb-detail-search-toggle'
-            >
-              <AppIcon name='search' size={16} />
-            </Button>
-          )}
-          <Button
-            type='text'
-            className={styles.iconButton}
-            onClick={toggleSortOrder}
-            aria-label={sortLabel}
-            title={sortLabel}
-            data-testid='kb-detail-sort'
-          >
-            {/* 图标随排序方向变化：降序（最新在前）用降序图标，升序反之。 */}
-            {sortOrder === 'desc' ? <SortDescIcon size={18} /> : <SortAscIcon size={18} />}
-          </Button>
-          <MoreMenu
-            items={addMaterialItems}
-            label={t('settings.knowledgeBaseDetailAddMaterial', { defaultValue: '添加资料' })}
-            onSelect={handleAddMaterial}
-            icon={<AddMaterialIcon size={18} />}
-            className={styles.iconButton}
-            data-testid='kb-detail-add-material'
-          />
-        </div>
-
-        <AsyncBoundary
-          loading={loading && documents.length === 0}
+        <KnowledgeBaseDocumentList
+          variant='detail'
+          documents={documents}
+          total={total}
+          loading={loading}
           error={error}
+          keyword={keyword}
+          activeKeyword={activeKeyword}
+          onKeywordChange={setKeyword}
+          searching={searching}
+          onSearchingChange={setSearching}
+          sortOrder={sortOrder}
+          onToggleSort={toggleSortOrder}
+          hasMore={hasMore}
+          onLoadMore={() => void loadMore()}
           onRetry={reload}
-          retryText={t('common.retry', { defaultValue: '重试' })}
-          errorContent={
-            <span data-testid='kb-detail-error'>
-              {t('settings.knowledgeBaseDetailLoadFailed', { defaultValue: '加载文档失败' })}
-            </span>
+          emptyAction={
+            <Button type='primary' onClick={openUpload} data-testid='kb-detail-empty-upload'>
+              {t('settings.knowledgeBaseDetailUploadFile', { defaultValue: '上传文件' })}
+            </Button>
           }
-          loadingContent={
-            <div className={styles.loading} data-testid='kb-detail-loading'>
-              {t('settings.knowledgeBaseDetailLoading', { defaultValue: '正在加载文档…' })}
-            </div>
-          }
-          isEmpty={documents.length === 0}
-          emptyContent={
-            <div className={styles.emptyState}>
-              <KnowledgeBaseEmptyState
-                title={
-                  activeKeyword
-                    ? t('settings.knowledgeBaseDetailNoResultsTitle', { defaultValue: '暂无搜索结果' })
-                    : t('settings.knowledgeBaseDetailEmptyTitle', { defaultValue: '添加第一份文档' })
-                }
-                description={
-                  activeKeyword
-                    ? t('settings.knowledgeBaseNoResultsBody', { defaultValue: '试试其他关键词，或清除搜索。' })
-                    : t('settings.knowledgeBaseDetailEmptyBody', {
-                        defaultValue: '上传文档后，即可在这里集中管理和使用知识。',
-                      })
-                }
-                action={
-                  activeKeyword ? undefined : (
-                    <Button type='primary' onClick={openUpload} data-testid='kb-detail-empty-upload'>
-                      {t('settings.knowledgeBaseDetailUploadFile', { defaultValue: '上传文件' })}
-                    </Button>
-                  )
-                }
-              />
-            </div>
-          }
-        >
-          <div data-testid='kb-document-list'>
-            {documents.map((doc) => (
-              <div key={doc.id} className={styles.row} data-testid={`kb-document-${doc.id}`}>
-                <span className={styles.rowName}>
-                  <DocumentFileIcon name={doc.name} type={doc.type} size={28} className={styles.rowIcon} />
-                  <span className={styles.rowNameText}>{doc.name}</span>
-                </span>
-                <span className={styles.rowMeta}>{doc.type}</span>
-                <span className={styles.rowMeta}>
-                  {interpolateI18n(
-                    t('settings.knowledgeBaseDetailRecords', { count: doc.records, defaultValue: '{{count}} 条数据' }),
-                    { count: doc.records }
-                  )}
-                </span>
-                <span className={styles.rowDate}>{formatUpdatedAt(doc.updatedAt)}</span>
-                <span className={styles.rowCreated}>{doc.createdAt}</span>
-                <MoreMenu
-                  items={documentMenuItems}
-                  label={`${doc.name} ${t('settings.knowledgeBaseDocumentMore', { defaultValue: '更多操作' })}`}
-                  onSelect={(key) => handleDocumentAction(key, doc)}
-                  className={styles.rowMore}
-                  data-testid={`kb-document-more-${doc.id}`}
-                />
-              </div>
-            ))}
-          </div>
-        </AsyncBoundary>
-
-        {documents.length > 0 ? (
-          hasMore ? (
-            <div className={styles.footer}>
-              <Button
-                type='secondary'
-                className={styles.loadMore}
-                loading={loading}
-                onClick={loadMore}
-                data-testid='kb-detail-load-more'
-              >
-                {t('settings.knowledgeBaseDetailLoadMore', { defaultValue: '加载更多' })}
-                <span className={styles.loadMoreHint}>
-                  {interpolateI18n(
-                    t('settings.knowledgeBaseDetailLoadMoreHint', {
-                      loaded: documents.length,
-                      total,
-                      defaultValue: '已加载 {{loaded}} / 共 {{total}}',
-                    }),
-                    { loaded: documents.length, total }
-                  )}
-                </span>
-              </Button>
-            </div>
-          ) : (
-            <div className={styles.end} data-testid='kb-detail-end'>
-              {t('settings.knowledgeBaseDetailNoMore', { defaultValue: '没有更多内容了' })}
-            </div>
-          )
-        ) : null}
+          renderAddMaterial={() => (
+            <MoreMenu
+              items={addMaterialItems}
+              label={t('settings.knowledgeBaseDetailAddMaterial', { defaultValue: '添加资料' })}
+              onSelect={handleAddMaterial}
+              icon={<AddMaterialIcon size={18} />}
+              className={styles.iconButton}
+              data-testid='kb-detail-add-material'
+            />
+          )}
+          renderRowMenu={(doc) => (
+            <MoreMenu
+              items={documentMenuItems}
+              label={`${doc.name} ${t('settings.knowledgeBaseDocumentMore', { defaultValue: '更多操作' })}`}
+              onSelect={(key) => handleDocumentAction(key, doc)}
+              data-testid={`kb-document-more-${doc.id}`}
+            />
+          )}
+        />
       </div>
 
       <KnowledgeBaseUploadModal

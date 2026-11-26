@@ -1,0 +1,67 @@
+/**
+ * 知识库首页 —— 删除确认弹窗的正文排版。
+ *
+ * 对齐设计稿 BadouWork-Desktop-Handoff 的 `.kb-delete-body`：
+ *   正文 14px/22px、次要色；库名用 `<strong>`（500 字重、正文色）；
+ *   列表左缩进 20px、条目之间留 8px。
+ *
+ * 颜色一律走语义 token —— 明暗两套由 shell 的主题变量提供。
+ */
+
+/*
+ * 删除弹窗的外壳 —— 让 Arco 的 Modal 长得像设计稿的 `.kb-dialog`：
+ * 标题在左上角（Arco 默认居中）、标题与正文之间没有分隔线（Arco 默认有一条）、
+ * 底部没有分隔线。
+ *
+ * 这些都是 Arco 的默认样式，只能用 !important 盖 —— 选择器已经比 Arco 的
+ * `.arco-modal-header .arco-modal-title` 更具体了，但 Arco 的那条规则带了
+ * 同样的属性且顺序在后，所以优先级上还得再压一层。
+ */
+.deleteModal :global(.arco-modal-header) {
+  height: auto !important;
+  padding: 20px 24px 0 !important;
+  border-bottom: none !important;
+}
+
+.deleteModal :global(.arco-modal-title) {
+  text-align: left !important;
+  font-size: 18px !important;
+  font-weight: 500;
+  color: var(--kb-heading);
+}
+
+.deleteModal :global(.arco-modal-content) {
+  padding: 12px 24px 24px !important;
+}
+
+.deleteModal :global(.arco-modal-footer) {
+  border-top: none !important;
+  padding: 0 24px 20px !important;
+}
+
+.deleteBody {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--kb-muted);
+}
+
+.deleteIntro {
+  margin: 0;
+}
+
+/* 库名 —— 设计稿里它是加粗的正文色。 */
+.deleteBody strong {
+  font-weight: 500;
+  color: var(--kb-heading);
+  overflow-wrap: anywhere;
+}
+
+.deleteList {
+  margin: 12px 0 0;
+  padding-left: 20px;
+}
+
+.deleteList li + li {
+  margin-top: 8px;
+}

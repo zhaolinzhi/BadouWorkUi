@@ -12,3 +12,4 @@ export { useKnowledgeBaseCreate } from './useKnowledgeBaseCreate';
 export { useKnowledgeBaseUpload } from './useKnowledgeBaseUpload';
 export { useKnowledgeBaseDocumentDelete } from './useKnowledgeBaseDocumentDelete';
 export { useKnowledgeBaseDocumentReparse } from './useKnowledgeBaseDocumentReparse';
+export { useKbChat } from './useKbChat';

@@ -155,7 +155,6 @@ const KnowledgeBaseGrid: React.FC<KnowledgeBaseGridProps> = ({
             onDelete={onDelete}
             onStartChat={onStartChat}
             readOnly={!isPersonal}
-            hideDelete={isPersonal}
           />
         ))}
       </div>

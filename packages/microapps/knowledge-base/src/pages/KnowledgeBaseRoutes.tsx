@@ -20,6 +20,7 @@
  */
 
 import type { KnowledgeBaseItem, KnowledgeBaseTab } from '../types';
+import KnowledgeBaseAskPage from './KnowledgeBaseAskPage';
 import KnowledgeBaseDetailPage from './KnowledgeBaseDetailPage';
 import KnowledgeBaseHomeTabs from './KnowledgeBaseHomeTabs';
 import { createMemoryRouter, useNavigate } from 'react-router-dom';
@@ -86,6 +87,12 @@ const KnowledgeBaseDetailRoute: React.FC = () => {
   return <KnowledgeBaseDetailPage runtime={runtime} />;
 };
 
+/** 问知识库页路由：props 全部来自 Context。 */
+const KnowledgeBaseAskRoute: React.FC = () => {
+  const runtime = useKnowledgeBaseRuntime();
+  return <KnowledgeBaseAskPage runtime={runtime} />;
+};
+
 /**
  * 路由表工厂。
  *
@@ -100,6 +107,7 @@ export function createRouter(_routerBase: string) {
     [
       { path: '/', element: <KnowledgeBaseHomeRoute /> },
       { path: '/kb/:knowledgeBaseId', element: <KnowledgeBaseDetailRoute /> },
+      { path: '/kb/:knowledgeBaseId/ask', element: <KnowledgeBaseAskRoute /> },
     ],
     { initialEntries: ['/'] }
   );

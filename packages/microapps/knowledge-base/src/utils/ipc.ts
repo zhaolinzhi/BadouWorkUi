@@ -26,6 +26,8 @@
  * - `fs.getImageBase64`         → `httpPost<string|null, { path; workspace? }>('/api/fs/image-base64')`
  * - `shell.openExternal`        → `httpPost<void, string>('/api/shell/open-external')`
  * - `acpConversation.getManagedAgents` → `httpGet<ManagedAgent[], void>('/api/agents/management')`
+ * - `kbChat.send` / `kbChat.abort`     → 主进程转发知识库问答的 SSE 流
+ * - `kbChat.streamChunk` / `streamEnd` / `streamError` → 主进程推回的流事件
  *
  * 注意:agent 目录的真实 window key 是 `acpConversation`(不是 `agents`),这里
  * 保留同名以便从 shell 复制过来的 `agentTypes` / `agentLogo` 调用形状不变。
@@ -75,6 +77,38 @@ export interface AcpConversationBridge {
   getManagedAgents: { invoke: (params?: void) => Promise<unknown[]> };
 }
 
+/**
+ * Align with `ipcBridge.kbChat` in
+ * `packages/desktop/src/common/adapter/ipcBridge.ts`.
+ *
+ * 知识库问答的 SSE 流：渲染进程发问题，主进程转成 SSE 请求并把增量内容
+ * 推回来。emitter 的 `on` 返回取消订阅函数（与 shell 侧用法一致）。
+ */
+export interface KbChatBridge {
+  send: {
+    invoke: InvokeFn<
+      {
+        requestId: string;
+        kbId: string;
+        question: string;
+        threadId: string;
+        token: string;
+        /** 选中的模型 code —— 问知识库页的模型下拉传进来。 */
+        modelCode?: string;
+      },
+      { requestId: string; ok: true } | { ok: false; message: string }
+    >;
+  };
+  abort: { invoke: InvokeFn<{ requestId: string }, { ok: true }> };
+  streamChunk: { on: (handler: (payload: { requestId: string; content: string }) => void) => () => void };
+  streamEnd: {
+    on: (handler: (payload: { requestId: string; reason: 'done' | 'aborted' | 'error' }) => void) => () => void;
+  };
+  streamError: {
+    on: (handler: (payload: { requestId: string; code: string; message: string }) => void) => () => void;
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Bridge-shape guards —— 一个「看起来像 invoke 的方法」就足以确认没有命中
 // 过期 / 半初始化的对象(间接 eval 分支在无 ipcBridge 时返回 undefined)。
@@ -98,6 +132,18 @@ const looksLikeShellBridge = (b: unknown): b is ShellBridge => {
 const looksLikeAcpConversationBridge = (b: unknown): b is AcpConversationBridge => {
   if (typeof b !== 'object' || b === null) return false;
   return typeof (b as { getManagedAgents?: { invoke?: unknown } }).getManagedAgents?.invoke === 'function';
+};
+
+const looksLikeKbChatBridge = (b: unknown): b is KbChatBridge => {
+  if (typeof b !== 'object' || b === null) return false;
+  const candidate = b as Partial<KbChatBridge>;
+  return (
+    typeof candidate.send?.invoke === 'function' &&
+    typeof candidate.abort?.invoke === 'function' &&
+    typeof candidate.streamChunk?.on === 'function' &&
+    typeof candidate.streamEnd?.on === 'function' &&
+    typeof candidate.streamError?.on === 'function'
+  );
 };
 
 const resolveDialog = createIpcResolver<DialogBridge>(
@@ -128,6 +174,13 @@ const resolveAcpConversation = createIpcResolver<AcpConversationBridge>(
     'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
 );
 
+const resolveKbChat = createIpcResolver<KbChatBridge>(
+  'kbChat',
+  looksLikeKbChatBridge,
+  '[knowledge-base microapp] ipcBridge.kbChat is unavailable. ' +
+    'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
+);
+
 /**
  * 便捷访问器,保持 shell 的静态 import 形状。属性访问
  * (`ipcBridge.dialog.showOpen.invoke(...)`)通过 getter 保留,调用方无需知道
@@ -145,6 +198,9 @@ export const ipcBridge = {
   },
   get acpConversation(): AcpConversationBridge {
     return resolveAcpConversation();
+  },
+  get kbChat(): KbChatBridge {
+    return resolveKbChat();
   },
 };
 

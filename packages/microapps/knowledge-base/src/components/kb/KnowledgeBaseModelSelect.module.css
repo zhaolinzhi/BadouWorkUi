@@ -1,0 +1,48 @@
+/**
+ * 模型选择器 —— 设计稿 composer 工具条上的「默认模型 ∨」。
+ *
+ * 几何对齐设计稿 `.kb-question-composer .selector`：
+ *   padding 0 4px、字号 caption（12px）、图标与文字间距 2px。
+ *
+ * 颜色一律走 `--kb-*` 语义 token（浅色/暗色两套在 default-color-scheme.css 里）。
+ */
+
+.trigger {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  height: 28px !important;
+  padding: 0 8px !important;
+  border-radius: 6px !important;
+  color: var(--kb-muted) !important;
+  font-size: 12px !important;
+  line-height: 20px !important;
+}
+
+.trigger:hover:not(:disabled) {
+  background: var(--kb-hover) !important;
+  color: var(--kb-heading) !important;
+}
+
+.trigger:disabled {
+  color: var(--kb-placeholder) !important;
+  cursor: not-allowed;
+}
+
+.icon {
+  flex: 0 0 14px;
+  color: currentColor;
+}
+
+.label {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: 0 0 12px;
+  color: currentColor;
+  opacity: 0.7;
+}

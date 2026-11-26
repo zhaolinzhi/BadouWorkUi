@@ -17,6 +17,7 @@ import AccountAppearanceIcon from './svg/account-appearance.svg?component';
 import AccountDarkIcon from './svg/account-dark.svg?component';
 import AccountLightIcon from './svg/account-light.svg?component';
 import AccountLogoutIcon from './svg/account-logout.svg?component';
+import AssistantBrandIcon from './svg/assistant-brand.svg?component';
 import ChevronDownIcon from './svg/chevron-down.svg?component';
 import ModelSelectorIcon from './svg/model-selector.svg?component';
 import NavAppMarketIcon from './svg/nav-app-market.svg?component';
@@ -36,6 +37,7 @@ export const CUSTOM_ICON_MAP = {
   'account-dark': AccountDarkIcon,
   'account-light': AccountLightIcon,
   'account-logout': AccountLogoutIcon,
+  'assistant-brand': AssistantBrandIcon,
   'chevron-down': ChevronDownIcon,
   'model-selector': ModelSelectorIcon,
   'nav-app-market': NavAppMarketIcon,

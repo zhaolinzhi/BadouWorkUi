@@ -44,6 +44,18 @@ vi.mock('../../AppContext', () => ({
   useAppRuntime: () => ({ token: 'test-token', navigate: shellNavigate }),
 }));
 
+// 问知识库页会挂 SSE 监听，问答流本身由 useKbChat 的单测覆盖，这里 stub 掉。
+vi.mock('../../hooks/useKbChat', () => ({
+  useKbChat: () => ({
+    status: 'idle',
+    messages: [],
+    send: vi.fn(),
+    regenerate: vi.fn(),
+    abort: vi.fn(),
+    reset: vi.fn(),
+  }),
+}));
+
 const { createRouter, KnowledgeBaseRuntimeProvider } = await import('../KnowledgeBaseRoutes');
 
 const jsonResponse = (body: unknown) =>
@@ -98,6 +110,26 @@ describe('知识库路由', () => {
     fireEvent.click(screen.getByTestId('kb-card-p-1'));
 
     expect(router.state.location.pathname).toBe('/kb/p-1');
+  });
+
+  it('详情页的「问知识库」进入微应用内的 /kb/:id/ask 路由', async () => {
+    const router = createRouter('/');
+    render(
+      <KnowledgeBaseRuntimeProvider value={runtime}>
+        <RouterProvider router={router} />
+      </KnowledgeBaseRuntimeProvider>
+    );
+
+    fireEvent.click(screen.getByTestId('kb-card-p-1'));
+    expect(router.state.location.pathname).toBe('/kb/p-1');
+
+    // 详情页里的「问知识库」按钮（详情页路由渲染出来的）。
+    fireEvent.click(await screen.findByTestId('kb-detail-ask'));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/kb/p-1/ask'));
+    expect(screen.getByTestId('kb-ask')).toBeTruthy();
+    // 微应用内跳转 —— 不该再走 shell 的 navigate。
+    expect(shellNavigate).not.toHaveBeenCalled();
   });
 
   it('详情页在知识库被删除后回到首页', async () => {

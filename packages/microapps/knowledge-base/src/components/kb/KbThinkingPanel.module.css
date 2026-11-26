@@ -1,0 +1,76 @@
+/**
+ * 思考过程折叠面板 —— 视觉对齐 shell 主聊天的 MessageThinking。
+ *
+ * 颜色一律走 `--kb-*` 语义 token（浅色/暗色两套在 default-color-scheme.css 里）。
+ */
+
+.container {
+  border: 1px solid var(--kb-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  background: var(--kb-app-bg);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+  text-align: left;
+}
+
+.header:hover {
+  color: var(--kb-heading);
+}
+
+.headerIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
+.summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arrow {
+  flex: 0 0 12px;
+  transition: transform 0.2s ease;
+  color: var(--kb-muted);
+}
+
+.arrowExpanded {
+  transform: rotate(90deg);
+}
+
+.body {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.2s ease;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--kb-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bodyOpen {
+  max-height: 320px;
+  overflow: auto;
+  margin-top: 8px;
+}

@@ -8,6 +8,7 @@ import type { Message } from '@arco-design/web-react';
 import type { KnowledgeBaseItem } from '../types';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useKnowledgeBaseDelete } from './useKnowledgeBaseDelete';
 
 /**
  * Arco 把 `Message.useMessage()` 返回值里的方法全标成可选(`error?:` …),
@@ -53,6 +54,9 @@ export const useKnowledgeBaseEditor = ({
   message,
 }: UseKnowledgeBaseEditorParams) => {
   const { t } = useTranslation();
+
+  /** 删除知识库 —— 真调后端接口（`delete.do`）。 */
+  const { remove: deleteKnowledgeBase, deleting: deletingKnowledgeBase } = useKnowledgeBaseDelete();
 
   const [editVisible, setEditVisible] = useState(false);
   const [editName, setEditName] = useState('');
@@ -181,22 +185,25 @@ export const useKnowledgeBaseEditor = ({
   const handleDeleteConfirm = useCallback(async () => {
     if (!activeKnowledgeBase) return;
 
-    try {
-      // TODO: API - 调用后端接口删除知识库
-      //   await ipcBridge.knowledgeBase.delete.invoke({ id: activeKnowledgeBase.id });
-      if (activeKnowledgeBase.isShared) {
-        setSharedItems((prev) => prev.filter((it) => it.id !== activeKnowledgeBase.id));
-      } else {
-        setPersonalItems((prev) => prev.filter((it) => it.id !== activeKnowledgeBase.id));
-      }
-      setDeleteConfirmVisible(false);
-      setEditVisible(false);
-      message.success(t('common.success', { defaultValue: 'Success' }));
-    } catch (error) {
-      console.error('Failed to delete knowledge base:', error);
-      message.error(t('common.failed', { defaultValue: 'Failed' }));
+    /*
+     * 真调后端删除接口 —— 失败就不动本地列表，
+     * 弹窗也留着（错误显示在弹窗里），让用户能直接重试。
+     */
+    const ok = await deleteKnowledgeBase(activeKnowledgeBase.id);
+    if (!ok) {
+      message.error(t('settings.knowledgeBaseDeleteFailed', { defaultValue: '删除失败，请稍后重试' }));
+      return;
     }
-  }, [activeKnowledgeBase, message, setPersonalItems, setSharedItems, t]);
+
+    if (activeKnowledgeBase.isShared) {
+      setSharedItems((prev) => prev.filter((it) => it.id !== activeKnowledgeBase.id));
+    } else {
+      setPersonalItems((prev) => prev.filter((it) => it.id !== activeKnowledgeBase.id));
+    }
+    setDeleteConfirmVisible(false);
+    setEditVisible(false);
+    message.success(t('settings.knowledgeBaseDeleteSuccess', { defaultValue: '知识库已删除' }));
+  }, [activeKnowledgeBase, deleteKnowledgeBase, message, setPersonalItems, setSharedItems, t]);
 
   return {
     editVisible,
@@ -216,6 +223,8 @@ export const useKnowledgeBaseEditor = ({
     isCreating,
     deleteConfirmVisible,
     setDeleteConfirmVisible,
+    /** 删除请求进行中 —— 确认按钮转 loading。 */
+    deletingKnowledgeBase,
     promptViewMode,
     setPromptViewMode,
     handleEdit,

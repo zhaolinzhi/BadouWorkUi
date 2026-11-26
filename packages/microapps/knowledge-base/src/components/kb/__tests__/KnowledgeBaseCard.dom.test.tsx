@@ -79,13 +79,18 @@ describe('KnowledgeBaseCard', () => {
     expect(onOpen).toHaveBeenCalledWith(baseItem);
   });
 
-  it('菜单里的「对话」调用 onStartChat,不会触发 onOpen', () => {
+  it('菜单里的「问知识库」调用 onStartChat,不会触发 onOpen', () => {
     const onStartChat = vi.fn();
     const onOpen = vi.fn();
     render(<KnowledgeBaseCard item={baseItem} onOpen={onOpen} onStartChat={onStartChat} />);
 
     fireEvent.click(screen.getByTestId('btn-kb-more-kb-1'));
-    fireEvent.click(screen.getByTestId('kb-menu-chat-kb-1'));
+    const chat = screen.getByTestId('kb-menu-chat-kb-1');
+    expect(chat.textContent).toBe('问知识库');
+    // 不带图标 —— 菜单项靠文字说明
+    expect(chat.querySelector('svg')).toBeNull();
+
+    fireEvent.click(chat);
 
     expect(onStartChat).toHaveBeenCalledWith(baseItem);
     expect(onOpen).not.toHaveBeenCalled();
@@ -102,15 +107,25 @@ describe('KnowledgeBaseCard', () => {
     expect(onOpen).toHaveBeenCalledWith({ ...baseItem, source: 'user' });
   });
 
-  it('个人库不暴露删除项', () => {
+  it('个人库的菜单里有红色的「删除」项,点击走 onDelete', () => {
+    const onDelete = vi.fn();
     render(
-      <KnowledgeBaseCard item={{ ...baseItem, source: 'user' }} onOpen={vi.fn()} onStartChat={vi.fn()} hideDelete />
+      <KnowledgeBaseCard
+        item={{ ...baseItem, source: 'user' }}
+        onOpen={vi.fn()}
+        onStartChat={vi.fn()}
+        onDelete={onDelete}
+      />
     );
 
     fireEvent.click(screen.getByTestId('btn-kb-more-kb-1'));
+    const del = screen.getByTestId('kb-menu-delete-kb-1');
+    expect(del.textContent).toBe('删除');
+    // 危险项走 text-danger-6 —— 红色
+    expect(del.className).toContain('text-danger-6');
 
-    expect(screen.queryByTestId('kb-menu-delete-kb-1')).toBeNull();
-    expect(screen.getByTestId('kb-menu-open-kb-1')).toBeTruthy();
+    fireEvent.click(del);
+    expect(onDelete).toHaveBeenCalledWith({ ...baseItem, source: 'user' });
   });
 
   it('共享库是只读的:菜单里没有「打开知识库」与删除', () => {

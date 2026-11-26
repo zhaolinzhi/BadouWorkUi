@@ -1,0 +1,468 @@
+/**
+ * 「问知识库」页面 —— 对齐设计稿 BadouWork-Desktop-Handoff 的 `.kb-ask`。
+ *
+ * 几何：
+ *   .kb-ask            左右两栏 flex,撑满高度
+ *   .kb-doc-panel      左栏 360px（窄屏 288px），右边一条分隔线
+ *   .kb-question-main  右栏 flex:1，内容宽 min(800px, 100%) 居中
+ *   .kb-question-body  标题栏下 24px，问答流与输入框之间 24px
+ *
+ * 颜色一律走 `--kb-*` 语义 token（浅色/暗色两套在 default-color-scheme.css 里）。
+ */
+
+.page {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ── 左栏 ─────────────────────────────────────────── */
+/*
+ * `box-sizing: border-box` 是必须的 —— 微应用的 UnoCSS 没开 preflight,
+ * shell 侧也没有全局 reset,所有盒子都按 content-box 渲染。
+ * 不写的话 `width: 360px` + `padding: 20px` + `border-right: 1px`
+ * 会算成 401px,比设计稿的 `.kb-doc-panel`(360px)宽 41px。
+ */
+.panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  flex: 0 0 360px;
+  min-height: 0;
+  padding: 20px;
+  border-right: 1px solid var(--kb-border);
+}
+
+.back {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  height: 32px !important;
+  padding: 0 8px !important;
+  margin-bottom: 24px;
+  border-radius: 4px !important;
+  color: var(--kb-muted) !important;
+  font-size: 14px !important;
+  line-height: 22px !important;
+  align-self: flex-start;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.headingText {
+  min-width: 0;
+}
+
+.headingTitle {
+  margin: 0 0 6px;
+  /* 设计稿的 `--font-size-title` = 18px */
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 26px;
+  color: var(--kb-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headingSubtitle {
+  margin: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+/* ── 右栏 ─────────────────────────────────────────── */
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 24px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  flex-shrink: 0;
+}
+
+.headerSpacer {
+  flex: 1;
+}
+
+.headerHeading {
+  margin-right: auto;
+  min-width: 0;
+}
+
+.headerTitle {
+  margin: 0;
+  /* 设计稿的 `--font-size-title` = 18px */
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 26px;
+  color: var(--kb-heading);
+}
+
+.headerSubtitle {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+.headerButton {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+}
+
+/*
+ * 「新会话」按钮 —— 设计稿的 `.kb-button[data-kb="new-question"]`：
+ * 白底 + 浅蓝描边 + 品牌蓝文字（Arco 的 `type='secondary'` 默认是灰底，
+ * 这里显式覆盖掉）。
+ */
+.newSessionButton {
+  background: var(--kb-surface) !important;
+  border-color: var(--kb-brand-border) !important;
+  color: var(--kb-brand) !important;
+}
+
+.newSessionButton:hover {
+  background: var(--kb-app-bg) !important;
+  border-color: var(--kb-focus-ring) !important;
+  color: var(--kb-brand) !important;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: min(800px, 100%);
+  flex: 1;
+  min-height: 0;
+  margin: 24px auto 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--kb-border) transparent;
+}
+
+/* ── 空态 ─────────────────────────────────────────── */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  text-align: center;
+}
+
+/*
+ * 空态 —— 设计稿里标题上方还有一个 88×88 的插画位，素材还没出，
+ * 先整块不展示（不留灰色占位块）。等素材到位再补。
+ */
+.emptyTitle {
+  margin: 0;
+  /* 设计稿的 `--font-size-title` = 18px */
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 26px;
+  color: var(--kb-heading);
+}
+
+.emptySubtitle {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+/* ── 问答流 ───────────────────────────────────────── */
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  margin-bottom: 32px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.userBubble {
+  /* 同 .panel：无全局 reset，固定宽度 + padding 必须显式 border-box，否则溢出。 */
+  box-sizing: border-box;
+  align-self: flex-end;
+  /*
+   * 按内容收缩 —— 短消息不再占满 362px 留一大片空白。
+   * 下限 60px（再短也得像个气泡），上限 362px（设计稿的 `.kb-chat-user`）。
+   */
+  width: fit-content;
+  min-width: 60px;
+  max-width: min(362px, 100%);
+  padding: 12px 16px;
+  background: var(--kb-app-bg);
+  border-radius: 16px;
+  white-space: pre-wrap;
+}
+
+.reply {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--kb-heading);
+}
+
+/*
+ * 品牌标识 —— 定制图标是 20×14.25 的画布，AppIcon 会把它塞进 20×20 的方框里，
+ * 视觉上居中。这里去掉行内基线带来的空隙，让它跟文字真正对齐。
+ */
+.identityBrand {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* 断流提示 —— 灰字，跟「已停止生成」一档。 */
+.interrupted {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+/*
+ * 失败态 —— 设计稿是「重新生成」按钮在左、灰字提示在右。
+ * 文案用 muted（灰），不是 danger（红）。
+ */
+.error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: var(--kb-muted);
+}
+
+.errorText {
+  color: var(--kb-muted);
+}
+
+.errorDetail {
+  color: var(--kb-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.stopped {
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: var(--kb-muted);
+}
+
+/* ── 输入框 ───────────────────────────────────────── */
+/*
+ * 设计稿的 `.kb-question-composer .composer`：一个 114px 高、24px 圆角的浅色盒子，
+ * 里面上半部分是 textarea、下半部分是工具条行（发送键靠右）。
+ */
+.composer {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 114px;
+  padding: 12px;
+  border: 1px solid var(--kb-border);
+  border-radius: 24px;
+  background: var(--kb-surface);
+  flex-shrink: 0;
+}
+
+/*
+ * textarea 本身是「裸」的 —— 没有底色、没有描边、没有圆角，
+ * 盒子（上面的 `.composer`）已经提供了这些。
+ *
+ * Arco 的 `.arco-textarea` 自带底色 / 描边 / 圆角 / 固定高度，
+ * 而它的样式表在微应用里不一定晚于本模块 —— 只能靠 `!important` 盖住
+ * （与 `KnowledgeBaseDocumentList.module.css` 里的 `.search` 同一套路）。
+ */
+.composer :global(.arco-textarea) {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  padding: 4px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 16px !important;
+  line-height: 22px !important;
+  color: var(--kb-heading) !important;
+  resize: none !important;
+}
+
+/* Arco 把 `className` 落在 textarea 上 —— 布局相关的声明也放一份在这儿。 */
+.composerInput {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.composer :global(.arco-textarea::placeholder) {
+  color: var(--kb-placeholder) !important;
+}
+
+/* 工具条行 —— 发送键在盒子内部右下角。 */
+.composerToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 36px;
+  flex-shrink: 0;
+}
+
+/* 蓝色圆形发送键（设计稿的 `.send-button`：36px 圆形 + 品牌渐变）。 */
+.composerSend {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 50% !important;
+  background: var(--kb-brand-gradient) !important;
+  color: var(--kb-on-brand-gradient) !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  transition:
+    filter 140ms ease,
+    transform 100ms ease;
+}
+
+.composerSend:hover {
+  background: var(--kb-brand-gradient) !important;
+  filter: brightness(0.94);
+}
+
+.composerSend:active {
+  filter: brightness(0.86);
+  transform: scale(0.96);
+}
+
+/* 禁用态：设计稿是同色降透明度，不是变成灰色。 */
+.composerSend:disabled,
+.composerSend:global(.arco-btn-disabled) {
+  background: var(--kb-brand-gradient) !important;
+  color: var(--kb-on-brand-gradient) !important;
+  opacity: 0.48;
+  filter: none;
+  transform: none;
+}
+
+/*
+ * 「停止生成」—— 设计稿的 `.stop-button`：
+ * 36px 品牌渐变圆，中心一个 10×10 的白色小方块（停止符号）。
+ */
+.composerStop {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 50% !important;
+  background: var(--kb-brand-gradient) !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  transition:
+    filter 140ms ease,
+    transform 100ms ease;
+}
+
+.composerStop:hover {
+  background: var(--kb-brand-gradient) !important;
+  filter: brightness(0.94);
+}
+
+.composerStop:active {
+  filter: brightness(0.86);
+  transform: scale(0.96);
+}
+
+/* 停止键中心的小方块。 */
+.stopGlyph {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--kb-on-brand-gradient);
+}
+
+/* ── 窄屏 ─────────────────────────────────────────── */
+/* 数值对齐设计稿 @container app-window (max-width:1439px)。 */
+@media (max-width: 1439px) {
+  .panel {
+    width: 288px;
+    flex-basis: 288px;
+    padding: 16px;
+  }
+
+  .main {
+    padding: 16px;
+  }
+
+  .composer {
+    height: 108px;
+    padding: 10px;
+    border-radius: 20px;
+  }
+
+  .composer :global(.arco-textarea) {
+    font-size: 14px !important;
+  }
+
+  /* 窄屏下圆形发送/停止键缩到 32px（设计稿 .send-button/.stop-button）。 */
+  .composerSend,
+  .composerStop {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+  }
+}

@@ -1,93 +1,16 @@
 /**
- * 知识库详情页 —— 对齐设计稿 BadouWork-Desktop-Handoff 的 `.kb-detail`。
+ * 共享文档列表 —— 详情页与「问知识库」页共用。
  *
- * 设计稿的几何:
- *   .kb-detail          内边距 12px 16px 24px
- *   .kb-detail-nav      返回 + 右侧操作,高 32px
- *   .kb-content         宽 calc(100% - 48px),距顶 16px 居中
- *   .kb-library-heading 封面 + 库名 + 副标题,间距 20px
- *   .kb-content-toolbar 上边框 + 内容计数,高 53px
- *   .kb-file-row        4 列栅格,行高 56px,底边框
+ * 几何对齐设计稿 BadouWork-Desktop-Handoff 的 `.kb-content-toolbar`
+ * 与 `.kb-file-row`（详情页单行栅格）/ `.kb-doc-choice`（问答页两行式）。
  *
- * 颜色一律走 `--kb-*` 语义 token(浅色/暗色两套在 default-color-scheme.css 里)。
+ * 颜色一律走 `--kb-*` 语义 token（浅色/暗色两套在 default-color-scheme.css 里）。
  */
 
-.page {
+.list {
   display: flex;
   flex-direction: column;
-  height: 100%;
   min-height: 0;
-  padding: 12px 16px 24px;
-  overflow: auto;
-}
-
-/* ── 顶部导航 ─────────────────────────────────────── */
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 32px;
-  flex-shrink: 0;
-}
-
-.back {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 4px;
-  height: 32px !important;
-  padding: 0 8px !important;
-  border-radius: 4px !important;
-  color: var(--kb-muted) !important;
-  font-size: 14px !important;
-  line-height: 22px !important;
-}
-
-.navSpacer {
-  flex: 1;
-}
-
-.askButton {
-  height: 32px !important;
-  padding: 0 16px !important;
-  border-radius: 8px !important;
-  border-color: var(--kb-brand) !important;
-  background: var(--kb-brand) !important;
-  color: var(--kb-on-brand) !important;
-  font-size: 14px !important;
-  white-space: nowrap;
-}
-
-.askButton:hover {
-  border-color: var(--kb-brand-hover) !important;
-  background: var(--kb-brand-hover) !important;
-}
-
-/* ── 内容区 ───────────────────────────────────────── */
-.content {
-  width: calc(100% - 48px);
-  margin: 16px auto 0;
-  min-width: 0;
-}
-
-.heading {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.headingTitle {
-  margin: 0 0 8px;
-  font-size: 24px;
-  font-weight: 500;
-  line-height: 34px;
-  color: var(--kb-heading);
-}
-
-.headingSubtitle {
-  margin: 0;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--kb-muted);
 }
 
 /* ── 工具行 ───────────────────────────────────────── */
@@ -97,9 +20,40 @@
   gap: 12px;
   height: 53px;
   padding: 8px 0 4px;
-  margin-top: 16px;
   margin-bottom: 8px;
   border-top: 1px solid var(--kb-border);
+  flex-shrink: 0;
+}
+
+/*
+ * 问知识库页的工具行按设计稿的 `.kb-content-toolbar` 算：整条 53px
+ * （含 padding 与上边框）。
+ *
+ * 微应用的 UnoCSS 没开 preflight,shell 侧也没有全局 reset —— 不显式声明
+ * `border-box` 的话,`height: 53px` 只管内容盒,加上 padding(8+4)与
+ * 1px 上边框会算成 66px,比设计稿高 13px。
+ *
+ * 只给 ask 变体加 —— 详情页的版式必须与改动前逐像素一致。
+ */
+.list[data-variant='ask'] .toolbar {
+  box-sizing: border-box;
+}
+
+/*
+ * 工具行与上方标题区的间距按变体区分。
+ *
+ * `detail`：16px —— 来自原知识库详情页的版式（标题区 → 工具行），
+ * 搬过来是为了保持详情页逐像素不变。
+ * `ask`：0 —— 问知识库页左栏的信息头自己带 24px 下边距（设计稿的
+ * `.kb-library-heading` → `.kb-content-toolbar` 间距就是 24px），
+ * 这里再加 16px 会变成 40px。
+ */
+.list[data-variant='detail'] .toolbar {
+  margin-top: 16px;
+}
+
+.list[data-variant='ask'] .toolbar {
+  margin-top: 0;
 }
 
 .toolbarTitle {
@@ -209,7 +163,7 @@
   color: var(--kb-placeholder) !important;
 }
 
-/* ── 文档行 ───────────────────────────────────────── */
+/* ── 文档行（detail 变体）─────────────────────────── */
 .row {
   display: grid;
   /*
@@ -236,11 +190,12 @@
  * 对应设计稿的 `.kb-row-more { opacity: 0 }` + `.kb-file-row:hover .kb-row-more { opacity: 1 }`。
  */
 .rowMore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   opacity: 0;
   width: 36px;
   height: 28px;
-  justify-content: center;
-  border-radius: 4px !important;
 }
 
 .row:hover .rowMore,
@@ -309,6 +264,56 @@
   }
 }
 
+/* ── 文档行（ask 变体）────────────────────────────── */
+/*
+ * 设计稿的 `.kb-doc-choice`：两行，左侧 32×36 的图标块，整行 72px。
+ *
+ * 同上 —— 不显式声明 `border-box`，`min-height: 72px` 只管内容盒，
+ * 加上 `padding: 10px 8px` 会算成 92px。
+ */
+.askRow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 10px 8px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+}
+
+.askRowIcon {
+  display: block;
+  width: 32px;
+  height: 36px;
+  flex: 0 0 32px;
+  object-fit: contain;
+}
+
+.askRowCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.askRowName {
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--kb-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.askRowMeta {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
 /*
  * 空态整组内容上移 35px（比首页多 20px）—— 严格居中时视觉重心落在上面的
  * 空白区，插画与文案反而偏低；这里偏得更多一些。
@@ -317,57 +322,9 @@
   transform: translateY(-35px);
 }
 
-/* ── 删除确认弹窗里的文件条目 ───────────────────────── */
-/*
- * 共享的 ConfirmModal 用 Arco 的默认样式：标题居中、header 带一条分隔线。
- * 设计稿的 `.kb-dialog-header` 是左对齐、无分隔线 —— 这里只在知识库这一处
- * 覆写，不动共享组件（notes 与「删除知识库」弹窗仍保持原样）。
- */
-.deleteConfirm :global(.arco-modal-header) {
-  height: auto !important;
-  padding: 24px 24px 16px !important;
-  border-bottom: none !important;
-}
-
-.deleteConfirm :global(.arco-modal-header .arco-modal-title) {
-  text-align: left !important;
-}
-
-.deleteTarget {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--kb-app-bg);
-}
-
-.deleteTargetIcon {
-  display: block;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  object-fit: contain;
-}
-
-.deleteTargetName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--kb-heading);
-}
-
-.deleteError {
-  margin-top: 12px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: rgb(var(--danger-1));
-  font-size: 13px;
-  line-height: 20px;
-  color: rgb(var(--danger-6));
+/* 问知识库页的空态在左栏窄列里，不是整页居中，不套详情页的视觉偏移。 */
+.list[data-variant='ask'] .emptyState {
+  transform: none;
 }
 
 /* ── 底部 ─────────────────────────────────────────── */

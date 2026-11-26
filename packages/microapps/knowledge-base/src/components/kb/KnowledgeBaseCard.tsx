@@ -21,8 +21,6 @@ type KnowledgeBaseCardProps = {
   onStartChat: (item: KnowledgeBaseItem) => void;
   /** 只读(共享知识库):菜单里不提供打开/删除,只剩「问知识库」。 */
   readOnly?: boolean;
-  /** 不显示删除项。个人知识库列表在应用内不暴露删除。 */
-  hideDelete?: boolean;
 };
 
 /**
@@ -35,16 +33,21 @@ const KnowledgeBaseCard: React.FC<KnowledgeBaseCardProps> = ({
   onDelete,
   onStartChat,
   readOnly = false,
-  hideDelete = false,
 }) => {
   const { t } = useTranslation();
-  const canDelete = !readOnly && !hideDelete && item.source !== 'builtin';
+  const canDelete = !readOnly && item.source !== 'builtin';
 
   const menuItems = [
     {
+      /*
+       * 「问知识库」—— 进微应用内的问答页。
+       *
+       * 文案与问答页标题共用一个词条(`knowledgeBaseAskTitle`),菜单和页面
+       * 说的是同一件事,不会出现「菜单叫对话、页面叫问知识库」的割裂。
+       * 不带图标 —— 菜单项靠文字说明,图标在这里只是噪声。
+       */
       key: 'chat',
-      label: t('settings.knowledgeBaseGoChat', { defaultValue: '对话' }),
-      icon: <AppIcon name='robot' size={14} />,
+      label: t('settings.knowledgeBaseAskTitle', { defaultValue: '问知识库' }),
       testId: `kb-menu-chat-${item.id}`,
     },
     ...(readOnly

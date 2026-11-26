@@ -1,0 +1,14 @@
+/**
+ * 回答正文容器 —— 正文本身交给 MarkdownView 渲染（链接 / 换行 / GFM），
+ * 这里只负责外层排版。
+ *
+ * 颜色一律走 `--kb-*` 语义 token（浅色/暗色两套在 default-color-scheme.css 里）。
+ */
+
+.replyText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--kb-heading);
+  word-break: break-word;
+}
