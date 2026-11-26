@@ -22,6 +22,26 @@
   display: flex;
   flex-direction: column;
   background-color: var(--notes-panel-bg);
+  /* 「AI 帮写」按钮贴在这个容器右上角 —— 需要一个定位上下文。 */
+  position: relative;
+  /*
+   * 工具栏**内容盒**的高度(不含上下内边距)。
+   *
+   * 「AI 帮写」按钮要跟工具栏里的图标**上下居中**,而图标是居中在这个
+   * 内容盒里的(工具栏 `align-items: center`)。Vditor 的工具栏是
+   * content-box —— `height: 48px` 之外还要加 8px 上下内边距,整行实际
+   * 渲染 65px。所以「图标中心距内容盒顶」= 内容盒高的一半,按钮的
+   * `top` 按这个变量算,改工具栏高度时按钮自动跟着走。
+   */
+  --notes-toolbar-content-height: 48px;
+  /*
+   * 「AI 帮写」按钮占的那一条:
+   *   按钮宽 104px + 右边距 12px + **左侧留白 16px**。
+   *
+   * 左侧那 16px 是「按钮与工具栏之间的间距」—— 按钮紧贴工具栏右边缘时,
+   * 视觉上像是把工具栏末尾的工具项压住了,很跳。
+   */
+  --notes-ai-write-gutter: 132px;
 }
 
 .editorContainer :global(.vditor) {
@@ -52,16 +72,48 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 48px;
+  height: var(--notes-toolbar-content-height);
   /*
    * `!important` 是必须的:Vditor 在运行时给工具栏写 inline `padding-left`
    * (用来做工具栏横向滚动的偏移),inline 样式会盖掉同优先级的类声明。
    */
   padding: 8px 12px !important;
+  /*
+   * 右侧**让出**一条 116px 给「AI 帮写」按钮。
+   *
+   * 为什么用 `margin-right` 而不是给内容加右内边距:工具栏是横向滚动的
+   * 容器,`padding-right` 只是**滚动内容末尾**的留白 —— 滚动到中间时,
+   * 按钮(绝对定位在容器右上角)仍然盖在可视区上,末尾的「更多」被压在
+   * 按钮底下。`margin-right` 缩的是工具栏**盒子**本身:滚动视口右边界
+   * 就在按钮左边,任何位置都不会有工具项被盖住。
+   *
+   * 分隔线因此断了一截 —— 由 `.editorContainer::after` 在整行宽度上补回来。
+   * 面板展开、按钮隐藏时由 `.editorContainerPanelOpen` 把这段收回。
+   */
+  margin-right: var(--notes-ai-write-gutter);
   background-color: var(--notes-panel-bg);
-  border-bottom: 1px solid var(--notes-panel-border);
+  /* 分隔线改由 `.editorContainer::after` 画(要跨过按钮那条)。 */
+  border-bottom: none;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+/*
+ * 工具栏与正文之间的分隔线 —— 跨**整个**编辑区宽度。
+ *
+ * 工具栏自己只画到「AI 帮写」按钮那条为止(margin-right 让出来的 116px
+ * 画不到),所以这条线挪到容器上画。位置 = 工具栏上内边距 + 内容盒高度 +
+ * 下内边距(Vditor 的工具栏是 content-box,渲染高度比 `height` 大)。
+ */
+.editorContainer::after {
+  content: '';
+  position: absolute;
+  top: calc(8px + var(--notes-toolbar-content-height) + 8px);
+  left: 0;
+  right: 0;
+  height: 1px;
+  background-color: var(--notes-panel-border);
+  pointer-events: none;
 }
 
 .editorContainer :global(.vditor-toolbar__item) {
@@ -270,4 +322,58 @@
   font-size: 18px;
   font-weight: 500;
   line-height: 28px;
+}
+
+/* 面板展开:按钮没了,工具栏右侧的预留也收回 */
+.editorContainerPanelOpen :global(.vditor-toolbar) {
+  margin-right: 0;
+}
+
+/* 「AI 帮写」入口按钮:设计稿的 .notes-ai-toggle(104×32、浅蓝描边胶囊) */
+.aiWriteToggle {
+  position: absolute !important;
+  /*
+   * 与工具栏里的图标**上下居中**:图标居中在工具栏的内容盒里,按钮要落在
+   * 同一个中心上 —— 距内容盒顶 = (内容盒高 - 按钮高) / 2,再加上工具栏的
+   * 上内边距。用变量算,工具栏高度改了按钮自动跟着走。
+   */
+  top: calc(8px + (var(--notes-toolbar-content-height) - 32px) / 2) !important;
+  right: 12px;
+  z-index: 2;
+  display: inline-flex !important;
+  align-items: center !important;
+  /*
+   * 间距 4px:104px 的固定宽里要放下「品牌图标 + 标签」——
+   * 中文「AI 帮写」(45px)与英文「AI Write」(52px)都要放得下,
+   * 更长的语种走省略号(完整文案在 title / aria-label 里)。
+   */
+  gap: 4px !important;
+  /*
+   * **固定宽**,不是 min-width —— 非中文语种下文案更长(如 de-DE「KI-Schreiben」),
+   * 按钮一变宽就会长进工具栏让出的那条里。
+   */
+  width: 104px !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  border: 1px solid var(--notes-brand-border) !important;
+  border-radius: 8px !important;
+  /*
+   * 底色跟工具栏一致 —— 按钮落在工具栏让出的那条里,底色不同会让人一眼
+   * 看出「这里盖住了什么」。
+   */
+  background: var(--notes-panel-bg) !important;
+  color: var(--notes-heading) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+}
+
+.aiWriteToggle:hover {
+  border-color: var(--notes-focus-ring) !important;
+}
+
+/* 按钮里的文字:放不下就省略号 */
+.aiWriteToggleLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -1,0 +1,232 @@
+/**
+ * 「AI 帮写」面板的样式 —— 对齐设计稿 BadouWork-Desktop-Handoff 的 `.notes-ai-panel`。
+ *
+ * 设计稿关键几何：
+ *   .notes-ai-panel        360px 宽、20px 内边距、12px 间距、左侧 1px 分隔线
+ *   .notes-ai-heading      32px 高，品牌标识 + 标题 + 右侧「收起」
+ *   .notes-ai-tabs         36px 高、圆角 999px、底色浅灰、内边距 2px
+ *   .notes-ai-tab          选中态白底 + 浅蓝描边 + 500 字重
+ *   .notes-ai-card         底色浅灰、圆角 8px、12px 内边距
+ *   .notes-ai-result       标题（品牌标识 + 文本）+ 正文 + 一排 28px 图标按钮
+ *   .notes-ai-form         高 104px、圆角 16px、浅蓝描边、12px 内边距
+ *
+ * 颜色一律走 `--notes-*` 语义 token，明暗主题自动跟随。
+ * Arco 的 Button / Input 会注入运行时样式，同优先级下会盖掉这里的声明，
+ * 所以按钮与输入框的关键属性都带 `!important`（与 NotesListPanel.module.css 一致）。
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 360px;
+  flex: 0 0 360px;
+  min-height: 0;
+  padding: 20px;
+  box-sizing: border-box;
+  background-color: var(--notes-panel-bg);
+  border-left: 1px solid var(--notes-panel-border);
+}
+
+/* 头部：品牌标识 + 标题 + 右侧「收起」 */
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.brand {
+  flex: 0 0 auto;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 26px;
+  color: var(--notes-heading);
+}
+
+.collapseButton {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  border: 1px solid var(--notes-panel-border) !important;
+  border-radius: 8px !important;
+  background: var(--notes-panel-bg) !important;
+  color: var(--notes-heading) !important;
+  font-size: 14px !important;
+}
+
+/* 描述：12px 次要文字 */
+.description {
+  margin: 0;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+  flex-shrink: 0;
+}
+
+/* 三个能力 tab 的胶囊底条 */
+.tabs {
+  display: flex;
+  gap: 8px;
+  height: 36px;
+  padding: 2px;
+  border-radius: 999px;
+  background-color: var(--notes-search-bg);
+  flex-shrink: 0;
+}
+
+.tab {
+  flex: 1 !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--notes-muted) !important;
+  font-size: 14px !important;
+  /*
+   * 能力 tab 还没接 AI,是禁用态 —— Arco 的禁用按钮会把底色/文字换成
+   * `*-disabled` 那套,这里用 `!important` 覆回设计稿的样子。
+   */
+  cursor: not-allowed !important;
+}
+
+.tabActive {
+  border-color: var(--notes-brand-border) !important;
+  background-color: var(--notes-panel-bg) !important;
+  color: var(--notes-heading) !important;
+  font-weight: 500 !important;
+}
+
+/* 滚动区：引用区 / 指令卡 / 结果区 */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.label {
+  margin: 0;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+.card {
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background-color: var(--notes-search-bg);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--notes-heading);
+  white-space: pre-wrap;
+}
+
+.quote {
+  color: var(--notes-muted);
+  /* 设计稿的 .notes-ai-quote:长引用自己滚动,不把整个面板撑长 */
+  max-height: 120px;
+  overflow: auto;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.resultHeading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--notes-heading);
+}
+
+.resultText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 26px;
+  color: var(--notes-heading);
+  white-space: pre-wrap;
+}
+
+.resultActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+/* 底部输入区 */
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 104px;
+  padding: 12px;
+  border: 1px solid var(--notes-brand-border);
+  border-radius: 16px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.composerInput {
+  flex: 1 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--notes-heading) !important;
+  font-size: 14px !important;
+  line-height: 22px !important;
+  resize: none !important;
+  /* 输入框比可视高度矮时自己出滚动条,别把内容裁掉 */
+  overflow-y: auto !important;
+}
+
+.composerToolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.modelButton {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  height: 28px !important;
+  padding: 0 2px !important;
+  border-radius: 8px !important;
+  color: var(--notes-heading) !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+}
+
+.sendButton {
+  margin-left: auto !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 50% !important;
+}

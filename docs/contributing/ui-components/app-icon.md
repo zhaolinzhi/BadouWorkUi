@@ -50,6 +50,7 @@ import { IconApps } from '@icon-park/react';
 | 语义名                | 实际图标                | 备注                                                                                                                              |
 | --------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `arrow-left`          | `ArrowLeft`             |                                                                                                                                   |
+| `arrow-up`            | `ArrowUp`               | 「AI 帮写」面板的发送键                                                                                                           |
 | `book`                | `Book`                  |                                                                                                                                   |
 | `book-one`            | `BookOne`               |                                                                                                                                   |
 | `check`               | `Check`                 | 录音列表底部的「已同步」标记                                                                                                      |
@@ -98,6 +99,8 @@ import { IconApps } from '@icon-park/react';
 | `chevron-down`        | `ChevronDownIcon`       | 定制图标（`svg/chevron-down.svg`）：选择器右侧的下拉尖角；描边型图标                                                              |
 | `project-folder`      | `ProjectFolderIcon`     | 定制图标（`svg/project-folder.svg`）：首页输入区下方的「选择项目」文件夹；描边型图标                                              |
 | `assistant-brand`     | `AssistantBrandIcon`    | 定制图标（`svg/assistant-brand.svg`）：「BadouWork管家」品牌标识，问知识库回答区的头像；填充型图标，颜色写死（品牌蓝 + 渐变星芒） |
+| `text-replace`        | `TextReplaceIcon`       | 定制图标（`svg/text-replace.svg`）：「AI 帮写」结果区的「替换选中内容」；描边型图标                                               |
+| `insert-below`        | `InsertBelowIcon`       | 定制图标（`svg/insert-below.svg`）：「AI 帮写」结果区的「插入下方」；描边型图标                                                   |
 
 ## 如何新增一个图标
 

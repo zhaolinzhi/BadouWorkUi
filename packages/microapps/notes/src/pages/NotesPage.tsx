@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Message } from '@arco-design/web-react';
-import { AppIcon, AsyncBoundary, ConfirmModal, EmptyState } from '@aionui/ui';
+import { Button, Message } from '@arco-design/web-react';
+import { AppIcon, AsyncBoundary, ConfirmModal, EmptyState, cx } from '@aionui/ui';
 import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../AppContext';
@@ -15,6 +15,7 @@ import { useNotesEditor } from '../hooks/useNotesEditor';
 import { uploadDocumentToKnowledgeBase, type KnowledgeBaseOption } from '../api/knowledgeBases';
 import type { NoteItem } from '../api/types';
 import { isStandaloneMockActive, mockUploadDocumentToKnowledgeBase } from '../__qiankun__/standaloneMock';
+import AiWritePanel from '../components/AiWritePanel';
 import NotesListPanel from '../components/NotesListPanel';
 import StandaloneMockNotice from '../components/StandaloneMockNotice';
 import VditorEditor from '../components/VditorEditor';
@@ -25,6 +26,8 @@ const NotesPage: React.FC = () => {
   const { t } = useTranslation();
   const ctx = useAppContext();
   const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
+  // 「AI 帮写」面板的展开状态 —— 面板是纯展示组件，状态留在页面这一层。
+  const [aiWriteOpen, setAiWriteOpen] = useState(false);
   // Arco 把 useMessage 的返回方法标成可选(见知识库微应用 useKnowledgeBaseEditor
   // 里的同一个处理),这里统一当成必选来用。
   const [messageApi, messageContext] = Message.useMessage({ maxCount: 3 });
@@ -208,7 +211,7 @@ const NotesPage: React.FC = () => {
             onAddToKnowledgeBase={handleAddToKnowledgeBase}
           />
           <div className='flex min-w-0 flex-1 flex-col'>
-            <div className={styles.editorContainer}>
+            <div className={cx(styles.editorContainer, aiWriteOpen && styles.editorContainerPanelOpen)}>
               {activeNote ? (
                 <VditorEditor
                   key={activeNote.id}
@@ -228,8 +231,28 @@ const NotesPage: React.FC = () => {
                   })}
                 />
               )}
+              {/*
+               * 「AI 帮写」入口 —— 贴在编辑区右上角，视觉上就是工具栏最右端。
+               * 没有选中笔记时不显示（没有正文可帮写）；面板展开时按钮隐藏
+               * （设计稿规则），收起后自动回来。
+               */}
+              {!aiWriteOpen && activeNote && (
+                <Button
+                  className={styles.aiWriteToggle}
+                  onClick={() => setAiWriteOpen(true)}
+                  aria-label={t('settings.notesAiWrite', { defaultValue: 'AI Write' })}
+                  title={t('settings.notesAiWrite', { defaultValue: 'AI Write' })}
+                  data-testid='notes-ai-write-toggle'
+                >
+                  <AppIcon name='assistant-brand' size={18} />
+                  <span className={styles.aiWriteToggleLabel}>
+                    {t('settings.notesAiWrite', { defaultValue: 'AI Write' })}
+                  </span>
+                </Button>
+              )}
             </div>
           </div>
+          {aiWriteOpen && <AiWritePanel onClose={() => setAiWriteOpen(false)} />}
           <ConfirmModal
             visible={deleteNoteId !== null}
             title={t('settings.notesDeleteNote', { defaultValue: 'Delete Note' })}
