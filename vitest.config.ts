@@ -73,6 +73,10 @@ export default defineConfig({
             'tests/unit/**/*.dom.test.tsx',
             'packages/microapps/**/*.dom.test.ts',
             'packages/microapps/**/*.dom.test.tsx',
+            // `packages/ui/src/**/*.test.ts` 也匹配 `*.dom.test.ts` —— 不排除的话
+            // 这些需要 DOM 的用例会在 node 环境里跑，报 `document is not defined`。
+            'packages/ui/src/**/*.dom.test.ts',
+            'packages/ui/src/**/*.dom.test.tsx',
           ],
           setupFiles: ['./tests/vitest.setup.ts'],
         },
