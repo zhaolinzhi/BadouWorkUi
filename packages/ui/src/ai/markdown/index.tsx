@@ -25,6 +25,8 @@ import React, { useMemo } from 'react';
 
 import type { AiMarkdownProps } from './types';
 
+export type { AiCodeBlockParams, AiLocalFileLinkParams, AiMarkdownProps, AiMarkdownSlots } from './types';
+
 const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkBreaks];
 
 /** 本地路径（不是 http/https/data）才走 `renderImage` slot。 */

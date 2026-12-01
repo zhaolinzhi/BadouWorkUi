@@ -54,6 +54,8 @@ export type {
 
 export {
   AiMarkdown,
+  AiMessageBubble,
+  AiThinkingBlock,
   buildKbTailHint,
   createConversationTransport,
   isAtBottom,
@@ -70,11 +72,13 @@ export type {
   AiLocalFileLinkParams,
   AiMarkdownProps,
   AiMarkdownSlots,
+  AiMessageBubbleProps,
   AiReplyDelta,
   AiReplyError,
   AiReplyMessage,
   AiReplyStatus,
   AiReplyTransport,
+  AiThinkingBlockProps,
   ConversationApi,
   ConversationSendResult,
   ConversationStreamEvent,

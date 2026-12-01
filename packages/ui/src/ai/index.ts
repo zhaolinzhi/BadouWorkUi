@@ -39,6 +39,12 @@ export type { AiCodeBlockParams, AiLocalFileLinkParams, AiMarkdownProps, AiMarkd
 
 export { kbIdToMcpServerId, mcpServerIdToKbId } from './kbMcp';
 
+export { AiThinkingBlock } from './components/AiThinkingBlock';
+export type { AiThinkingBlockProps } from './components/AiThinkingBlock';
+
+export { AiMessageBubble } from './components/AiMessageBubble';
+export type { AiMessageBubbleProps } from './components/AiMessageBubble';
+
 export { useTypewriter } from './useTypewriter';
 
 export { isAtBottom, useAutoScrollToBottom } from './useAutoScrollToBottom';
