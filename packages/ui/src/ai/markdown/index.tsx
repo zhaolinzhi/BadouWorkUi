@@ -37,6 +37,20 @@ const isLocalFilePath = (src: string): boolean => {
   return true;
 };
 
+/**
+ * 解码图片 src 里的百分号转义（markdown 里本地路径常被转义成 `%20` 等）。
+ *
+ * `decodeURIComponent` 遇到孤立 `%`（如 `100%foo.png`）会抛 URIError ——
+ * 直接调用会把整条消息流炸掉。解不出来就按原文用。
+ */
+const decodeSrc = (src: string): string => {
+  try {
+    return decodeURIComponent(src);
+  } catch {
+    return src;
+  }
+};
+
 export const AiMarkdown: React.FC<AiMarkdownProps> = ({
   children,
   className,
@@ -100,7 +114,7 @@ export const AiMarkdown: React.FC<AiMarkdownProps> = ({
         const imgProps = rest as React.ImgHTMLAttributes<HTMLImageElement>;
         const src = imgProps.src || '';
         if (renderImage && isLocalFilePath(src)) {
-          return <>{renderImage({ src: decodeURIComponent(src), alt: imgProps.alt || '' })}</>;
+          return <>{renderImage({ src: decodeSrc(src), alt: imgProps.alt || '' })}</>;
         }
         return <img {...imgProps} alt={imgProps.alt || ''} />;
       },

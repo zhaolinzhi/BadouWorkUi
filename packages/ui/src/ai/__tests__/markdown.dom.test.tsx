@@ -60,4 +60,10 @@ describe('AiMarkdown', () => {
     render(<AiMarkdown>{'```\nplain\n```'}</AiMarkdown>);
     expect(screen.getByText('plain')).toBeTruthy();
   });
+
+  it('survives an image src with a stray percent sign — decodeURIComponent would throw', () => {
+    const renderImage = vi.fn(({ src }: { src: string }) => <img data-testid='img' src={src} alt='' />);
+    expect(() => render(<AiMarkdown renderImage={renderImage}>{'![img](100%foo.png)'}</AiMarkdown>)).not.toThrow();
+    expect(renderImage).toHaveBeenCalledWith(expect.objectContaining({ src: '100%foo.png' }));
+  });
 });
