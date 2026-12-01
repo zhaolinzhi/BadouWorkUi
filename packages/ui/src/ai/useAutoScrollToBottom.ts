@@ -13,12 +13,14 @@
  *
  * 触发时机
  * ========
- * 靠 `messages` 变化来触发是不够的：SSE 一帧可能推来十几个字，
- * 而打字机效果是**每个动画帧**都在改 DOM —— 只等 `messages` 变化，
+ * 靠「内容变化」来触发是不够的：后端一帧可能推来十几个字，
+ * 而打字机效果是**每个动画帧**都在改 DOM —— 只等消息列表变化，
  * 就会看到「字先冒出来好几行，滚动才突然跳一下」。
  *
  * 所以这里用 MutationObserver 直接盯着滚动容器里的 DOM 变化：
  * 每多蹦一个字就跟着滚一次，滚动与文字生长同帧，不会有「先涨后跳」。
+ *
+ * 纯 DOM hook —— 不依赖任何后端协议，三个 AI 模块共用。
  */
 
 import type { RefObject } from 'react';
@@ -125,3 +127,5 @@ export function useAutoScrollToBottom<T extends HTMLElement>(
 
   return handleScroll;
 }
+
+export default useAutoScrollToBottom;

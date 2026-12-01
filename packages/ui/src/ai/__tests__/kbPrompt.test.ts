@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { describe, expect, it } from 'vitest';
-import { buildKbTailHint } from '@/renderer/utils/kb/injectKbPrompt';
+import { buildKbTailHint } from '../kbPrompt';
 
 const THREAD_ID = 'thread-abc';
 
@@ -56,10 +56,16 @@ describe('buildKbTailHint', () => {
     expect(out).toContain('knowledgeBaseId');
     expect(out).toContain('userMessage');
     expect(out).toContain('threadId');
-    expect(out).toContain('modelCode');
-    expect(out).toContain('searchType');
-    expect(out).toContain('enableRerank');
-    expect(out).toContain('minRelevance');
+  });
+
+  it('leaves the retrieval parameters to the knowledge-server side', () => {
+    // 走 MCP 后检索策略归服务端：前端不再钉死 modelCode / searchType，
+    // 钉死反而会让服务端换了默认策略后前端还在传旧值。
+    const out = buildKbTailHint(['uuid-1'], THREAD_ID) ?? '';
+    expect(out).not.toContain('modelCode');
+    expect(out).not.toContain('searchType');
+    expect(out).not.toContain('enableRerank');
+    expect(out).not.toContain('minRelevance');
   });
 
   it('passes the threadId through so calls in one turn share it', () => {

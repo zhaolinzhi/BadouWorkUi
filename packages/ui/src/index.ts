@@ -52,4 +52,33 @@ export type {
   MoreMenuProps,
 } from './components';
 
+export {
+  buildKbTailHint,
+  createConversationTransport,
+  isAtBottom,
+  kbIdToMcpServerId,
+  mcpServerIdToKbId,
+  useAiReply,
+  useAutoScrollToBottom,
+  useElapsedSeconds,
+  useThinkingPanel,
+  useTypewriter,
+} from './ai';
+export type {
+  AiReplyDelta,
+  AiReplyError,
+  AiReplyMessage,
+  AiReplyStatus,
+  AiReplyTransport,
+  ConversationApi,
+  ConversationSendResult,
+  ConversationStreamEvent,
+  ConversationTransportOptions,
+  UseAiReplyOptions,
+  UseAiReplyResult,
+  UseElapsedSecondsOptions,
+  UseThinkingPanelOptions,
+  UseThinkingPanelResult,
+} from './ai';
+
 export { cx } from './utils/cx';

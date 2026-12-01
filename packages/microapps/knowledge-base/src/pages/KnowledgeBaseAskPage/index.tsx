@@ -24,7 +24,7 @@ import KbReplyText from '../../components/kb/KbReplyText';
 import { FILE_FOLDER_ICON } from '../../components/kb/DocumentFileIcon';
 import { useKnowledgeBaseDocuments } from '../../hooks/useKnowledgeBaseDocuments';
 import { useKbChat } from '../../hooks/useKbChat';
-import { useAutoScrollToBottom } from '../../hooks/useAutoScrollToBottom';
+import { useAutoScrollToBottom } from '@aionui/ui';
 import { useKbModelOptions } from '../../hooks/useKbModelOptions';
 import { interpolateI18n } from '../../utils/knowledgeBaseUtils';
 import { useAppRuntime } from '../../AppContext';

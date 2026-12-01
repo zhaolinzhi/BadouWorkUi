@@ -3,7 +3,15 @@
  * Copyright 2026 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
  *
- * 知识库问答流 hook（**渲染进程直连** SSE）。
+ * 知识库问答流 hook。
+ *
+ * 分两层：
+ * - **传输层**（`useKbChatTransport`）：把 AIPaaS 的 SSE 协议翻译成共享层
+ *   认识的增量。只认协议，不认界面。
+ * - **状态机**（`useAiReply`，来自 `@aionui/ui`）：消息列表、状态流转、停止、
+ *   重新生成、新会话。三个 AI 模块共用这一份。
+ *
+ * 本文件把两层接起来，并保留知识库页面熟悉的返回形状。
  *
  * 接口：`GET {AIPAAS_BASE_URL}/project/aiknowledge/aiknowledgebasechat/chatStream`
  *   Accept: text/event-stream
@@ -20,34 +28,22 @@
  * - 结束标记：data 原样等于字符串 `Data pushed successfully.`（不带 event）
  * - `done: true` 是最终包
  *
- * 错误处理：断流时若已经收到过正文，标记「连接中断」（文案由页面用 i18n 渲染）；
- * 否则显示兜底错误。
+ * 错误处理：断流时若已经收到过正文，共享层状态机会把该消息标成「连接中断」
+ * 而不是报错 —— 所以传输层只需要把异常原样抛出去。
  */
 
+import {
+  useAiReply,
+  type AiReplyDelta,
+  type AiReplyError,
+  type AiReplyMessage,
+  type AiReplyStatus,
+  type AiReplyTransport,
+} from '@aionui/ui';
 import { emitAuthExpired } from '@aionui/microapp-shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { AIPAAS_BASE_URL } from '../utils/api';
-import { base64DecodeUnicode, parseSseStream, type SseEvent } from '../utils/sse';
-
-export type KbChatRole = 'user' | 'assistant';
-export type KbChatStatus = 'idle' | 'streaming' | 'done' | 'aborted' | 'error';
-
-export type KbChatMessage = {
-  role: KbChatRole;
-  content: string;
-  /** 思考过程（只 assistant 有）；按 SSE 的 thinking 事件增量拼接。 */
-  thinking?: string;
-  /** 思考是否还在生成（控制折叠面板的转圈 / Brain 图标）。 */
-  thinkingActive?: boolean;
-  /**
-   * 断流标记 —— 已经收到过正文但连接提前断了。
-   *
-   * 由页面渲染成「连接中断」提示（文案走 i18n），hook 本身不塞文案。
-   */
-  interrupted?: boolean;
-};
-
-export type KbChatError = { code: string; message: string };
+import { base64DecodeUnicode, parseSseStream } from '../utils/sse';
 
 export type UseKbChatOptions = {
   kbId: string;
@@ -62,14 +58,18 @@ export type UseKbChatOptions = {
   searchType?: string;
 };
 
+export type KbChatStatus = AiReplyStatus;
+
+export type KbChatError = AiReplyError;
+
+export type KbChatMessage = AiReplyMessage;
+
 export type UseKbChatResult = {
   status: KbChatStatus;
   messages: KbChatMessage[];
   send: (question: string) => Promise<void>;
-  /** 重新生成上一轮回答 —— 替换掉那一轮，不追加。 */
-  regenerate: () => Promise<void>;
   abort: () => void;
-  /** 新会话：清空消息与错误，换新的 threadId。 */
+  regenerate: () => Promise<void>;
   reset: () => void;
   lastError?: KbChatError;
 };
@@ -78,9 +78,6 @@ const newThreadId = (): string => {
   // 与既有约定一致：前端用 Math.random().toString(36).substring(2) 生成。
   return Math.random().toString(36).substring(2);
 };
-
-/** 结束标记：后端推完时发的原样字符串。 */
-const END_MARKER = 'Data pushed successfully.';
 
 /**
  * 判断一个异常是不是「我们自己主动中止」的。
@@ -91,6 +88,9 @@ const END_MARKER = 'Data pushed successfully.';
  */
 const isAbortError = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && (err as { name?: unknown }).name === 'AbortError';
+
+/** 结束标记：后端推完时发的原样字符串。 */
+const END_MARKER = 'Data pushed successfully.';
 
 /** 解码一个 SSE data：结束标记原样返回，否则按 base64(JSON) 解析。 */
 type ParsedChunk =
@@ -136,237 +136,128 @@ const decodeChunk = (raw: string): ParsedChunk => {
   return { kind: 'unparseable', raw: trimmed };
 };
 
-export const useKbChat = ({ kbId, token, modelCode, searchType }: UseKbChatOptions): UseKbChatResult => {
-  const [status, setStatus] = useState<KbChatStatus>('idle');
-  const [messages, setMessages] = useState<KbChatMessage[]>([]);
-  const [lastError, setLastError] = useState<KbChatError | undefined>();
+/**
+ * 知识库问答的传输层。
+ *
+ * 只做协议翻译：请求参数、SSE 帧解析、401 处理。消息列表与状态流转交给共享层。
+ *
+ * @param options 知识库 id / 鉴权 token / 模型 / 检索方式
+ * @returns 一个 `AiReplyTransport` —— 交给共享层的 `useAiReply` 驱动。
+ */
+export const useKbChatTransport = ({ kbId, token, modelCode, searchType }: UseKbChatOptions): AiReplyTransport => {
+  /** 会话标识 —— 「新会话」时换新的。 */
+  const threadIdRef = useRef(newThreadId());
 
-  const requestIdRef = useRef<string | null>(null);
-  const lastQuestionRef = useRef<string | null>(null);
-  /** 是否已经收到过正文 —— 断流时决定追加「连接中断」还是显示兜底错误。 */
-  const receivedContentRef = useRef(false);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const threadIdRef = useRef<string>(newThreadId());
-  const tokenRef = useRef<string | null | undefined>(token);
-  tokenRef.current = token;
-  const kbIdRef = useRef<string>(kbId);
-  kbIdRef.current = kbId;
-  const modelCodeRef = useRef<string>(modelCode ?? '');
-  modelCodeRef.current = modelCode ?? '';
-  const searchTypeRef = useRef<string>(searchType ?? '1');
-  searchTypeRef.current = searchType ?? '1';
+  /**
+   * 没登录就发不出去 —— 在进入会话之前就拦掉，
+   * 不留下「问句 + 空回答」两条消息。
+   */
+  const canStart = useCallback(() => {
+    if (token) return undefined;
+    return { code: 'no_token', message: 'Please sign in first' };
+  }, [token]);
 
-  const patchAssistant = useCallback((patch: Partial<KbChatMessage>) => {
-    setMessages((prev) => {
-      const next = prev.slice();
-      for (let i = next.length - 1; i >= 0; i -= 1) {
-        if (next[i].role === 'assistant') {
-          next[i] = { ...next[i], ...patch };
-          break;
-        }
+  const run = useCallback(
+    async ({
+      question,
+      signal,
+      onDelta,
+    }: {
+      question: string;
+      signal: AbortSignal;
+      onDelta: (delta: AiReplyDelta) => void;
+    }) => {
+      if (!token) {
+        throw { code: 'no_token', message: 'Please sign in first' };
       }
-      return next;
-    });
-  }, []);
-
-  const appendAssistantText = useCallback((piece: string) => {
-    // 空片段不算「已经收到正文」—— 断流时仍按「什么都没收到」处理。
-    if (piece) receivedContentRef.current = true;
-    setMessages((prev) => {
-      const next = prev.slice();
-      for (let i = next.length - 1; i >= 0; i -= 1) {
-        if (next[i].role === 'assistant') {
-          next[i] = { ...next[i], content: next[i].content + piece };
-          break;
-        }
-      }
-      return next;
-    });
-  }, []);
-
-  const appendThinking = useCallback((piece: string) => {
-    setMessages((prev) => {
-      const next = prev.slice();
-      for (let i = next.length - 1; i >= 0; i -= 1) {
-        if (next[i].role === 'assistant') {
-          next[i] = { ...next[i], thinking: (next[i].thinking ?? '') + piece, thinkingActive: true };
-          break;
-        }
-      }
-      return next;
-    });
-  }, []);
-
-  /** 处理一帧 SSE。 */
-  const handleEvent = useCallback(
-    (evt: SseEvent) => {
-      const isThinking = evt.event === 'thinking';
-      const parsed = decodeChunk(evt.data);
-
-      if (parsed.kind === 'end') {
-        patchAssistant({ thinkingActive: false });
-        setStatus('done');
-        return;
-      }
-      if (parsed.kind === 'unparseable') return;
-
-      if (isThinking) {
-        appendThinking(parsed.text);
-      } else {
-        // 正文一开始，思考就告一段落（折叠面板由「生成中」变「已完成」）。
-        if (parsed.text) patchAssistant({ thinkingActive: false });
-        appendAssistantText(parsed.text);
-      }
-      if (parsed.done) {
-        patchAssistant({ thinkingActive: false });
-        setStatus('done');
-      }
-    },
-    [appendAssistantText, appendThinking, patchAssistant]
-  );
-
-  const runStream = useCallback(
-    async (question: string) => {
-      const trimmed = question.trim();
-      if (!trimmed) return;
-      const currentToken = tokenRef.current;
-      if (!currentToken) {
-        setLastError({ code: 'no_token', message: 'Please sign in first' });
-        setStatus('error');
-        return;
-      }
-
-      // 上一轮还在跑就先中止（与旧实现一致）。
-      abortControllerRef.current?.abort();
-
-      const requestId = newThreadId();
-      requestIdRef.current = requestId;
-      lastQuestionRef.current = trimmed;
-      receivedContentRef.current = false;
-      setMessages((prev) => [
-        ...prev,
-        { role: 'user', content: trimmed },
-        // 先放一条空 assistant；思考面板在有 thinking 事件后才出现。
-        { role: 'assistant', content: '', thinking: '', thinkingActive: true },
-      ]);
-      setStatus('streaming');
-      setLastError(undefined);
-
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
 
       const params = new URLSearchParams({
-        knowledgeBaseId: kbIdRef.current,
-        userMessage: trimmed,
+        knowledgeBaseId: kbId,
+        userMessage: question,
         threadId: threadIdRef.current,
-        searchType: searchTypeRef.current,
+        searchType: searchType ?? '1',
         enableRerank: '0',
         minRelevance: '0.5',
-        ...(modelCodeRef.current ? { modelCode: modelCodeRef.current } : {}),
+        ...(modelCode ? { modelCode } : {}),
       });
 
       let response: Response;
       try {
         response = await fetch(`${AIPAAS_BASE_URL}/project/aiknowledge/aiknowledgebasechat/chatStream?${params}`, {
           method: 'GET',
-          headers: { Token: currentToken, Accept: 'text/event-stream' },
+          headers: { Token: token, Accept: 'text/event-stream' },
           credentials: 'include',
-          signal: controller.signal,
+          signal,
         });
       } catch (err) {
-        // 主动 abort：AbortError
-        if (isAbortError(err)) {
-          if (requestIdRef.current === requestId) setStatus('aborted');
-          return;
-        }
-        setLastError({ code: 'network', message: err instanceof Error ? err.message : 'network' });
-        setStatus('error');
-        return;
+        // 主动 abort：AbortError —— 原样抛，共享层据此判定为「已中止」。
+        if (isAbortError(err)) throw err;
+        throw { code: 'network', message: err instanceof Error ? err.message : 'network' };
       }
 
       if (response.status === 401) {
         emitAuthExpired('knowledge-base');
-        setLastError({ code: 'http', message: `HTTP ${response.status}` });
-        setStatus('error');
-        return;
+        throw { code: 'http', message: `HTTP ${response.status}` };
       }
       if (!response.ok || !response.body) {
-        setLastError({ code: 'http', message: `HTTP ${response.status}` });
-        setStatus('error');
-        return;
+        throw { code: 'http', message: `HTTP ${response.status}` };
       }
 
       try {
         for await (const evt of parseSseStream(response.body)) {
-          if (requestIdRef.current !== requestId) return; // 被新请求取代
-          handleEvent(evt);
+          const parsed = decodeChunk(evt.data);
+
+          if (parsed.kind === 'end') return;
+          if (parsed.kind === 'unparseable') continue;
+
+          if (evt.event === 'thinking') {
+            onDelta({ kind: 'thinking', text: parsed.text });
+          } else {
+            onDelta({ kind: 'content', text: parsed.text });
+          }
+          if (parsed.done) return;
         }
-        // 流正常读完。
-        if (requestIdRef.current === requestId) {
-          patchAssistant({ thinkingActive: false });
-          setStatus('done');
-        }
+        // 流正常读完（后端没推结束标记也算走完）。
       } catch (err) {
-        if (isAbortError(err)) {
-          if (requestIdRef.current === requestId) setStatus('aborted');
-          return;
-        }
-        // 断流：有内容就标记「连接中断」，没有就兜底错误。
-        if (receivedContentRef.current) {
-          patchAssistant({ thinkingActive: false, interrupted: true });
-          setStatus('done');
-        } else {
-          setLastError({
-            code: 'incomplete',
-            message: err instanceof Error ? err.message : 'stream ended early',
-          });
-          setStatus('error');
-        }
+        if (isAbortError(err)) throw err;
+        // 断流：共享层根据「是否已收到正文」决定报错还是标记中断。
+        throw { code: 'incomplete', message: err instanceof Error ? err.message : 'stream ended early' };
       }
     },
-    [handleEvent, patchAssistant]
+    [kbId, token, modelCode, searchType]
   );
 
-  const send = useCallback(
-    async (question: string) => {
-      await runStream(question);
-    },
-    [runStream]
+  return useMemo(
+    () => ({
+      canStart,
+      run,
+      reset: () => {
+        threadIdRef.current = newThreadId();
+      },
+    }),
+    [canStart, run]
   );
-
-  const abort = useCallback(() => {
-    abortControllerRef.current?.abort();
-  }, []);
-
-  /**
-   * 重新生成：先把消息截到最后一条 user 之前（删掉这一轮 user+assistant），
-   * 再重发那个问题 —— 视觉上是「替换」不是「追加」。
-   */
-  const regenerate = useCallback(async () => {
-    const question = lastQuestionRef.current;
-    if (!question) return;
-    setMessages((prev) => {
-      const lastUser = prev.map((m) => m.role).lastIndexOf('user');
-      return lastUser === -1 ? [] : prev.slice(0, lastUser);
-    });
-    await runStream(question);
-  }, [runStream]);
-
-  const reset = useCallback(() => {
-    abortControllerRef.current?.abort();
-    requestIdRef.current = null;
-    lastQuestionRef.current = null;
-    receivedContentRef.current = false;
-    threadIdRef.current = newThreadId();
-    setMessages([]);
-    setStatus('idle');
-    setLastError(undefined);
-  }, []);
-
-  // 卸载时中止进行中的请求（fetch 流要靠 AbortController 收尾）。
-  useEffect(() => {
-    return () => abortControllerRef.current?.abort();
-  }, []);
-
-  return { status, messages, send, regenerate, abort, reset, lastError };
 };
+
+/**
+ * 知识库问答流 —— 传输层 + 共享状态机。
+ *
+ * 返回形状与共享层的 `useAiReply` 一致，只把 `error` 改名成 `lastError`
+ * （页面里已经这么叫，改名会牵动页面与测试，没有收益）。
+ */
+export const useKbChat = (options: UseKbChatOptions): UseKbChatResult => {
+  const transport = useKbChatTransport(options);
+  const session = useAiReply({ transport });
+
+  return {
+    status: session.status,
+    messages: session.messages,
+    send: session.send,
+    abort: session.abort,
+    regenerate: session.regenerate,
+    reset: session.reset,
+    lastError: session.error,
+  };
+};
+
+export default useKbChat;

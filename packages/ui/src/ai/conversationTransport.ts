@@ -1,0 +1,265 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * 会话版传输层 —— 把「AI 会话」那套后端接口翻译成统一的增量。
+ *
+ * 「AI 会话」与「问知识库」现在走**同一个后端**：都是一条 conversation，
+ * 都用 `conversation.sendMessage` 发问、都从 `conversation.responseStream`
+ * 收流。区别只在建会话时挂了哪些 MCP server —— 知识库那条挂了
+ * `kb-<kbId>`（后端据此起 knowledge-server 并绑定该库）。
+ *
+ * 本文件只做一件事：**把 conversation 的 WS 帧翻译成 {@link AiReplyDelta}**。
+ * 消息列表、状态流转、停止、重新生成 —— 那些都在 `useAiReply` 里，与后端无关。
+ */
+
+import type { AiReplyDelta, AiReplyTransport } from './types';
+
+/** 发一条消息后后端回的标识 —— 停止生成要用 `turn_id`。 */
+export type ConversationSendResult = {
+  msg_id: string;
+  turn_id?: string;
+};
+
+/**
+ * conversation 的流事件 —— 只声明本传输层要读的那几个字段。
+ *
+ * 完整形状见主应用 `packages/desktop/src/common/adapter/ipcBridge.ts` 的
+ * `IResponseMessage`（`type` / `data` / `msg_id` / `turn_id` / `conversation_id` …）。
+ * 共享层不能 import 主应用的类型（那会形成反向依赖），所以这里重新声明一份
+ * 只含所需字段的窄类型。
+ */
+export type ConversationStreamEvent = {
+  type: string;
+  data?: unknown;
+  msg_id?: string;
+  turn_id?: string;
+  conversation_id?: string;
+};
+
+/** 会话接口 —— 只声明本传输层要用的那几个方法。 */
+export type ConversationApi = {
+  /**
+   * 发一句话。
+   *
+   * 返回后端分配的消息 id 与本轮 id（`turn_id`）—— 停止生成要用 `turn_id`。
+   */
+  sendMessage: (params: {
+    conversation_id: string;
+    input: string;
+    files?: unknown[];
+    selected_mcp_server_ids?: string[];
+  }) => Promise<ConversationSendResult>;
+  /** 中止本轮生成。 */
+  stop: (params: { conversation_id: string; turn_id?: string }) => Promise<unknown>;
+  /**
+   * 订阅流事件。
+   *
+   * 返回退订函数。**所有会话的帧都走这一条流**，用 `conversation_id` 过滤。
+   */
+  onStream: (handler: (event: ConversationStreamEvent) => void) => () => void;
+};
+
+/** 从流事件的 `data` 里取出正文片段。 */
+const readContentChunk = (data: unknown): string => {
+  if (typeof data === 'string') return data;
+  if (typeof data === 'object' && data !== null && 'content' in data) {
+    const content = (data as { content?: unknown }).content;
+    return typeof content === 'string' ? content : '';
+  }
+  return '';
+};
+
+/**
+ * 从流事件的 `data` 里取出思考片段。
+ *
+ * `thought` 帧带的是**整段快照**（`{ subject, description }`），不是增量 ——
+ * 主应用那边也是整体替换（见 `useAionrsMessage` 的 `setThought`）。
+ * 所以这里返回快照全文，由调用方做「快照 → 增量」的换算。
+ */
+const readThinkingSnapshot = (data: unknown): string => {
+  if (typeof data === 'object' && data !== null) {
+    const description = (data as { description?: unknown }).description;
+    if (typeof description === 'string') return description;
+    const content = (data as { content?: unknown }).content;
+    if (typeof content === 'string') return content;
+  }
+  return '';
+};
+
+/** 从流事件的 `data` 里取出错误文案。 */
+const readErrorMessage = (data: unknown): string => {
+  if (typeof data === 'string') return data;
+  if (typeof data === 'object' && data !== null) {
+    const message = (data as { message?: unknown }).message;
+    if (typeof message === 'string') return message;
+    const content = (data as { content?: unknown }).content;
+    if (typeof content === 'string') return content;
+    const error = (data as { error?: unknown }).error;
+    if (typeof error === 'string') return error;
+  }
+  return 'conversation stream error';
+};
+
+/** `tips` 帧里带错误标记时（`{ type: 'error', content }`）取文案。 */
+const readTipErrorMessage = (data: unknown): string | null => {
+  if (typeof data !== 'object' || data === null) return null;
+  const tip = data as { type?: unknown; content?: unknown };
+  if (tip.type !== 'error') return null;
+  return typeof tip.content === 'string' ? tip.content : null;
+};
+
+/**
+ * 中止用的错误对象。
+ *
+ * `name` 必须是 `AbortError` —— 共享状态机靠它把这一轮判成「已中止」，
+ * 而不是「失败」。
+ */
+const createAbortError = (): Error => {
+  const error = new Error('conversation aborted');
+  error.name = 'AbortError';
+  return error;
+};
+
+export type ConversationTransportOptions = {
+  /** 会话接口。 */
+  api: ConversationApi;
+  /** 本次问答所在的会话 id。 */
+  conversationId: string;
+  /**
+   * 每轮都要带上的 MCP server id（如知识库的 `kb-<kbId>`）。
+   *
+   * 不带就没有 MCP —— 纯对话轮次用不到。
+   */
+  mcpServerIds?: string[];
+  /**
+   * 拼到用户消息正文后面的隐藏提示（走 user-message 通道）。
+   *
+   * 用来告诉模型「这轮该用哪个 MCP 工具、传什么参数」。
+   */
+  buildInputSuffix?: () => string | null;
+};
+
+/**
+ * 造一个走会话接口的传输层。
+ *
+ * 与直接连 SSE 的差别全在这一层：发问走 `sendMessage`，收流走 `onStream`，
+ * 停止走 `stop`。
+ */
+export const createConversationTransport = ({
+  api,
+  conversationId,
+  mcpServerIds,
+  buildInputSuffix,
+}: ConversationTransportOptions): AiReplyTransport => ({
+  run: async ({ question, signal, onDelta }) => {
+    /*
+     * 一条订阅管整轮：既读增量，也等 `finish`。
+     *
+     * 分成两次订阅会漏帧 —— `sendMessage` resolve 到 `finish` 帧到达之间，
+     * 中间退订再订阅，这段窗口里的 finish 就丢了，状态机会永远停在 streaming。
+     */
+    let resolveFinished: (() => void) | null = null;
+    let rejectFinished: ((reason: unknown) => void) | null = null;
+    const finished = new Promise<void>((resolve, reject) => {
+      resolveFinished = resolve;
+      rejectFinished = reject;
+    });
+
+    /** 本轮的 turn_id —— 停止生成要带上它。 */
+    let turnId: string | undefined;
+    /** 发消息的 promise —— 中止时可能要等它 resolve 才知道 turn_id。 */
+    let sendPromise: Promise<ConversationSendResult> | null = null;
+    /** 上一帧的思考快照 —— 用来把「整段替换」换算成「增量追加」。 */
+    let lastThinking = '';
+
+    const unsubscribe = api.onStream((event) => {
+      if (event.conversation_id !== conversationId) return;
+
+      switch (event.type) {
+        case 'content':
+        case 'text': {
+          const chunk = readContentChunk(event.data);
+          if (chunk) onDelta({ kind: 'content', text: chunk });
+          break;
+        }
+        case 'thinking':
+        case 'thought': {
+          const snapshot = readThinkingSnapshot(event.data);
+          if (!snapshot) break;
+          /*
+           * 思考帧给的是整段快照 —— 只把「比上一帧多出来的部分」当成增量，
+           * 否则同一段思考会被反复追加成好几遍。
+           */
+          const delta = snapshot.startsWith(lastThinking) ? snapshot.slice(lastThinking.length) : snapshot;
+          lastThinking = snapshot;
+          if (delta) onDelta({ kind: 'thinking', text: delta });
+          break;
+        }
+        case 'error': {
+          rejectFinished?.({ code: 'stream_error', message: readErrorMessage(event.data) });
+          break;
+        }
+        case 'tips': {
+          const message = readTipErrorMessage(event.data);
+          if (message) rejectFinished?.({ code: 'stream_error', message });
+          break;
+        }
+        case 'finish': {
+          resolveFinished?.();
+          break;
+        }
+        default:
+          break;
+      }
+    });
+
+    /*
+     * 中止信号 → 调 stop（后端真的停下来，比只断前端订阅可靠）。
+     *
+     * 收尾走 reject 而不是 resolve —— 状态机据此把这一轮标成「已中止」。
+     * 若走 resolve，界面会显示成「已完成」，与用户点停止的意图不符。
+     *
+     * 先收尾再停后端：界面要立刻响应用户的点击，不能等后端确认。
+     */
+    const onAbort = () => {
+      rejectFinished?.(createAbortError());
+      void (async () => {
+        // turn_id 只有 sendMessage 回来才有 —— 中止来得早时要等一下。
+        if (!turnId && sendPromise) {
+          const sent = await sendPromise.catch((): ConversationSendResult | undefined => undefined);
+          turnId = sent?.turn_id;
+        }
+        if (!turnId) return;
+        await api
+          .stop({ conversation_id: conversationId, turn_id: turnId })
+          .catch((): unknown => undefined);
+      })();
+    };
+    signal.addEventListener('abort', onAbort);
+
+    const suffix = buildInputSuffix?.() ?? null;
+    const input = suffix ? `${question}${suffix}` : question;
+
+    try {
+      sendPromise = api.sendMessage({
+        conversation_id: conversationId,
+        input,
+        ...(mcpServerIds && mcpServerIds.length > 0 ? { selected_mcp_server_ids: mcpServerIds } : {}),
+      });
+      const sent = await sendPromise;
+      turnId = sent.turn_id;
+
+      /*
+       * 真正的「这一轮结束」信号在 WS 的 `finish` 帧上 —— 它与 sendMessage 的
+       * resolve 不是同一时刻（resolve 只表示请求被接受）。这里等到 finish 才收尾，
+       * 否则 useAiReply 会过早把状态标成 done。
+       */
+      await finished;
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+      unsubscribe();
+    }
+  },
+});

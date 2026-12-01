@@ -13,7 +13,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-const { useTypewriter } = await import('../useTypewriter');
+import { useTypewriter } from '../useTypewriter';
 
 /** 一段足够长的文本 —— 逐字揭示要花几秒，中间态稳定可见。 */
 const LONG_TEXT = '这是一段用来验证打字机效果的较长回答文本。'.repeat(3);

@@ -26,8 +26,10 @@
  * - `fs.getImageBase64`         → `httpPost<string|null, { path; workspace? }>('/api/fs/image-base64')`
  * - `shell.openExternal`        → `httpPost<void, string>('/api/shell/open-external')`
  * - `acpConversation.getManagedAgents` → `httpGet<ManagedAgent[], void>('/api/agents/management')`
- * - `kbChat.send` / `kbChat.abort`     → 主进程转发知识库问答的 SSE 流
- * - `kbChat.streamChunk` / `streamEnd` / `streamError` → 主进程推回的流事件
+ * - `conversation.create` / `sendMessage` / `stop` → 主应用新会话页用的同一套会话接口
+ * - `conversation.responseStream` → 会话增量流（WS `message.stream`）
+ * - `assistants.list`           → `httpGet<Assistant[], void>('/api/assistants')`
+ * - `mode.listProviders`        → `httpGet<IProvider[], void>('/api/providers')`
  *
  * 注意:agent 目录的真实 window key 是 `acpConversation`(不是 `agents`),这里
  * 保留同名以便从 shell 复制过来的 `agentTypes` / `agentLogo` 调用形状不变。
@@ -78,36 +80,97 @@ export interface AcpConversationBridge {
 }
 
 /**
- * Align with `ipcBridge.kbChat` in
+ * Align with `ipcBridge.conversation` in
  * `packages/desktop/src/common/adapter/ipcBridge.ts`.
  *
- * 知识库问答的 SSE 流：渲染进程发问题，主进程转成 SSE 请求并把增量内容
- * 推回来。emitter 的 `on` 返回取消订阅函数（与 shell 侧用法一致）。
+ * 「问知识库」现在走的是**主应用新会话页同一套会话接口**：
+ * 建会话 → 发消息 → 收增量流。区别只在于多挂了知识库的 MCP server
+ * （`kb-<kbId>`），检索由 knowledge-server 的 chat 工具完成。
+ *
+ * 形状与 shell 侧 100% 对齐（`httpPost` 的 provider → `{ invoke }`，
+ * `wsEmitter` → `{ on }`）。
  */
-export interface KbChatBridge {
-  send: {
-    invoke: InvokeFn<
-      {
-        requestId: string;
-        kbId: string;
-        question: string;
-        threadId: string;
-        token: string;
-        /** 选中的模型 code —— 问知识库页的模型下拉传进来。 */
-        modelCode?: string;
-      },
-      { requestId: string; ok: true } | { ok: false; message: string }
-    >;
+export interface ConversationBridge {
+  create: {
+    invoke: (params: KbCreateConversationParams) => Promise<{ id: string; name?: string }>;
   };
-  abort: { invoke: InvokeFn<{ requestId: string }, { ok: true }> };
-  streamChunk: { on: (handler: (payload: { requestId: string; content: string }) => void) => () => void };
-  streamEnd: {
-    on: (handler: (payload: { requestId: string; reason: 'done' | 'aborted' | 'error' }) => void) => () => void;
+  sendMessage: {
+    invoke: (params: {
+      input: string;
+      conversation_id: string;
+      /** 本轮要挂上的 MCP server —— 知识库检索靠 `kb-<kbId>`。 */
+      selected_mcp_server_ids?: string[];
+    }) => Promise<{ msg_id: string; turn_id?: string }>;
   };
-  streamError: {
-    on: (handler: (payload: { requestId: string; code: string; message: string }) => void) => () => void;
-  };
+  stop: { invoke: (params: { conversation_id: string; turn_id?: string }) => Promise<unknown> };
+  /** 会话增量流（WS `message.stream`）。所有会话共用一条流，按 conversation_id 过滤。 */
+  responseStream: { on: (handler: (event: KbConversationStreamEvent) => void) => () => void };
 }
+
+/** 建会话的入参 —— 与 shell 侧 `ICreateConversationParams` 对齐。 */
+export type KbCreateConversationParams = {
+  name?: string;
+  /** 选中的模型（provider + 模型名）。 */
+  model?: { id: string; use_model: string };
+  /** 助手 —— 决定这条会话跑在哪个运行时（aionrs）上。 */
+  assistant?: {
+    id: string;
+    locale?: string;
+    conversation_overrides?: {
+      mcp_ids?: string[];
+      model?: string;
+    };
+  };
+  extra?: Record<string, unknown>;
+};
+
+/** 会话流的一帧 —— 与 shell 侧 `IResponseMessage` 对齐。 */
+export type KbConversationStreamEvent = {
+  type: string;
+  data?: unknown;
+  msg_id?: string;
+  turn_id?: string;
+  conversation_id?: string;
+};
+
+/**
+ * Align with `ipcBridge.assistants` in
+ * `packages/desktop/src/common/adapter/ipcBridge.ts`.
+ *
+ * 「问知识库」要建一条 aionrs 会话 —— 助手列表给出可用的助手，其中
+ * `agent.type === 'aionrs'` 的那些才是能挂 MCP 的运行时。
+ */
+export interface AssistantsBridge {
+  list: { invoke: () => Promise<KbAssistant[]> };
+}
+
+/** 助手 —— 只声明「问知识库」用得到的字段。 */
+export type KbAssistant = {
+  id: string;
+  name: string;
+  enabled?: boolean;
+  agent?: { type?: string; source?: string };
+};
+
+/**
+ * Align with `ipcBridge.mode` in
+ * `packages/desktop/src/common/adapter/ipcBridge.ts`.
+ *
+ * 模型下拉的数据源：与新会话页上方模型选择器**同一份 provider 列表**，
+ * 只是这里的可用模型过滤规则也走同一份实现（`getAvailableModels`）。
+ */
+export interface ModeBridge {
+  listProviders: { invoke: () => Promise<KbProvider[]> };
+}
+
+/** provider —— 只声明模型下拉用得到的字段。 */
+export type KbProvider = {
+  id: string;
+  name: string;
+  platform?: string;
+  models?: string[];
+  model_enabled?: Record<string, boolean>;
+};
 
 // ---------------------------------------------------------------------------
 // Bridge-shape guards —— 一个「看起来像 invoke 的方法」就足以确认没有命中
@@ -134,16 +197,25 @@ const looksLikeAcpConversationBridge = (b: unknown): b is AcpConversationBridge 
   return typeof (b as { getManagedAgents?: { invoke?: unknown } }).getManagedAgents?.invoke === 'function';
 };
 
-const looksLikeKbChatBridge = (b: unknown): b is KbChatBridge => {
+const looksLikeConversationBridge = (b: unknown): b is ConversationBridge => {
   if (typeof b !== 'object' || b === null) return false;
-  const candidate = b as Partial<KbChatBridge>;
+  const candidate = b as Partial<ConversationBridge>;
   return (
-    typeof candidate.send?.invoke === 'function' &&
-    typeof candidate.abort?.invoke === 'function' &&
-    typeof candidate.streamChunk?.on === 'function' &&
-    typeof candidate.streamEnd?.on === 'function' &&
-    typeof candidate.streamError?.on === 'function'
+    typeof candidate.create?.invoke === 'function' &&
+    typeof candidate.sendMessage?.invoke === 'function' &&
+    typeof candidate.stop?.invoke === 'function' &&
+    typeof candidate.responseStream?.on === 'function'
   );
+};
+
+const looksLikeAssistantsBridge = (b: unknown): b is AssistantsBridge => {
+  if (typeof b !== 'object' || b === null) return false;
+  return typeof (b as Partial<AssistantsBridge>).list?.invoke === 'function';
+};
+
+const looksLikeModeBridge = (b: unknown): b is ModeBridge => {
+  if (typeof b !== 'object' || b === null) return false;
+  return typeof (b as Partial<ModeBridge>).listProviders?.invoke === 'function';
 };
 
 const resolveDialog = createIpcResolver<DialogBridge>(
@@ -174,10 +246,24 @@ const resolveAcpConversation = createIpcResolver<AcpConversationBridge>(
     'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
 );
 
-const resolveKbChat = createIpcResolver<KbChatBridge>(
-  'kbChat',
-  looksLikeKbChatBridge,
-  '[knowledge-base microapp] ipcBridge.kbChat is unavailable. ' +
+const resolveConversation = createIpcResolver<ConversationBridge>(
+  'conversation',
+  looksLikeConversationBridge,
+  '[knowledge-base microapp] ipcBridge.conversation is unavailable. ' +
+    'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
+);
+
+const resolveAssistants = createIpcResolver<AssistantsBridge>(
+  'assistants',
+  looksLikeAssistantsBridge,
+  '[knowledge-base microapp] ipcBridge.assistants is unavailable. ' +
+    'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
+);
+
+const resolveMode = createIpcResolver<ModeBridge>(
+  'mode',
+  looksLikeModeBridge,
+  '[knowledge-base microapp] ipcBridge.mode is unavailable. ' +
     'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
 );
 
@@ -203,7 +289,6 @@ export const ipcBridge = {
     return resolveKbChat();
   },
 };
-
 // ---------------------------------------------------------------------------
 // 后端 base url —— `platform.resolveBackendAssetUrl` 需要把后端相对路径
 // (`/api/...` / `/assets/...`)展开成绝对地址。逻辑与 shell 侧

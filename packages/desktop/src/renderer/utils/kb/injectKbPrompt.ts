@@ -3,41 +3,15 @@
  * Copyright 2026 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
  *
- * Builds the hidden Chinese hint that the Guid renderer appends to the
- * user message body when the user has @-mentioned one or more knowledge
- * bases. The hint reaches the LLM via the user-message channel (the
- * backend agent framework does not yet read a per-conversation system
- * prompt slot, so a system-prompt override would be a no-op).
+ * 知识库检索提示的**桌面侧转发口**。
  *
- * Returns `null` when `kbIds` is empty — the caller treats `null` as
- * "do not modify the input".
- *
- * The hint lists the kbIds in an inline-code list so the model sees the
- * actual ids and can call `knowledge-server.chat` with the required
- * parameters. The `chat` tool takes a single `knowledgeBaseId`, so the
- * model is told to make one call per cited KB. It is invisible in the
- * textarea (the user only sees whatever text is in `input`); only the LLM
- * sees the tail.
+ * 实现已经收敛到共享层 `packages/ui/src/ai/kbPrompt.ts` —— 主应用的新会话页
+ * 与知识库微应用的「问知识库」页必须用同一段提示，否则模型在一个入口能检索、
+ * 另一个入口不能。本文件只做再导出，保留 `@/renderer/utils/kb/injectKbPrompt`
+ * 这个 import 路径的稳定性。
  */
 
-export const buildKbTailHint = (kbIds: string[], threadId: string): string | null => {
-  if (kbIds.length === 0) return null;
-  const formatted = kbIds.map((id) => `\`${id}\``).join('、');
-  return [
-    '',
-    `以下是本轮引用的知识库 ID：${formatted}。`,
-    '请使用 knowledge-server 这个 MCP 工具下的 chat 工具进行检索。每个知识库 ID 分别调用一次 chat（每次只传一个 knowledgeBaseId），并传入以下参数：',
-    '- knowledgeBaseId：对应的知识库 ID；',
-    '- userMessage：用户本轮的问题（不要包含本段提示文字）；',
-    `- threadId：\`${threadId}\`（同一轮的所有 chat 调用共用此值）；`,
-    '- modelCode：MiniMax-M3；',
-    '- searchType：1；',
-    '- enableRerank：0；',
-    '- minRelevance：0.5。',
-    '根据工具返回的检索内容在不偏离原意的前提下进行汇总、整理并向用户展示（请勿原样照搬大段引文；保持叙述自然）。',
-  ].join('\n');
-};
+export { buildKbTailHint } from '@aionui/ui';
 
-// Legacy alias kept so earlier one-shot consumers (e.g. reference docs) still
-// resolve. New code should call `buildKbTailHint` directly.
-export const buildKbSystemPrompt = buildKbTailHint;
+/** 旧别名，保留给早期的一次性调用方 —— 新代码直接用 `buildKbTailHint`。 */
+export { buildKbTailHint as buildKbSystemPrompt } from '@aionui/ui';

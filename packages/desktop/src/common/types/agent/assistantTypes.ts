@@ -34,6 +34,23 @@ export function isInternalAionrsAssistant(assistant?: Pick<Assistant, 'agent'> |
   return assistant?.agent?.type === 'aionrs' && assistant?.agent?.source === 'internal';
 }
 
+/**
+ * 挑一个默认助手 —— 优先用 Badou Cli（内置 aionrs 运行时），其次是
+ * 生成出来的 aionrs 助手，再次是任意 aionrs 助手，最后才是列表里的第一个。
+ *
+ * 放在这里（而不是 renderer 的 hook 里）是因为知识库微应用也要挑默认助手：
+ * 那个模块没有任何运行时依赖，微应用 import 它不会带出第二个 WebSocket 实例。
+ */
+export function pickDefaultAssistantSelectionKey(assistants: Assistant[]): string | null {
+  const enabledAssistants = assistants.filter((assistant) => assistant.enabled !== false);
+  const preferred =
+    enabledAssistants.find((assistant) => isInternalAionrsAssistant(assistant)) ??
+    enabledAssistants.find((assistant) => assistant.source === 'generated' && isAionrsAssistant(assistant)) ??
+    enabledAssistants.find((assistant) => isAionrsAssistant(assistant)) ??
+    enabledAssistants[0];
+  return preferred?.id ?? null;
+}
+
 export interface Assistant {
   id: string;
   source: AssistantSource;

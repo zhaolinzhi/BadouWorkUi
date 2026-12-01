@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kbIdToMcpServerId, mcpServerIdToKbId } from '@/renderer/utils/kb/kbToMcpId';
+import { kbIdToMcpServerId, mcpServerIdToKbId } from '../kbMcp';
 
 describe('kbToMcpId', () => {
   it('prefixes a plain id', () => {

@@ -12,12 +12,17 @@
   background: var(--kb-app-bg);
 }
 
-.header {
+/* Reset the Arco Button chrome so the header reads as a plain text row. */
+.header:global(.arco-btn) {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
+  height: auto;
+  min-width: 0;
+  margin: 0;
   border: none;
+  border-radius: 0;
   background: transparent;
   padding: 0;
   cursor: pointer;
@@ -27,7 +32,13 @@
   text-align: left;
 }
 
-.header:hover {
+/*
+ * Hover：Arco 的 text 按钮自带 hover 底色，这里换回「只变色」的效果 ——
+ * 选择器要压过 Arco 的 `.arco-btn-text:hover`（两者特异性相同时靠顺序，
+ * 不保险），所以把 :not(:disabled) 也带上，比 Arco 多一层。
+ */
+.header:hover:global(.arco-btn):not(:disabled) {
+  background: transparent;
   color: var(--kb-heading);
 }
 

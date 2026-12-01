@@ -5,7 +5,6 @@
  */
 
 import type {
-  IProvider,
   ModelImageInputCapability,
   ModelOpenAiApiMode,
   ModelSettings,
@@ -117,11 +116,23 @@ export const updateModelSettings = (
 };
 
 /**
+ * 判断「哪些模型可用」只需要 provider 的这几个字段 —— 收窄成结构类型后，
+ * 知识库微应用（只能拿到后端返回的 JSON）也能用同一份实现，不必各写一遍。
+ */
+export type ModelAvailabilityProvider = {
+  id: string;
+  models?: string[];
+  model_enabled?: Record<string, boolean>;
+};
+
+/**
  * Check whether a specific model within a provider has a given capability.
  * Returns true (supported), false (excluded), or undefined (unknown).
+ *
+ * 参数只用到模型名 —— provider 在这里只是为了与调用点的形状一致。
  */
 export const hasSpecificModelCapability = (
-  _platformModel: IProvider,
+  _platformModel: ModelAvailabilityProvider,
   modelName: string,
   type: ModelType
 ): boolean | undefined => {
@@ -133,4 +144,48 @@ export const hasSpecificModelCapability = (
   if (isExcluded) return false;
 
   return pattern.test(baseModelName) ? true : undefined;
+};
+
+// ---------------------------------------------------------------------------
+// 可用模型过滤
+// ---------------------------------------------------------------------------
+
+/**
+ * 缓存 provider 的可用模型列表 —— key 含 models 与 model_enabled，
+ * 配置一变 key 就变，缓存自然失效。
+ */
+const availableModelsCache = new Map<string, string[]>();
+
+/**
+ * 取出某个 provider 下「能用来对话」的模型。
+ *
+ * 判定规则（与新会话页的模型下拉一致）：
+ *   1. 模型被 `model_enabled` 关掉 → 排除；
+ *   2. 不支持 function_calling → 排除（对话要用工具）；
+ *   3. 命中 excludeFromPrimary（嵌入 / 重排 / 生图等）→ 排除。
+ *
+ * 放在 `common` 而不是 renderer 是因为知识库微应用也要用同一份数据 ——
+ * 微应用不能静态 import `@/common` 的 **bridge**（那会带出第二个 WebSocket
+ * 实例），但这个模块只有类型依赖，运行时不引入任何副作用。
+ */
+export const getAvailableModels = (provider: ModelAvailabilityProvider): string[] => {
+  const modelEnabledKey = provider.model_enabled ? JSON.stringify(provider.model_enabled) : 'all-enabled';
+  const cacheKey = `${provider.id}-${(provider.models || []).join(',')}-${modelEnabledKey}`;
+
+  const cached = availableModelsCache.get(cacheKey);
+  if (cached) return cached;
+
+  const result: string[] = [];
+  for (const modelName of provider.models || []) {
+    if (provider.model_enabled?.[modelName] === false) continue;
+
+    const functionCalling = hasSpecificModelCapability(provider, modelName, 'function_calling');
+    const excluded = hasSpecificModelCapability(provider, modelName, 'excludeFromPrimary');
+    if ((functionCalling === true || functionCalling === undefined) && excluded !== true) {
+      result.push(modelName);
+    }
+  }
+
+  availableModelsCache.set(cacheKey, result);
+  return result;
 };

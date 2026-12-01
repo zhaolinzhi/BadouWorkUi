@@ -1,10 +1,10 @@
 import { ipcBridge } from '@/common';
 import { GOOGLE_AUTH_PROVIDER_ID } from '@/common/config/constants';
 import type { IProvider } from '@/common/config/storage';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { getAvailableModels as getAvailableModelsForProvider } from '@/common/utils/modelCapabilities';
+import { useCallback, useMemo } from 'react';
 import useSWR, { type SWRConfiguration } from 'swr';
 import { useGoogleAuthModels } from './useGoogleAuthModels';
-import { hasSpecificModelCapability } from '@/renderer/utils/model/modelCapabilities';
 
 export interface ModelProviderListResult {
   providers: IProvider[];
@@ -39,36 +39,11 @@ export const useModelProviderList = (): ModelProviderListResult => {
 
   const { data: modelConfig } = useProvidersQuery();
 
-  // Mutable cache for available-model filtering
-  const available_modelsCacheRef = useRef(new Map<string, string[]>());
-
-  // 当 modelConfig 变化时清除缓存
-  useEffect(() => {
-    available_modelsCacheRef.current.clear();
-  }, [modelConfig]);
-
+  // 过滤逻辑收敛到 `@/common/utils/modelCapabilities` —— 知识库微应用的模型下拉
+  // 要用同一份规则（它拿不到 renderer 的模块）。那边的缓存 key 含 models 与
+  // model_enabled，配置一变 key 就变，缓存自然失效。
   const getAvailableModels = useCallback((provider: IProvider): string[] => {
-    // 包含 model_enabled 状态到缓存 key 中
-    const model_enabledKey = provider.model_enabled ? JSON.stringify(provider.model_enabled) : 'all-enabled';
-    const cacheKey = `${provider.id}-${(provider.models || []).join(',')}-${model_enabledKey}`;
-    const cache = available_modelsCacheRef.current;
-    if (cache.has(cacheKey)) {
-      return cache.get(cacheKey)!;
-    }
-    const result: string[] = [];
-    for (const modelName of provider.models || []) {
-      // 检查模型是否被禁用（默认为启用）
-      const isModelEnabled = provider.model_enabled?.[modelName] !== false;
-      if (!isModelEnabled) continue;
-
-      const functionCalling = hasSpecificModelCapability(provider, modelName, 'function_calling');
-      const excluded = hasSpecificModelCapability(provider, modelName, 'excludeFromPrimary');
-      if ((functionCalling === true || functionCalling === undefined) && excluded !== true) {
-        result.push(modelName);
-      }
-    }
-    cache.set(cacheKey, result);
-    return result;
+    return getAvailableModelsForProvider(provider);
   }, []);
 
   const providers = useMemo(() => {

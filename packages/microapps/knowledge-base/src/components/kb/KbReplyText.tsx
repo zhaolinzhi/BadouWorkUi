@@ -13,7 +13,7 @@
  */
 
 import MarkdownView from '../MarkdownView';
-import { useTypewriter } from '../../hooks/useTypewriter';
+import { useTypewriter } from '@aionui/ui';
 import React from 'react';
 import styles from './KbReplyText.module.css';
 
