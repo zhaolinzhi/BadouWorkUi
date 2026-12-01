@@ -6,9 +6,10 @@
 
 import Vditor from 'vditor';
 import 'vditor/dist/index.css';
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../AppContext';
+import { buildNoteAssetUrl, collapseNoteAssetPaths, expandNoteAssetPaths } from '../api/assetPaths';
 
 type VditorTheme = 'light' | 'dark';
 
@@ -19,6 +20,8 @@ interface VditorEditorProps {
   onLeaveFirstLine?: (content: string) => void;
   theme: VditorTheme;
   placeholder?: string;
+  /** 笔记 id —— 图片落在 `<笔记目录>/assets/<noteId>/` 下,上传接口要用。 */
+  noteId: string;
 }
 
 /**
@@ -104,6 +107,7 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
   onLeaveFirstLine,
   theme,
   placeholder,
+  noteId,
 }) => {
   const ctx = useAppContext();
   const { t } = useTranslation();
@@ -128,15 +132,22 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
   const leaveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Capture the latest `value` so the `after` callback (set once at mount) can
   // sync whatever the prop has become by the time lute finishes loading.
-  const valueRef = useRef(value);
-  valueRef.current = value;
+  //
+  // 编辑器里放的永远是**完整 URL**(相对路径浏览器解析不出来,图会裂),
+  // 正文里存的永远是**相对路径** —— 两者由 expand/collapse 互相转换。
+  const expandedValue = useMemo(() => expandNoteAssetPaths(value, baseApi), [value, baseApi]);
+  const valueRef = useRef(expandedValue);
+  valueRef.current = expandedValue;
+  // 记住自己最后一次发出的正文 —— 上层回传的就是它,不该再当成"外部变化"写回去。
+  // 没有它,setValue → input → onChange → setValue 会转成死循环。
+  const lastEmittedRef = useRef<string | null>(null);
   // Vditor 实例只创建一次,语言切换后不重建 —— 提示文案用 ref 带进去。
   const moreTipRef = useRef(t('settings.notesMore', { defaultValue: '更多' }));
   moreTipRef.current = t('settings.notesMore', { defaultValue: '更多' });
 
   useEffect(() => {
     const vditor = new Vditor(containerId, {
-      value,
+      value: expandedValue,
       mode: 'wysiwyg',
       lang: 'zh_CN',
       theme: theme === 'dark' ? 'dark' : 'classic',
@@ -162,7 +173,7 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
         }
       },
       upload: {
-        url: `${baseApi}/fs/upload`,
+        url: `${baseApi}/notes/${noteId}/assets`,
         fieldName: 'file',
         accept: 'image/*',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -177,33 +188,12 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
               data?: string;
             };
             if (!response.success || !response.data) return;
-            // Replaces the main app's `ipcBridge.fs.getImageBase64.invoke({ path })`:
-            // that bridge just POSTs to `/api/fs/image-base64` with `{ path }`.
-            // The endpoint returns an envelope `{ success, data }`; in the main
-            // app `httpRequest` (httpBridge.ts:244-250) auto-unwraps `.data`,
-            // so the IPC bridge returns the raw data URL string. Here we call
-            // `fetch` directly and must unwrap `data` ourselves — otherwise
-            // Vditor's markdown template string would toString the object as
-            // `[object Object]` and the image would not render.
-            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-            if (token) headers.Authorization = `Bearer ${token}`;
-            const base = baseApi.endsWith('/') ? baseApi.slice(0, -1) : baseApi;
-            const suffix = '/fs/image-base64';
-            const base64Url = await fetch(`${base}${suffix}`, {
-              method: 'POST',
-              headers,
-              body: JSON.stringify({ path: response.data }),
-            }).then(async (res) => {
-              if (!res.ok) return '';
-              const text = await res.text();
-              try {
-                const parsed = JSON.parse(text) as string | { data?: string };
-                return typeof parsed === 'string' ? parsed : (parsed.data ?? '');
-              } catch {
-                return text;
-              }
-            });
-            if (!base64Url) return;
+            // 后端返回的是**正文相对路径**(`assets/<noteId>/<file>`),图片已经
+            // 落在 `<笔记目录>/assets/<noteId>/` 下了 —— 不用再转 base64。
+            //
+            // 编辑器 DOM 里放完整 URL:相对路径浏览器解析不出来,图会裂。
+            // 保存时 `input` 回调会把它换回相对路径再交给上层。
+            const url = buildNoteAssetUrl(baseApi, response.data);
             const fileName = response.data.split(/[\\/]/).pop() || 'image';
             /*
              * 上传是异步的,等回调跑完时编辑器可能已经失焦、光标也跑掉了。
@@ -218,7 +208,7 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
               selection?.removeAllRanges();
               selection?.addRange(range);
             }
-            editor?.insertValue(`![${fileName}](${base64Url})`);
+            editor?.insertValue(`![${fileName}](${url})`);
           } catch (error) {
             console.error('[Vditor] Upload error:', error);
           }
@@ -234,14 +224,19 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
         },
       },
       input: (newValue: string) => {
-        onChangeRef.current(newValue);
+        // 上层拿到的是**正文形态**(相对路径);编辑器 DOM 里留的是完整 URL。
+        const collapsed = collapseNoteAssetPaths(newValue);
+        lastEmittedRef.current = collapsed;
+        onChangeRef.current(collapsed);
       },
       blur: (newValue: string) => {
         // Vditor invokes `blur` with the current Markdown, not the
         // wysiwyg HTML — the hook works off the HTML it already cached
         // in `valueRef`, but we forward the latest content so callers
         // get a fresh read anyway.
-        onBlurRef.current?.(valueRef.current || newValue);
+        const collapsed = collapseNoteAssetPaths(valueRef.current || newValue);
+        lastEmittedRef.current = collapsed;
+        onBlurRef.current?.(collapsed);
       },
     });
     vditorRef.current = vditor;
@@ -339,10 +334,15 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
 
   useEffect(() => {
     const vditor = vditorRef.current;
-    if (readyRef.current && vditor?.vditor && vditor.getValue() !== value) {
-      vditor.setValue(value);
+    if (!readyRef.current || !vditor?.vditor) return;
+    // 上层回传的就是我们刚发出去的内容 —— 再写回去会变成
+    // setValue → input → onChange → setValue 的死循环。
+    if (value === lastEmittedRef.current) return;
+    const expanded = expandNoteAssetPaths(value, baseApi);
+    if (vditor.getValue() !== expanded) {
+      vditor.setValue(expanded);
     }
-  }, [value]);
+  }, [value, baseApi]);
 
   useEffect(() => {
     const vditor = vditorRef.current;
