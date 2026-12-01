@@ -53,6 +53,7 @@ export type {
 } from './components';
 
 export {
+  AiMarkdown,
   buildKbTailHint,
   createConversationTransport,
   isAtBottom,
@@ -65,6 +66,10 @@ export {
   useTypewriter,
 } from './ai';
 export type {
+  AiCodeBlockParams,
+  AiLocalFileLinkParams,
+  AiMarkdownProps,
+  AiMarkdownSlots,
   AiReplyDelta,
   AiReplyError,
   AiReplyMessage,

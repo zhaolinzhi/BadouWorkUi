@@ -34,6 +34,9 @@ export type {
 
 export { buildKbTailHint } from './kbPrompt';
 
+export { AiMarkdown } from './markdown';
+export type { AiCodeBlockParams, AiLocalFileLinkParams, AiMarkdownProps, AiMarkdownSlots } from './markdown';
+
 export { kbIdToMcpServerId, mcpServerIdToKbId } from './kbMcp';
 
 export { useTypewriter } from './useTypewriter';
