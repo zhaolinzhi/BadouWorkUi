@@ -18,7 +18,7 @@ import {
 // 生成到哪个入口(插件会警告 "Entry module not found"),产物里也不会有那一份 CSS。
 // shell 侧的 `main.tsx` 有同样的 import。
 import 'uno.css';
-import { installStandaloneChatStreamMock, installStandaloneMockBridge } from './__qiankun__/standaloneMock';
+import { installStandaloneMockBridge } from './__qiankun__/standaloneMock';
 
 /**
  * standalone(直接 `vite dev` 打开 7993)时的挂载点。
@@ -85,11 +85,9 @@ if (isQiankunHost()) {
         // 只在 dev 装:生产产物由宿主提供真 bridge,脱离宿主直接打开时宁可报错,
         // 也不要拿假数据糊弄人(见 `__qiankun__/standaloneMock.ts` 的注释)。
         installStandaloneMockBridge();
-
-        // 问答流是微应用直连后端的 —— 独立运行时没有真 token,真发出去只会
-        // 拿到 401。这里在 fetch 这一层换成一段带「模拟数据」标记的假流,
-        // 流式气泡的排版才能在独立运行下验收。
-        installStandaloneChatStreamMock();
+        // 问知识库页走 `ipcBridge.conversation.sendMessage` + `responseStream`,
+        // 不再直连后端 —— 假回答由 standaloneMock 里的 conversation 桥直接产出,
+        // 这里不需要再拦 fetch。
 
         // shell 提供的样式(Arco 基础样式 + 主题变量 + 主题覆盖)在独立运行时
         // 全部缺席,页面就是一堆没上妆的 HTML。这里把它们补上。
