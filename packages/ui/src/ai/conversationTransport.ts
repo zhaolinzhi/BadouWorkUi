@@ -7,8 +7,8 @@
  *
  * 「AI 会话」与「问知识库」现在走**同一个后端**：都是一条 conversation，
  * 都用 `conversation.sendMessage` 发问、都从 `conversation.responseStream`
- * 收流。区别只在建会话时挂了哪些 MCP server —— 知识库那条挂了
- * `kb-<kbId>`（后端据此起 knowledge-server 并绑定该库）。
+ * 收流。区别只在建会话时挂了哪些 MCP server —— 知识库那条在建会话时内联
+ * knowledge-server 的快照（后端唯一可靠的 MCP 挂载通道）。
  *
  * 本文件只做一件事：**把 conversation 的 WS 帧翻译成 {@link AiReplyDelta}**。
  * 消息列表、状态流转、停止、重新生成 —— 那些都在 `useAiReply` 里，与后端无关。
@@ -170,14 +170,13 @@ const createAbortError = (): Error => {
 export type ConversationTransportOptions = {
   /** 会话接口。 */
   api: ConversationApi;
-  /** 本次问答所在的会话 id。 */
-  conversationId: string;
   /**
-   * 每轮都要带上的 MCP server id（如知识库的 `kb-<kbId>`）。
+   * 拿到本轮所在的 conversation id。
    *
-   * 不带就没有 MCP —— 纯对话轮次用不到。
+   * 首次发问时现建一条 —— 建会话是**唯一**能挂 MCP 的时机，所以 MCP 快照
+   * 也在这时随 `create` 一起送出去。
    */
-  mcpServerIds?: string[];
+  getConversationId: () => Promise<string>;
   /**
    * 拼到用户消息正文后面的隐藏提示（走 user-message 通道）。
    *
@@ -194,11 +193,12 @@ export type ConversationTransportOptions = {
  */
 export const createConversationTransport = ({
   api,
-  conversationId,
-  mcpServerIds,
+  getConversationId,
   buildInputSuffix,
 }: ConversationTransportOptions): AiReplyTransport => ({
   run: async ({ question, signal, onDelta }) => {
+    const conversationId = await getConversationId();
+
     /*
      * 一条订阅管整轮：既读增量，也等 `finish`。
      *
@@ -289,7 +289,6 @@ export const createConversationTransport = ({
       sendPromise = api.sendMessage({
         conversation_id: conversationId,
         input,
-        ...(mcpServerIds && mcpServerIds.length > 0 ? { selected_mcp_server_ids: mcpServerIds } : {}),
       });
       const sent = await sendPromise;
       turnId = sent.turn_id;
