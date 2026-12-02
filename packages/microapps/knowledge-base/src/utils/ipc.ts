@@ -28,6 +28,7 @@
  * - `acpConversation.getManagedAgents` → `httpGet<ManagedAgent[], void>('/api/agents/management')`
  * - `conversation.create` / `sendMessage` / `stop` → 主应用新会话页用的同一套会话接口
  * - `conversation.responseStream` → 会话增量流（WS `message.stream`）
+ * - `database.getConversationMessages` → `httpGet<MessageCursorPage, void>('/api/conversations/:id/messages')`
  * - `assistants.list`           → `httpGet<Assistant[], void>('/api/assistants')`
  * - `mode.listProviders`        → `httpGet<IProvider[], void>('/api/providers')`
  *
@@ -36,8 +37,18 @@
  */
 
 import { createIpcResolver } from '@aionui/microapp-shared';
+import type { AiHistoryPage } from '@aionui/ui';
 
 type InvokeFn<TParams, TResult> = (params: TParams) => Promise<TResult>;
+
+/**
+ * 一页历史消息 —— 直接用共享层的类型，不另起一份。
+ *
+ * 微应用可以 import `@aionui/ui`（那是共享层，反向依赖才被禁止），
+ * 所以历史消息的形状**只有一份定义** —— 共享层的 `AiHistoryPage`
+ * 与后端 `MessageCursorPage` 对齐。
+ */
+export type { AiHistoryPage };
 
 /**
  * `dialog.showOpen` 的入参。这里不用 Electron 的 `OpenDialogOptions`(微应用不
@@ -83,29 +94,34 @@ export interface AcpConversationBridge {
  * Align with `ipcBridge.conversation` in
  * `packages/desktop/src/common/adapter/ipcBridge.ts`.
  *
- * 「问知识库」现在走的是**主应用新会话页同一套会话接口**：
- * 建会话 → 发消息 → 收增量流。区别只在于多挂了知识库的 MCP server
- * （`kb-<kbId>`），检索由 knowledge-server 的 chat 工具完成。
- *
- * 形状与 shell 侧 100% 对齐（`httpPost` 的 provider → `{ invoke }`，
- * `wsEmitter` → `{ on }`）。
+ * 「问知识库」走**主应用新会话页同一套会话接口**：
+ * 建会话 → 发消息 → 收增量流。检索靠建会话时内联的 knowledge-server
+ * MCP 快照（`extra.selected_session_mcp_servers`）—— 后端唯一可靠的
+ * MCP 挂载通道，它在 `sendMessage` 里挂是无效的（后端那个请求体没有
+ * `selected_mcp_server_ids` 字段）。
  */
 export interface ConversationBridge {
   create: {
     invoke: (params: KbCreateConversationParams) => Promise<{ id: string; name?: string }>;
   };
   sendMessage: {
-    invoke: (params: {
-      input: string;
-      conversation_id: string;
-      /** 本轮要挂上的 MCP server —— 知识库检索靠 `kb-<kbId>`。 */
-      selected_mcp_server_ids?: string[];
-    }) => Promise<{ msg_id: string; turn_id?: string }>;
+    invoke: (params: { input: string; conversation_id: string }) => Promise<{ msg_id: string; turn_id?: string }>;
   };
   stop: { invoke: (params: { conversation_id: string; turn_id?: string }) => Promise<unknown> };
   /** 会话增量流（WS `message.stream`）。所有会话共用一条流，按 conversation_id 过滤。 */
   responseStream: { on: (handler: (event: KbConversationStreamEvent) => void) => () => void };
 }
+
+/** 建会话时内联的 MCP server 快照 —— 形状与后端 `SessionMcpServer` 对齐。 */
+export type KbMcpServerSnapshot = {
+  id: string;
+  name: string;
+  transport: {
+    type: 'sse' | 'http' | 'streamable_http';
+    url: string;
+    headers?: Record<string, string>;
+  };
+};
 
 /** 建会话的入参 —— 与 shell 侧 `ICreateConversationParams` 对齐。 */
 export type KbCreateConversationParams = {
@@ -121,8 +137,31 @@ export type KbCreateConversationParams = {
       model?: string;
     };
   };
-  extra?: Record<string, unknown>;
+  extra?: {
+    /**
+     * 内联的 MCP server 快照 —— 知识库检索靠它。
+     *
+     * 后端 `build_runtime_mcp_snapshot` 直接把这份快照转成 MCP 配置注入
+     * session，不查库。
+     */
+    selected_session_mcp_servers?: KbMcpServerSnapshot[];
+    [key: string]: unknown;
+  };
 };
+
+/**
+ * Align with `ipcBridge.database` in
+ * `packages/desktop/src/common/adapter/ipcBridge.ts`.
+ *
+ * 历史消息在 shell 侧挂在 `database` 命名空间下
+ * （`getConversationMessages` → `GET /api/conversations/:id/messages`），
+ * 不在 `conversation` 下 —— 这里保持同样的归属。
+ */
+export interface DatabaseBridge {
+  getConversationMessages: {
+    invoke: (params: { conversation_id: string; limit?: number }) => Promise<AiHistoryPage>;
+  };
+}
 
 /** 会话流的一帧 —— 与 shell 侧 `IResponseMessage` 对齐。 */
 export type KbConversationStreamEvent = {
@@ -197,7 +236,7 @@ const looksLikeAcpConversationBridge = (b: unknown): b is AcpConversationBridge 
   return typeof (b as { getManagedAgents?: { invoke?: unknown } }).getManagedAgents?.invoke === 'function';
 };
 
-const looksLikeConversationBridge = (b: unknown): b is ConversationBridge => {
+export const looksLikeConversationBridge = (b: unknown): b is ConversationBridge => {
   if (typeof b !== 'object' || b === null) return false;
   const candidate = b as Partial<ConversationBridge>;
   return (
@@ -206,6 +245,12 @@ const looksLikeConversationBridge = (b: unknown): b is ConversationBridge => {
     typeof candidate.stop?.invoke === 'function' &&
     typeof candidate.responseStream?.on === 'function'
   );
+};
+
+export const looksLikeDatabaseBridge = (b: unknown): b is DatabaseBridge => {
+  if (typeof b !== 'object' || b === null) return false;
+  const candidate = b as Partial<DatabaseBridge>;
+  return typeof candidate.getConversationMessages?.invoke === 'function';
 };
 
 const looksLikeAssistantsBridge = (b: unknown): b is AssistantsBridge => {
@@ -253,6 +298,13 @@ const resolveConversation = createIpcResolver<ConversationBridge>(
     'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
 );
 
+const resolveDatabase = createIpcResolver<DatabaseBridge>(
+  'database',
+  looksLikeDatabaseBridge,
+  '[knowledge-base microapp] ipcBridge.database is unavailable. ' +
+    'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
+);
+
 const resolveAssistants = createIpcResolver<AssistantsBridge>(
   'assistants',
   looksLikeAssistantsBridge,
@@ -285,8 +337,17 @@ export const ipcBridge = {
   get acpConversation(): AcpConversationBridge {
     return resolveAcpConversation();
   },
-  get kbChat(): KbChatBridge {
-    return resolveKbChat();
+  get conversation(): ConversationBridge {
+    return resolveConversation();
+  },
+  get database(): DatabaseBridge {
+    return resolveDatabase();
+  },
+  get assistants(): AssistantsBridge {
+    return resolveAssistants();
+  },
+  get mode(): ModeBridge {
+    return resolveMode();
   },
 };
 // ---------------------------------------------------------------------------
