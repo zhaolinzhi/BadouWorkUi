@@ -49,7 +49,6 @@ export type ConversationApi = {
     conversation_id: string;
     input: string;
     files?: unknown[];
-    selected_mcp_server_ids?: string[];
   }) => Promise<ConversationSendResult>;
   /** 中止本轮生成。 */
   stop: (params: { conversation_id: string; turn_id?: string }) => Promise<unknown>;
