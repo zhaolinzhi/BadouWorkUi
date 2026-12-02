@@ -17,14 +17,12 @@
 import type { KnowledgeBaseRuntime } from '../KnowledgeBaseRoutes';
 import KnowledgeBaseDocumentList from '../../components/KnowledgeBaseDocumentList';
 import KnowledgeBaseModelSelect from '../../components/kb/KnowledgeBaseModelSelect';
-import KnowledgeBaseSearchTypeSelect, { type KbSearchType } from '../../components/kb/KnowledgeBaseSearchTypeSelect';
-import KbThinkingPanel from '../../components/kb/KbThinkingPanel';
 import KnowledgeBaseAvatar from '../../components/KnowledgeBaseAvatar';
-import KbReplyText from '../../components/kb/KbReplyText';
 import { FILE_FOLDER_ICON } from '../../components/kb/DocumentFileIcon';
 import { useKnowledgeBaseDocuments } from '../../hooks/useKnowledgeBaseDocuments';
-import { useKbChat } from '../../hooks/useKbChat';
-import { useAutoScrollToBottom } from '@aionui/ui';
+import { useKbConversation } from '../../hooks/useKbConversation';
+import { useKbAssistant } from '../../hooks/useKbAssistant';
+import { useAutoScrollToBottom, AiMessageBubble } from '@aionui/ui';
 import { useKbModelOptions } from '../../hooks/useKbModelOptions';
 import { interpolateI18n } from '../../utils/knowledgeBaseUtils';
 import { useAppRuntime } from '../../AppContext';
@@ -44,7 +42,7 @@ export type KnowledgeBaseAskPageProps = {
 const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { token } = useAppRuntime();
+  const { locale } = useAppRuntime();
   const { knowledgeBaseId = '' } = useParams<{ knowledgeBaseId: string }>();
   const [question, setQuestion] = useState('');
   const [searching, setSearching] = useState(false);
@@ -67,31 +65,41 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
   /*
    * 模型选择 —— 设计稿 composer 工具条上的「默认模型 ∨」。
    *
-   * 列表从 AIPaaS 拉（`useKbModelOptions`），默认选中第一项。
-   * 选中的模型 id 会随提问一起发出去（`useKbChat` 的 `modelCode`）。
+   * 列表读的是主应用的 provider 列表（`useKbModelOptions`），与 AI 会话页
+   * 同一份数据源、同一份过滤规则，默认选中第一项。
    */
   const { options: modelOptions, loading: modelLoading, error: modelError } = useKbModelOptions();
-  const [modelId, setModelId] = useState('');
-
-  /*
-   * 检索方式 —— 设计稿 composer 工具条上的「授权模式」位置，语义改成检索方式。
-   *
-   * 对应请求参数 `searchType`：1 语义检索 / 2 全文检索 / 3 混合检索。
-   * 默认语义检索（后端的默认值）。
-   */
-  const [searchType, setSearchType] = useState<KbSearchType>('1');
+  /** 选中项的唯一键（`providerId::model`）—— 模型下拉用它当选中值。 */
+  const [selectedModelKey, setSelectedModelKey] = useState('');
+  /** 选中项 —— 建会话时作为 `model` 传。 */
+  const [selectedModel, setSelectedModel] = useState<{ id: string; use_model: string } | null>(null);
 
   // 列表到位后默认选第一项 —— 接口没给「默认模型」标记，用第一项兜底。
   useEffect(() => {
-    if (modelId || modelOptions.length === 0) return;
-    setModelId(modelOptions[0].id);
-  }, [modelId, modelOptions]);
+    if (selectedModelKey || modelOptions.length === 0) return;
+    const first = modelOptions[0];
+    setSelectedModelKey(first.id);
+    setSelectedModel({ id: first.providerId, use_model: first.useModel });
+  }, [modelOptions, selectedModelKey]);
 
-  const { status, messages, send, regenerate, abort, reset, lastError } = useKbChat({
+  /*
+   * 助手 —— 问知识库要跑在 aionrs 运行时上（只有它能挂 MCP）。
+   *
+   * 助手缺失时页面给出提示并禁用发送 —— 没有助手就建不出会话。
+   */
+  const { assistantId, error: assistantError } = useKbAssistant();
+
+  /*
+   * 问答会话 —— 与主应用 AI 会话同一套后端接口。
+   *
+   * 检索靠建会话时内联的 knowledge-server MCP 快照（`useKbConversation` 内部处理），
+   * 每轮发消息时附上 `buildKbTailHint` 的提示告诉模型检索哪个库。
+   */
+  const { status, messages, send, regenerate, abort, reset, lastError } = useKbConversation({
     kbId: knowledgeBaseId,
-    token,
-    modelCode: modelId,
-    searchType,
+    assistantId: assistantId ?? '',
+    model: selectedModel ?? undefined,
+    locale,
   });
 
   const knowledgeBase = useMemo(
@@ -244,9 +252,13 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
               messages.map((message, index) => (
                 <article key={index} className={styles.turn} data-testid={`kb-ask-turn-${index}`}>
                   {message.role === 'user' ? (
-                    <div className={styles.userBubble} data-testid='kb-ask-user'>
-                      {message.content}
-                    </div>
+                    <AiMessageBubble
+                      role='user'
+                      content={message.content}
+                      className={styles.userBubble}
+                      thinkingActiveLabel={t('settings.knowledgeBaseAskThinkingLabel', { defaultValue: '思考中' })}
+                      thinkingDoneLabel={t('settings.knowledgeBaseAskThinkingDone', { defaultValue: '思考完成' })}
+                    />
                   ) : (
                     <div className={styles.reply}>
                       <div className={styles.identity}>
@@ -254,13 +266,6 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
                         <AppIcon name='assistant-brand' size={20} className={styles.identityBrand} />
                         <span>{t('settings.knowledgeBaseAskAgent', { defaultValue: 'BadouWork管家' })}</span>
                       </div>
-                      {/*
-                       * 思考过程：SSE 的 thinking 事件增量拼到 message.thinking。
-                       * 生成中自动展开，完成后折叠（KbThinkingPanel 内部处理）。
-                       */}
-                      {message.thinking ? (
-                        <KbThinkingPanel text={message.thinking} active={Boolean(message.thinkingActive)} />
-                      ) : null}
                       {/*
                        * loading：正在流式但还没收到任何正文、也没有思考内容时，
                        * 显示「正在生成回答…」（对齐设计稿 generating 视图）。
@@ -272,24 +277,23 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
                         </div>
                       ) : null}
                       {/*
-                       * 正文：打字机逐字显示（生成中），走 MarkdownView 渲染
-                       * 超链接 / 换行 / GFM。
+                       * 正文与思考过程 —— 走共享层的 AiMessageBubble
+                       * （与主应用会话消息流同一份实现：思考折叠面板 + 打字机 +
+                       * Markdown + 断流提示）。
                        */}
-                      {message.content ? (
-                        <KbReplyText
-                          content={message.content}
-                          streaming={isStreaming && index === messages.length - 1}
-                        />
-                      ) : null}
-                      {/*
-                       * 断流：已经收到过正文但连接提前断了 —— 补一句提示，
-                       * 用户才知道回答没写完（文案走 i18n）。
-                       */}
-                      {message.interrupted ? (
-                        <div className={styles.interrupted} data-testid='kb-ask-interrupted'>
-                          {t('settings.knowledgeBaseAskInterrupted', { defaultValue: '连接中断' })}
-                        </div>
-                      ) : null}
+                      <AiMessageBubble
+                        role='assistant'
+                        content={message.content}
+                        thinking={message.thinking}
+                        thinkingActive={message.thinkingActive}
+                        interrupted={message.interrupted}
+                        streaming={isStreaming && index === messages.length - 1}
+                        className={styles.bubble}
+                        contentClassName={styles.bubbleContent}
+                        thinkingActiveLabel={t('settings.knowledgeBaseAskThinkingLabel', { defaultValue: '思考中' })}
+                        thinkingDoneLabel={t('settings.knowledgeBaseAskThinkingDone', { defaultValue: '思考完成' })}
+                        interruptedLabel={t('settings.knowledgeBaseAskInterrupted', { defaultValue: '连接中断' })}
+                      />
                     </div>
                   )}
                 </article>
@@ -306,6 +310,16 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
                 <p className={styles.emptySubtitle}>{subtitle}</p>
               </div>
             )}
+
+            {/*
+             * 助手缺失 —— 没有 aionrs 助手就建不出会话（只有它能挂 MCP），
+             * 提示用户并禁用发送。
+             */}
+            {assistantError ? (
+              <div className={styles.error} data-testid='kb-ask-assistant-error'>
+                {t('settings.knowledgeBaseAskNoAssistant', { defaultValue: '没有可用的助手，无法提问' })}
+              </div>
+            ) : null}
 
             {status === 'error' && lastError ? (
               <div className={styles.error} data-testid='kb-ask-error'>
@@ -360,12 +374,17 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
             <div className={styles.composerToolbar}>
               <KnowledgeBaseModelSelect
                 options={modelOptions}
-                value={modelId}
-                onChange={setModelId}
+                value={selectedModelKey}
+                onChange={(value) => {
+                  const found = modelOptions.find((option) => option.id === value);
+                  if (found) {
+                    setSelectedModelKey(found.id);
+                    setSelectedModel({ id: found.providerId, use_model: found.useModel });
+                  }
+                }}
                 loading={modelLoading}
                 error={modelError}
               />
-              <KnowledgeBaseSearchTypeSelect value={searchType} onChange={setSearchType} />
               {isStreaming ? (
                 /*
                  * 停止生成 —— 设计稿的 `.stop-button`：
@@ -385,7 +404,7 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
                   type='primary'
                   shape='circle'
                   className={styles.composerSend}
-                  disabled={!question.trim()}
+                  disabled={!question.trim() || Boolean(assistantError)}
                   onClick={handleSend}
                   aria-label={t('settings.knowledgeBaseAskSend', { defaultValue: '发送' })}
                   data-testid='kb-ask-send'

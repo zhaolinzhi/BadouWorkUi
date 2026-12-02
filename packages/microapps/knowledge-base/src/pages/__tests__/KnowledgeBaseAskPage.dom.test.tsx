@@ -50,16 +50,29 @@ vi.mock('@icon-park/react', async (importOriginal) => ({
 }));
 
 vi.mock('../../AppContext', () => ({
-  useAppRuntime: () => ({ token: 'test-token', navigate: shellNavigate }),
+  useAppRuntime: () => ({ token: 'test-token', navigate: shellNavigate, locale: 'zh-CN' }),
 }));
 
-vi.mock('../../hooks/useKbChat', () => ({
-  useKbChat: () => ({
+vi.mock('../../hooks/useKbConversation', () => ({
+  useKbConversation: () => ({
     ...chatState,
     send,
     regenerate: vi.fn(),
     abort: vi.fn(),
     reset,
+  }),
+}));
+
+vi.mock('../../hooks/useKbAssistant', () => ({
+  useKbAssistant: () => ({ assistantId: 'a-1', loading: false, error: null, reload: vi.fn() }),
+}));
+
+vi.mock('../../hooks/useKbModelOptions', () => ({
+  useKbModelOptions: () => ({
+    options: [{ id: 'p-1::model-a', providerId: 'p-1', useModel: 'model-a', text: '厂商一 · model-a' }],
+    loading: false,
+    error: null,
+    reload: vi.fn(),
   }),
 }));
 

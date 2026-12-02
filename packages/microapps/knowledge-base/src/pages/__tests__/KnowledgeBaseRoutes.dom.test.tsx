@@ -44,15 +44,28 @@ vi.mock('../../AppContext', () => ({
   useAppRuntime: () => ({ token: 'test-token', navigate: shellNavigate }),
 }));
 
-// 问知识库页会挂 SSE 监听，问答流本身由 useKbChat 的单测覆盖，这里 stub 掉。
-vi.mock('../../hooks/useKbChat', () => ({
-  useKbChat: () => ({
+// 问知识库页会挂会话流监听，问答流本身由 useKbConversation 的单测覆盖，这里 stub 掉。
+vi.mock('../../hooks/useKbConversation', () => ({
+  useKbConversation: () => ({
     status: 'idle',
     messages: [],
     send: vi.fn(),
     regenerate: vi.fn(),
     abort: vi.fn(),
     reset: vi.fn(),
+  }),
+}));
+
+vi.mock('../../hooks/useKbAssistant', () => ({
+  useKbAssistant: () => ({ assistantId: 'a-1', loading: false, error: null, reload: vi.fn() }),
+}));
+
+vi.mock('../../hooks/useKbModelOptions', () => ({
+  useKbModelOptions: () => ({
+    options: [{ id: 'p-1::model-a', providerId: 'p-1', useModel: 'model-a', text: '厂商一 · model-a' }],
+    loading: false,
+    error: null,
+    reload: vi.fn(),
   }),
 }));
 
