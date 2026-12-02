@@ -3,108 +3,65 @@
  * Copyright 2026 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
  *
- * 模型列表 hook：正常返回、401 触发登出、请求失败、GET 不通回落 POST。
+ * 「问知识库」的模型列表：读主应用 provider 列表 + 同一份过滤规则。
  */
 import { renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { emitAuthExpired } = vi.hoisted(() => ({ emitAuthExpired: vi.fn() }));
+const { listProviders } = vi.hoisted(() => ({ listProviders: vi.fn() }));
 
-// 保留原模块的其余导出 —— `utils/ipc.ts` 依赖它的 `createIpcResolver`。
-vi.mock('@aionui/microapp-shared', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@aionui/microapp-shared')>()),
-  emitAuthExpired: (reason: string) => emitAuthExpired(reason),
+vi.mock('../../utils/ipc', () => ({
+  ipcBridge: {
+    get mode() {
+      return { listProviders: { invoke: listProviders } };
+    },
+  },
 }));
 
-vi.mock('../../AppContext', () => ({
-  useAppRuntime: () => ({ token: 'test-token', navigate: vi.fn() }),
-}));
+import { useKbModelOptions } from '../useKbModelOptions';
 
-const { useKbModelOptions } = await import('../useKbModelOptions');
-
-const jsonResponse = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe('useKbModelOptions', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('把 {id,text} 数组映射成选项', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        jsonResponse([
-          { id: 'qwen-max', text: 'Qwen Max' },
-          { id: 'gpt-4o', text: 'GPT-4o' },
-        ])
-      )
-    );
-
+  it('lists the available models of every provider', async () => {
+    listProviders.mockResolvedValue([
+      { id: 'p-1', name: '厂商一', models: ['model-a', 'model-b'], model_enabled: {} },
+      { id: 'p-2', name: '厂商二', models: ['model-c'], model_enabled: {} },
+    ]);
     const { result } = renderHook(() => useKbModelOptions());
-
-    await waitFor(() => expect(result.current.options).toHaveLength(2));
-    expect(result.current.options[0]).toEqual({ id: 'qwen-max', text: 'Qwen Max' });
-    expect(result.current.options[1]).toEqual({ id: 'gpt-4o', text: 'GPT-4o' });
-    expect(result.current.error).toBeNull();
+    await waitFor(() => expect(result.current.options.length).toBeGreaterThan(0));
+    expect(result.current.options.map((o) => o.useModel)).toContain('model-a');
+    expect(result.current.options.map((o) => o.useModel)).toContain('model-c');
   });
 
-  it('text 缺失时回落成 id', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => jsonResponse([{ id: 'only-id' }]))
-    );
-
+  it('gives every option a unique id', async () => {
+    listProviders.mockResolvedValue([
+      { id: 'p-1', name: '厂商一', models: ['model-a'], model_enabled: {} },
+      { id: 'p-2', name: '厂商二', models: ['model-a'], model_enabled: {} },
+    ]);
     const { result } = renderHook(() => useKbModelOptions());
-
-    await waitFor(() => expect(result.current.options).toHaveLength(1));
-    expect(result.current.options[0].text).toBe('only-id');
+    await waitFor(() => expect(result.current.options.length).toBeGreaterThan(0));
+    const ids = result.current.options.map((o) => o.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain('p-1::model-a');
+    expect(ids).toContain('p-2::model-a');
   });
 
-  it('401 触发登出', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => jsonResponse({ error: 'Unauthorized' }, 401))
-    );
-
+  it('drops models that are explicitly disabled', async () => {
+    listProviders.mockResolvedValue([
+      { id: 'p-1', name: '厂商一', models: ['model-a', 'model-b'], model_enabled: { 'model-b': false } },
+    ]);
     const { result } = renderHook(() => useKbModelOptions());
-
-    await waitFor(() => expect(emitAuthExpired).toHaveBeenCalledWith('knowledge-base'));
-    expect(result.current.options).toHaveLength(0);
+    await waitFor(() => expect(result.current.options.length).toBeGreaterThan(0));
+    expect(result.current.options.map((o) => o.useModel)).not.toContain('model-b');
   });
 
-  it('请求失败时给出错误', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new Error('network down');
-      })
-    );
-
+  it('reports an error when the list fails', async () => {
+    listProviders.mockRejectedValue(new Error('boom'));
     const { result } = renderHook(() => useKbModelOptions());
-
     await waitFor(() => expect(result.current.error).toBeTruthy());
     expect(result.current.options).toHaveLength(0);
-  });
-
-  it('GET 返回 405 时回落 POST', async () => {
-    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      if (init?.method === 'GET') return jsonResponse({ error: 'Method Not Allowed' }, 405);
-      return jsonResponse([{ id: 'from-post', text: 'From POST' }]);
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    const { result } = renderHook(() => useKbModelOptions());
-
-    await waitFor(() => expect(result.current.options).toHaveLength(1));
-    expect(result.current.options[0].id).toBe('from-post');
-    // 先 GET 再 POST
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('GET');
-    expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe('POST');
   });
 });
