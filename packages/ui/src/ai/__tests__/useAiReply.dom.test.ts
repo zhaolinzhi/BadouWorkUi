@@ -260,6 +260,20 @@ describe('useAiReply', () => {
     expect(result.current.error?.message).toBe('boom');
   });
 
+  it('replaces the message list with replaceMessages', () => {
+    const { transport } = createTransport();
+    const { result } = renderHook(() => useAiReply({ transport }));
+    act(() => {
+      result.current.replaceMessages([
+        { role: 'user', content: '历史问题' },
+        { role: 'assistant', content: '历史回答' },
+      ]);
+    });
+    expect(result.current.messages).toHaveLength(2);
+    expect(result.current.messages[0].content).toBe('历史问题');
+    expect(result.current.messages[1].content).toBe('历史回答');
+  });
+
   it('新会话后，在途的那一轮回来也不会把状态改成 done', async () => {
     const { transport, handle } = createTransport();
     const { result } = renderHook(() => useAiReply({ transport }));

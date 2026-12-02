@@ -14,7 +14,7 @@
  * 消息列表、状态流转、停止、重新生成 —— 那些都在 `useAiReply` 里，与后端无关。
  */
 
-import type { AiReplyDelta, AiReplyTransport } from './types';
+import type { AiHistoryPage, AiReplyMessage, AiReplyTransport } from './types';
 
 /** 发一条消息后后端回的标识 —— 停止生成要用 `turn_id`。 */
 export type ConversationSendResult = {
@@ -53,6 +53,14 @@ export type ConversationApi = {
   }) => Promise<ConversationSendResult>;
   /** 中止本轮生成。 */
   stop: (params: { conversation_id: string; turn_id?: string }) => Promise<unknown>;
+  /**
+   * 拉历史消息。
+   *
+   * 用于「刷新页面后恢复会话」—— 后端持久化了消息，前端不必重新问一遍。
+   *
+   * 返回**一页**消息（不是数组）—— 与后端 `MessageCursorPage` 对齐。
+   */
+  history: (params: { conversation_id: string; limit?: number }) => Promise<AiHistoryPage>;
   /**
    * 订阅流事件。
    *
@@ -100,6 +108,43 @@ const readErrorMessage = (data: unknown): string => {
     if (typeof error === 'string') return error;
   }
   return 'conversation stream error';
+};
+
+/**
+ * 从后端的历史消息里挑出「用户 / AI 正文 / AI 思考」三类。
+ *
+ * 后端的消息模型比前端渲染需要的多得多（工具调用、权限确认、计划…），
+ * 知识库问答只关心这三类 —— 其余的直接跳过。
+ *
+ * 主应用的消息内容是**对象**（`{content: string}`），不是裸字符串 ——
+ * 读错会让整段历史都变成空消息。
+ */
+export const readHistoryMessages = (page: AiHistoryPage): AiReplyMessage[] => {
+  const result: AiReplyMessage[] = [];
+  for (const item of page.items ?? []) {
+    const raw = item.content as { content?: unknown } | undefined;
+    const text = typeof raw?.content === 'string' ? raw.content : '';
+
+    if (item.position === 'right') {
+      if (text) result.push({ role: 'user', content: text });
+      continue;
+    }
+    if (item.type === 'thinking') {
+      if (!text) continue;
+      const last = result[result.length - 1];
+      // 思考块属于它后面的那条 AI 消息 —— 归到同一条上。
+      if (last && last.role === 'assistant' && !last.content) {
+        last.thinking = (last.thinking ?? '') + text;
+      } else {
+        result.push({ role: 'assistant', content: '', thinking: text });
+      }
+      continue;
+    }
+    if (item.type === 'text') {
+      if (text) result.push({ role: 'assistant', content: text });
+    }
+  }
+  return result;
 };
 
 /** `tips` 帧里带错误标记时（`{ type: 'error', content }`）取文案。 */
@@ -232,9 +277,7 @@ export const createConversationTransport = ({
           turnId = sent?.turn_id;
         }
         if (!turnId) return;
-        await api
-          .stop({ conversation_id: conversationId, turn_id: turnId })
-          .catch((): unknown => undefined);
+        await api.stop({ conversation_id: conversationId, turn_id: turnId }).catch((): unknown => undefined);
       })();
     };
     signal.addEventListener('abort', onAbort);

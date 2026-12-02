@@ -50,6 +50,12 @@ export type UseAiReplyResult = {
   regenerate: () => Promise<void>;
   /** 新会话 —— 清空消息并换新的会话标识。 */
   reset: () => void;
+  /**
+   * 用一批消息**替换**当前消息列表 —— 恢复后端历史时用。
+   *
+   * 状态机自己维护消息列表，外部无法直接塞进去；这条是唯一的入口。
+   */
+  replaceMessages: (messages: AiReplyMessage[]) => void;
 };
 
 const isAbortError = (err: unknown): boolean =>
@@ -227,12 +233,22 @@ export function useAiReply({ transport }: UseAiReplyOptions): UseAiReplyResult {
     transportRef.current.reset?.();
   }, []);
 
+  /**
+   * 替换整个消息列表 —— 恢复后端持久化的历史。
+   *
+   * 只换列表，不改状态：调用方（恢复历史后）自己决定状态是什么。
+   */
+  const replaceMessages = useCallback((next: AiReplyMessage[]) => {
+    setMessages(next);
+    setError(undefined);
+  }, []);
+
   // 卸载时中止进行中的请求（fetch 流要靠 AbortController 收尾）。
   useEffect(() => {
     return () => abortControllerRef.current?.abort();
   }, []);
 
-  return { status, messages, error, send, abort, regenerate, reset };
+  return { status, messages, error, send, abort, regenerate, reset, replaceMessages };
 }
 
 export default useAiReply;

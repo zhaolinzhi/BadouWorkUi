@@ -86,3 +86,32 @@ export type AiReplyTransport = {
    */
   reset?: () => void;
 };
+
+/**
+ * 后端持久化的一条历史消息。
+ *
+ * 只声明「问知识库」渲染历史需要的字段 —— 完整形状见主应用
+ * `packages/desktop/src/common/chat/chatLib.ts` 的 `TMessage`。
+ *
+ * 注意 `content` 是**对象**（主应用的 `IMessageText` / `IMessageThinking`
+ * 都是 `{content: string, ...}`），不是字符串。
+ */
+export type AiHistoryMessage = {
+  /** 消息类型 —— `text` 是正文，`thinking` 是思考块。 */
+  type?: string;
+  /** `left` = AI 说的，`right` = 用户说的。 */
+  position?: string;
+  /** 消息内容 —— `text` / `thinking` 类型下是 `{content: string, ...}`。 */
+  content?: { content?: unknown } | unknown;
+  /** 消息创建时间（epoch 毫秒）—— 思考块用它当计时起点。 */
+  created_at?: number;
+};
+
+/**
+ * 一页历史消息 —— 与后端 `MessageCursorPage` 对齐。
+ *
+ * 只声明用得到的字段；`items` 之外的分页游标本次不用。
+ */
+export type AiHistoryPage = {
+  items: AiHistoryMessage[];
+};

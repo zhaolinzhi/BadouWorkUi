@@ -39,6 +39,12 @@ export type { AiCodeBlockParams, AiLocalFileLinkParams, AiMarkdownProps, AiMarkd
 
 export { kbIdToMcpServerId, mcpServerIdToKbId } from './kbMcp';
 
+export { buildKnowledgeServerSnapshot, KNOWLEDGE_SERVER_MCP_URL } from './kbMcpSnapshot';
+export type { AiMcpServerSnapshot } from './kbMcpSnapshot';
+
+export { readHistoryMessages } from './conversationTransport';
+export type { AiHistoryMessage, AiHistoryPage } from './types';
+
 export { AiThinkingBlock } from './components/AiThinkingBlock';
 export type { AiThinkingBlockProps } from './components/AiThinkingBlock';
 
