@@ -24,6 +24,7 @@ import { defaultUrlTransform } from 'react-markdown';
 import { useTranslation } from 'react-i18next';
 
 import { openExternalUrl } from '@/renderer/utils/platform';
+import { parseHttpUrl } from '@/renderer/utils/url';
 import { useOptionalPreviewContext } from '@/renderer/pages/conversation/Preview/context/PreviewContext';
 import LocalImageView from '@renderer/components/media/LocalImageView';
 import { convertLatexDelimiters } from '@renderer/utils/chat/latexDelimiters';
@@ -65,9 +66,11 @@ const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
 
     const handleOpenLink = useCallback(
       (href: string) => {
-        // 优先用应用内浏览器标签页；没有预览面板时退回系统浏览器。
-        if (preview) {
-          preview.openBrowserTab(href);
+        // 只有 http(s) 链接进应用内浏览器标签页；其他协议（mailto: 等）走系统处理。
+        // 与旧行为保持一致 —— 全进标签页会让 mailto: 之类的链接行为异常。
+        const httpUrl = parseHttpUrl(href);
+        if (httpUrl && preview) {
+          preview.openBrowserTab(httpUrl);
           return;
         }
         void openExternalUrl(href).catch((error: unknown) => {
