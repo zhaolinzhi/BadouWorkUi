@@ -6,6 +6,7 @@
 
 - **契约与状态机**（`AiReplyTransport` / `useAiReply`）：换后端只换传输层，界面层完全不动。
 - **交互原语**（`useTypewriter` / `useAutoScrollToBottom` / `useThinkingPanel`）：纯展示层的行为，三处共用一份实现。
+- **共享组件**（`AiMarkdown` / `AiThinkingBlock` / `AiMessageBubble`）：渲染结构也共用一份实现，视觉样式由各自的应用覆写。
 
 - 源码：[`packages/ui/src/ai/`](../../../../packages/ui/src/ai/)
 - 测试：[`packages/ui/src/ai/__tests__/`](../../../../packages/ui/src/ai/__tests__/)
@@ -76,9 +77,25 @@ const handleScroll = useAutoScrollToBottom(scrollRef, [messages]);
 
 同时导出 `isAtBottom(element)` —— 单独抽出来是为了能直接测（jsdom 没有布局）。
 
-## `useThinkingPanel`
+## `useThinkingPanel` / `AiThinkingBlock`
 
 思考折叠面板的**交互**（展开/折叠 + 计时 + 生成中跟随滚动）。
+
+`AiThinkingBlock` 是共享组件，主应用会话消息流与知识库问答面板都用它 ——
+外观靠各自的 CSS Module 覆写共享层给的语义 class（`ai-thinking-header` /
+`ai-thinking-body` 等），共享层不带任何视觉样式。
+
+```tsx
+<AiThinkingBlock
+  text={message.content.content}
+  active={!isDone}
+  startedAt={message.created_at} // 可选：跨挂载保持同一基准
+  activeLabel={t('conversation.thinking.label')}
+  doneLabel={t('conversation.thinking.complete')}
+/>
+```
+
+底层是 `useThinkingPanel`，需要自己控制展开态时可以直接用：
 
 ```tsx
 const { expanded, toggle, elapsedSeconds, bodyRef } = useThinkingPanel({
@@ -88,12 +105,65 @@ const { expanded, toggle, elapsedSeconds, bodyRef } = useThinkingPanel({
 });
 ```
 
-抽的是 hook 而不是组件 —— 主应用的会话消息流与知识库的问答面板**长得不一样**（前者是消息流里的一小块，后者是一张带边框的卡片），样式归各自的应用管，共享层只统一行为。
-
 计时起点两种语义：
 
 - **给了 `startedAt`**（如消息的创建时间）：从那一刻起算，组件重挂载也接着算 —— 思考面板在消息流里会被反复挂载，拿「挂载时刻」当起点每次都会归零。
 - **不给 `startedAt`**：从 `active` 变成 true 的那一刻起算。
+
+`doneSummary` 传了就整段用它当标题，不再拼「标签 · Ns」—— 消息流里思考块结束后
+显示的是**后端给的思考耗时**（毫秒精度），与组件自己数的墙钟秒数不是一回事。
+
+## 会话接口（conversation）
+
+「问知识库」与 AI 会话走**同一个后端**：都是一条 conversation，都用
+`conversation.sendMessage` 发问、都从 `conversation.responseStream` 收流。
+
+区别只在**建会话时挂了哪个 MCP server** —— 知识库那条挂了 knowledge-server
+的 SSE 快照（`extra.selected_session_mcp_servers`）。
+
+```ts
+import { buildKnowledgeServerSnapshot, createConversationTransport } from '@aionui/ui';
+
+const transport = createConversationTransport({
+  api: conversationApi,
+  getConversationId: async () => currentConversationId,
+  buildInputSuffix: () => buildKbTailHint([kbId], threadId),
+});
+```
+
+### 为什么 MCP 只能在建会话时挂
+
+后端只有两条挂 MCP 的通道：
+
+| 通道                           | 查库？ | 说明                                               |
+| ------------------------------ | ------ | -------------------------------------------------- |
+| `selected_mcp_server_ids`      | 是     | 按 `mcp_servers` 表的真实行 id 精确匹配            |
+| `selected_session_mcp_servers` | 否     | 内联快照 `{id, name, transport}`，直接注入 session |
+
+而且后端的 `SendMessageRequest` **没有** `selected_mcp_server_ids` 字段 ——
+在发消息时挂 MCP 是无效的。**只有建会话时的内联快照才可靠。**
+
+`kb-<kbId>` 这个虚拟 id 后端也不解析（它按真实行 id 查库，`kb-` 前缀查不到行）。
+知识库检索实际靠 knowledge-server 的 `chat` 工具 + `buildKbTailHint` 提示。
+
+### 共享层的两个渲染扩展点
+
+`AiMarkdown` 把两处 desktop 独有的能力留成 slot，不写死：
+
+- `renderCode` —— 代码块渲染。desktop 传自己的 `CodeBlock`（语法高亮 + Mermaid），
+  KB 微应用不传 —— 降级成普通代码块。
+- `urlTransform` —— URL 安全清洗。desktop 要**保留本地文件路径**
+  （`C:/Users/...`），默认策略会把 `C:` 当成未知协议清空 href。
+
+## 共享组件
+
+| 组件              | 解决什么                                                        |
+| ----------------- | --------------------------------------------------------------- |
+| `AiMarkdown`      | Markdown 渲染主体。代码高亮 / 本地文件 / 图片预览通过 slot 注入 |
+| `AiThinkingBlock` | 思考折叠面板（展开/折叠 + 计时 + 跟随滚动）                     |
+| `AiMessageBubble` | 一条消息的渲染（用户气泡 / 思考块 + 正文）                      |
+
+**样式归各自的应用**：共享层只给语义 class，不带视觉样式。
 
 ## 相关
 

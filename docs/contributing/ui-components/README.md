@@ -21,7 +21,7 @@
 | [IconButton](icon-button.md)       | 图标按钮的尺寸、圆角、禁用态各写各的                  | 可用 · notes/KB/MR 已接入 |
 | [MoreMenu](more-menu.md)           | notes 两处 + KB 一处各写一份的「⋮」下拉菜单           | 可用 · 三处已接入         |
 | [AppHeader](app-header.md)         | notes 工具条与各页顶部条结构各不相同                  | 可用 · notes/KB 已接入    |
-| [AI 交互层](ai-chat.md)            | 取回复的契约 + 打字机 / 贴底滚动 / 思考面板           | 可用 · KB 已接入          |
+| [AI 交互层](ai-chat.md)            | 取回复的契约 + 打字机 / 贴底滚动 / 思考面板           | 可用 · KB / 主应用已接入  |
 | [cx](cx.md)                        | 拼接 className                                        | 可用                      |
 
 要**新增图标**（在现有图标之外加一个）走的是另一条流程：icon-park 里有的走 [路径 A](app-icon.md#路径-aicon-park-里就有)，
@@ -285,13 +285,16 @@ FeedbackButton     ButlerDiagnoseButton  TalkToButlerButton
 | ------------------------------------- | --------------------------------------------------------- |
 | [`AiReplyTransport`](ai-chat.md)      | 「怎么拿回复」的契约 —— 换后端只换传输层，界面不动        |
 | [`useAiReply`](ai-chat.md)            | 一次回复的状态机（消息列表 / 状态流转 / 停止 / 重新生成） |
+| [`AiMarkdown`](ai-chat.md)            | Markdown 渲染主体（代码高亮等能力走 slot 注入）           |
+| [`AiMessageBubble`](ai-chat.md)       | 一条消息的渲染（用户气泡 / 思考块 + 正文）                |
+| [`AiThinkingBlock`](ai-chat.md)       | 思考折叠面板（展开/折叠 + 计时 + 跟随滚动）               |
 | [`useTypewriter`](ai-chat.md)         | 打字机效果                                                |
 | [`useAutoScrollToBottom`](ai-chat.md) | 贴底自动滚动（用户上翻时不打扰）                          |
 | [`useThinkingPanel`](ai-chat.md)      | 思考折叠面板的交互（展开/折叠 + 计时 + 跟随滚动）         |
 
 **接新后端时**：写一个 `AiReplyTransport` 实现，把协议翻译成增量，界面层一行不用改。
 
-**样式归各自的应用**：主应用的会话消息流与知识库的问答面板长得不一样，共享层只统一行为，不统一外观 —— 所以抽的是 hook 不是组件。
+**样式归各自的应用**：主应用的会话消息流与知识库的问答面板长得不一样，共享层只统一行为与结构，不统一外观 —— 所以共享组件只给语义 class，视觉样式由调用方的 CSS Module 覆写。
 
 ---
 
