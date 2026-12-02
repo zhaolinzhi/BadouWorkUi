@@ -30,6 +30,7 @@
  * 这样两种后端行为下界面都是对的。
  */
 import { emitAuthExpired } from '@aionui/microapp-shared';
+import { inlineNoteAssetPaths } from './noteAssets';
 
 /** 知识库归属:个人 / 共享。 */
 export type KnowledgeBaseScope = 'personal' | 'shared';
@@ -274,4 +275,32 @@ export async function uploadDocumentToKnowledgeBase(params: {
   if (envelope?.hasOk === false || envelope?.success === false) {
     throw new Error(envelope.message ?? envelope.tip ?? '上传失败');
   }
+}
+
+/**
+ * 把一条笔记导出到知识库。
+ *
+ * 与 {@link uploadDocumentToKnowledgeBase} 的区别:导出前先把正文里引用的图片
+ * 内联成 `data:` URL —— 正文里存的是相对路径(`assets/…`,指向本机的笔记目录),
+ * 导出的 .md 到了知识库里就找不到那些图了。内联之后文档自包含,和以前
+ * (正文里就是 base64)的行为一致。
+ */
+export async function uploadNoteToKnowledgeBase(params: {
+  knowledgeBaseId: string;
+  token: string;
+  /** 上传的文件名(带 `.md` 后缀)。 */
+  fileName: string;
+  /** 笔记正文(markdown)。 */
+  markdown: string;
+  /** 后端地址 —— 用来把 `assets/…` 相对路径换成可取的 URL。 */
+  baseApi: string;
+}): Promise<void> {
+  const { knowledgeBaseId, token, fileName, markdown, baseApi } = params;
+  const portable = await inlineNoteAssetPaths(markdown, baseApi);
+  await uploadDocumentToKnowledgeBase({
+    knowledgeBaseId,
+    token,
+    fileName,
+    content: portable,
+  });
 }
