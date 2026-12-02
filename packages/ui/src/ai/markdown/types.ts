@@ -61,6 +61,15 @@ export type AiMarkdownSlots = {
    * 不传则用浏览器默认行为（`target=_blank`）。
    */
   onOpenLink?: (href: string) => void;
+  /**
+   * URL 安全清洗。
+   *
+   * 默认用 react-markdown 的 `defaultUrlTransform`（只放行 http/https/mailto 等）。
+   *
+   * desktop 要**保留本地文件路径**（`C:/Users/...`）—— 默认策略会把 `C:` 当成
+   * 未知协议清空 href，本地文件链接就识别不出来了，所以那里传自己的实现。
+   */
+  urlTransform?: (url: string) => string;
 };
 
 export type AiMarkdownProps = AiMarkdownSlots & {

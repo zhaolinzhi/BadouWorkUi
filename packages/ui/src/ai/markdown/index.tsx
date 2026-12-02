@@ -59,11 +59,13 @@ export const AiMarkdown: React.FC<AiMarkdownProps> = ({
   renderLocalFileLink,
   renderImage,
   onOpenLink,
+  urlTransform,
 }) => {
   const components = useMemo(
     () => ({
       code: ({ node: _node, ...props }: Record<string, unknown>) => {
-        const value = String(props.children ?? '').replace(/\n$/, '');
+        const raw = String(props.children ?? '');
+        const value = raw.replace(/\n$/, '');
         /*
          * react-markdown v10 把语言放在 `className="language-xxx"` 上，
          * **没有** `language` prop —— 从 className 里取（与 desktop 的
@@ -71,8 +73,14 @@ export const AiMarkdown: React.FC<AiMarkdownProps> = ({
          */
         const codeClassName = typeof props.className === 'string' ? props.className : undefined;
         const language = /language-(\w+)/.exec(codeClassName || '')?.[1] ?? '';
-        // 行内代码：既没有语言标记，也不含换行。
-        const isBlock = Boolean(language) || value.includes('\n');
+        /*
+         * 行内代码：既没有语言标记，也不含换行。
+         *
+         * 判据要看**原始**文本 —— 围栏代码块（```…```）的原始文本以换行结尾，
+         * 行内代码（`…`）没有。拿去掉结尾换行后的 `value` 去判，
+         * 单行的围栏代码块会被误判成行内代码。
+         */
+        const isBlock = Boolean(language) || raw.includes('\n');
         if (!isBlock) {
           return <code {...(props as React.HTMLAttributes<HTMLElement>)}>{value}</code>;
         }
@@ -154,7 +162,7 @@ export const AiMarkdown: React.FC<AiMarkdownProps> = ({
         remarkPlugins={REMARK_PLUGINS}
         rehypePlugins={rehypePlugins}
         components={components as never}
-        urlTransform={(url) => defaultUrlTransform(url)}
+        urlTransform={(url) => (urlTransform ? urlTransform(url) : defaultUrlTransform(url))}
       >
         {children}
       </ReactMarkdown>

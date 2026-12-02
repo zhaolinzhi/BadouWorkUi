@@ -61,6 +61,15 @@ describe('AiMarkdown', () => {
     expect(screen.getByText('plain')).toBeTruthy();
   });
 
+  it('puts the paragraphs as direct children of the classed container — ShadowView relies on it', () => {
+    // desktop 的 ShadowView 有 `.markdown-shadow-body>p:first-child` 这类子选择器，
+    // 多包一层 div 就会失效（首尾段落的上下边距会不对）。
+    const { container } = render(<AiMarkdown className='markdown-shadow-body'>{'第一段\n\n第二段'}</AiMarkdown>);
+    const body = container.querySelector('.markdown-shadow-body');
+    expect(body).toBeTruthy();
+    expect(body!.querySelector(':scope > p')).toBeTruthy();
+  });
+
   it('survives an image src with a stray percent sign — decodeURIComponent would throw', () => {
     const renderImage = vi.fn(({ src }: { src: string }) => <img data-testid='img' src={src} alt='' />);
     expect(() => render(<AiMarkdown renderImage={renderImage}>{'![img](100%foo.png)'}</AiMarkdown>)).not.toThrow();

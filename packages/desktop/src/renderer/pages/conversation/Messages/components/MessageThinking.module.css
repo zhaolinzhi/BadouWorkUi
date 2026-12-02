@@ -1,24 +1,40 @@
-.container {
-  width: 100%;
-  margin: 4px 0;
-}
+/**
+ * @license
+ * Copyright 2025 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * 思考块在会话消息流里的外观。
+ *
+ * 结构由共享层 `AiThinkingBlock` 给（`ai-thinking-*` 语义 class），
+ * 这里只负责主应用特有的配色、缩进与气泡。
+ */
 
-.header {
+/* 共享层给的是全局 class，要用 :global() 才能命中。 */
+.container :global(.ai-thinking-header) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   font-size: 13px;
   color: var(--aou-6);
   cursor: pointer;
   user-select: none;
   line-height: 1;
+  text-align: left;
 }
 
-.header:hover {
+.container :global(.ai-thinking-header:hover) {
   color: var(--aou-7);
+  background: transparent;
 }
 
-.headerIcon {
+.container :global(.ai-thinking-icon) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -28,23 +44,12 @@
   color: var(--aou-5);
 }
 
-.header:hover .headerIcon {
-  color: var(--aou-6);
+.container :global(.ai-thinking-summary) {
+  white-space: nowrap;
 }
 
-.arrow {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  color: var(--aou-4);
-  transition: transform 0.2s ease;
-}
-
-.arrowExpanded {
-  transform: rotate(90deg);
-}
-
-.body {
+.container :global(.ai-thinking-body) {
+  display: none;
   color: #86909c;
   font-size: 13px;
   line-height: 1.7;
@@ -58,20 +63,17 @@
   overflow: hidden;
 }
 
-:global([data-theme='dark']) .body {
+/* 展开态才显示正文 —— 折叠由共享层用 data-expanded 表达。 */
+.container :global(.ai-thinking-body[data-expanded='true']) {
+  display: block;
+}
+
+:global([data-theme='dark']) .container :global(.ai-thinking-body) {
   background: var(--aou-1);
 }
 
-.collapsed {
-  display: none;
-}
-
-.summary {
-  white-space: nowrap;
-}
-
 @media (max-width: 767px) {
-  .body {
+  .container :global(.ai-thinking-body) {
     font-size: 13px;
     line-height: 1.4;
   }
