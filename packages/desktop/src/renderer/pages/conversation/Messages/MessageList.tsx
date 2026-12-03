@@ -50,7 +50,7 @@ import MessageSkillSuggest from './components/MessageSkillSuggest';
 import MessageText from './components/MessageText';
 import MessageThinking from './components/MessageThinking';
 import type { WriteFileResult } from './types';
-import { useAutoScroll } from './useAutoScroll';
+import { useAutoScroll } from '@aionui/ui';
 import SelectionReplyButton from './components/SelectionReplyButton';
 
 type IMessageVO =
