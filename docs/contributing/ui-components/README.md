@@ -300,6 +300,9 @@ FeedbackButton     ButlerDiagnoseButton  TalkToButlerButton
 
 **样式归各自的应用**：主应用的会话消息流与知识库的问答面板长得不一样，共享层只统一行为与结构，不统一外观 —— 所以共享组件只给语义 class，视觉样式由调用方的 CSS Module 覆写。
 
+**两端共用对照**：哪些组件已被「AI 会话」与「问知识库」共用、哪些刻意没共用，
+见 [ai-chat.md 的「两端共用对照」](ai-chat.md#两端共用对照ai-会话--问知识库)。
+
 ---
 
 ## 常见坑

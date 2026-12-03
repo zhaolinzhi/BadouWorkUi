@@ -236,6 +236,58 @@ const transport = createConversationTransport({
 **零面向用户的文案**：placeholder、按钮的无障碍名称（`sendAriaLabel` / `stopAriaLabel`）
 都由调用方用 i18n 算好再传进来 —— 共享层不在 shell 的 i18n 词条体系里。
 
+## 两端共用对照（AI 会话 ↔ 问知识库）
+
+主应用的「AI 会话」（`packages/desktop`）与知识库微应用的「问知识库」
+（`packages/microapps/knowledge-base`）共用共享层的**渲染内核**。
+桌面侧保留的是外壳与交互层。
+
+### 共享了什么
+
+| 组件 / hook        | 位置                                | AI 会话                                       | 问知识库                             |
+| ------------------ | ----------------------------------- | --------------------------------------------- | ------------------------------------ |
+| `AiMarkdown`       | `ai/markdown/index.tsx`             | `components/Markdown/index.tsx`（薄壳转发）   | `AiMessageText` 内部                 |
+| `markdownUtils`    | `ai/markdown/markdownUtils.ts`      | 同上                                          | 同上                                 |
+| `AiThinkingBlock`  | `ai/components/AiThinkingBlock.tsx` | `Messages/components/MessageThinking.tsx`     | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+| `useThinkingPanel` | `ai/hooks/useThinkingPanel.ts`      | 组件内部                                      | 组件内部                             |
+| `useAutoScroll`    | `ai/hooks/useAutoScroll.ts`         | `Messages/MessageList.tsx`                    | `AiMessageList` 内部                 |
+| `AiMessageText`    | `ai/components/AiMessageText.tsx`   | —（用 `Messages/components/MessageText.tsx`） | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+| `AiMessageList`    | `ai/components/AiMessageList.tsx`   | —（用 `Messages/MessageList.tsx`）            | `KnowledgeBaseAskPage/index.tsx`     |
+| `AiSendBox`        | `ai/components/AiSendBox.tsx`       | —（用 `components/chat/SendBox/index.tsx`）   | `KnowledgeBaseAskPage/index.tsx`     |
+| `useTypewriter`    | `ai/hooks/useTypewriter.ts`         | —（正文由服务端整段下发，无打字需求）         | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+
+### 渲染链汇合到同一处
+
+```
+问知识库 → KbAskTurn → AiMessageText ─┐
+                                      ├→ ai/markdown/index.tsx 的同一个 AiMarkdown
+AI 会话  → MessageText → MarkdownView ┘   （薄壳，只注入 desktop 独有的 slot）
+```
+
+`AiMarkdown` 的 barrel 转发链：`ai/index.ts` → `packages/ui/src/index.ts`。
+
+### 刻意没共用的三处
+
+| 没共用        | 原因                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `MessageList` | 宿主壳 —— 承载高亮跳转、分页、锚点栏、artifact、复制行等 15+ 项 desktop 专属能力，共享容器不支持。**但它内部的正文、思考、滚动都已换成共享实现** |
+| `SendBox`     | 深绑斜杠命令 / @文件 / 预览 / 草稿，共用只会得到一堆条件分支。共享层提供 `AiSendBox` 外壳 + `toolbar` slot，desktop 侧暂未接入                   |
+| `MessageText` | 正文与「复制行 / fork / 团队头像 / 文件区 / cron 徽标」混在同一个组件里。desktop 侧保留自己的外壳，**正文渲染部分已走共享 `AiMarkdown`**         |
+
+### 数据模型的差异
+
+两端的消息模型**不统一**（本次刻意不做）：
+
+|                                      | AI 会话                              | 问知识库 |
+| ------------------------------------ | ------------------------------------ | -------- |
+| `TMessage` —— 13 种变体              | `AiReplyMessage` —— 2 种 role        |
+| 正文与思考是**两条独立消息**         | 正文与思考是**同一条消息的两个字段** |
+| 帧式**合并进既有条目**（按 call_id） | 纯**追加**到最后一条 assistant       |
+
+问知识库侧靠一层适配（`KnowledgeBaseAskPage/kbAskMessages.ts`）把 `AiReplyMessage`
+转成列表容器认得的形状：role → `position`（决定纯文本 / Markdown 分支），
+正文与思考在同一个 `text` 渲染器里一起输出。
+
 ## 相关
 
 - [AppIcon](app-icon.md) —— 思考面板的图标。
