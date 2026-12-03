@@ -43,7 +43,7 @@ export { buildKnowledgeServerSnapshot, KNOWLEDGE_SERVER_MCP_URL } from './kbMcpS
 export type { AiMcpServerSnapshot } from './kbMcpSnapshot';
 
 export { readHistoryMessages } from './conversationTransport';
-export type { AiHistoryMessage, AiHistoryPage } from './types';
+export type { AiHistoryMessage, AiHistoryPage, AiMessageRenderers, AiTextMessage, AiThinkingMessage } from './types';
 
 export { AiThinkingBlock } from './components/AiThinkingBlock';
 export type { AiThinkingBlockProps } from './components/AiThinkingBlock';
@@ -54,6 +54,20 @@ export type { AiMessageBubbleProps } from './components/AiMessageBubble';
 export { useTypewriter } from './useTypewriter';
 
 export { isAtBottom, useAutoScrollToBottom } from './useAutoScrollToBottom';
+
+export { useAutoScroll } from './useAutoScroll';
+export type { AutoScrollMessage, UseAutoScrollOptions, UseAutoScrollReturn } from './useAutoScroll';
+
+export { isSiderAnimating, onSiderAnimationEnd } from './siderAnimation';
+
+export {
+  formatCode,
+  logicRender,
+  resolveLocalFileLinkPath,
+  resolveLocalFileLinkReference,
+  toLocalFileHref,
+} from './markdown/markdownUtils';
+export type { LocalFileLinkReference } from './markdown/markdownUtils';
 
 export { useThinkingPanel } from './useThinkingPanel';
 export type { UseThinkingPanelOptions, UseThinkingPanelResult } from './useThinkingPanel';

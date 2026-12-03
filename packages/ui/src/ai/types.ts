@@ -20,6 +20,8 @@
  * 不认任何具体协议。
  */
 
+import type { ReactNode } from 'react';
+
 /** 一轮回复的状态。 */
 export type AiReplyStatus = 'idle' | 'streaming' | 'done' | 'aborted' | 'error';
 
@@ -114,4 +116,61 @@ export type AiHistoryMessage = {
  */
 export type AiHistoryPage = {
   items: AiHistoryMessage[];
+};
+
+/**
+ * 共享层消息项的最小形状 —— 只覆盖正文与思考。
+ *
+ * **刻意不认 `chatLib` 的 `TMessage`** —— 那是 `@common` 的东西，共享层禁止依赖它。
+ * desktop 侧在适配层把 `TMessage` 映射成这里的形状；chatLib 的依赖就止步于适配层。
+ *
+ * 参照既有的 {@link AiHistoryMessage}（同样只声明用得到的字段）。
+ */
+export type AiTextMessage = {
+  id?: string;
+  msg_id?: string;
+  /** `left` = AI 说的，`right` = 用户说的。 */
+  position?: 'left' | 'right' | 'center' | 'pop';
+  /** 创建时间（epoch 毫秒）—— 时间戳显示用。 */
+  created_at?: number;
+  content?: {
+    /** 正文。 */
+    content?: string;
+    /** 团队成员消息 —— 由调用方决定是否显示头像。 */
+    teammateMessage?: boolean;
+    senderName?: string;
+    senderAgentType?: string;
+    senderConversationId?: string;
+  };
+};
+
+/** 思考块的最小形状。 */
+export type AiThinkingMessage = {
+  id?: string;
+  msg_id?: string;
+  position?: string;
+  created_at?: number;
+  content?: {
+    /** 思考正文。 */
+    content?: string;
+    /** 标题（如「正在分析…」）。 */
+    subject?: string;
+    /** 后端给的思考耗时（毫秒）—— 与组件自己数的墙钟秒数不是一回事。 */
+    duration?: number;
+    status?: 'thinking' | 'done';
+  };
+};
+
+/**
+ * 消息类型 → 渲染器的映射。
+ *
+ * 共享层的列表容器只做「按 type 找渲染器」这一件事，**不认识任何具体消息语义** ——
+ * desktop 传全套（含工具卡 / 权限卡 / plan），KB 只传 `text` + `thinking`，
+ * 没传的 type 自动不渲染。
+ */
+export type AiMessageRenderers = {
+  text?: (message: AiTextMessage) => ReactNode;
+  thinking?: (message: AiThinkingMessage) => ReactNode;
+  /** 其它类型 —— 调用方自定义（desktop 的工具卡、权限卡等）。 */
+  [type: string]: ((message: never) => ReactNode) | undefined;
 };
