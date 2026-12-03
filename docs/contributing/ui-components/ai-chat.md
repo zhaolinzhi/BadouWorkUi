@@ -5,7 +5,7 @@
 这一层把那套共性收敛掉。分两块：
 
 - **契约与状态机**（`AiReplyTransport` / `useAiReply`）：换后端只换传输层，界面层完全不动。
-- **交互原语**（`useTypewriter` / `useAutoScrollToBottom` / `useThinkingPanel`）：纯展示层的行为，三处共用一份实现。
+- **交互原语**（`useTypewriter` / `useAutoScroll` / `useAutoScrollToBottom` / `useThinkingPanel`）：纯展示层的行为，三处共用一份实现。
 - **共享组件**（`AiMarkdown` / `AiThinkingBlock` / `AiMessageBubble` / `AiMessageList` / `AiMessageText` / `AiSendBox`）：渲染结构也共用一份实现，视觉样式由各自的应用覆写。
 
 - 源码：[`packages/ui/src/ai/`](../../../../packages/ui/src/ai/)

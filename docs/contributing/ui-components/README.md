@@ -12,17 +12,17 @@
 
 一件一页，直接查 Props：
 
-| 组件                               | 解决什么问题                                          | 状态                      |
-| ---------------------------------- | ----------------------------------------------------- | ------------------------- |
-| [AppIcon](app-icon.md)             | 主应用与微应用的图标尺寸、描边宽度、颜色不一致        | 可用 · 三应用已接入       |
-| [EmptyState](empty-state.md)       | 三个微应用各写一份的空状态，结构与间距各不相同        | 可用 · 三应用已接入       |
-| [AsyncBoundary](async-boundary.md) | 三个微应用各写一遍的 loading / error / empty 三态渲染 | 可用 · 三应用已接入       |
-| [ConfirmModal](confirm-modal.md)   | notes / KB 各写一份的删除确认弹窗包装                 | 可用 · 两处已接入         |
-| [IconButton](icon-button.md)       | 图标按钮的尺寸、圆角、禁用态各写各的                  | 可用 · notes/KB/MR 已接入 |
-| [MoreMenu](more-menu.md)           | notes 两处 + KB 一处各写一份的「⋮」下拉菜单           | 可用 · 三处已接入         |
-| [AppHeader](app-header.md)         | notes 工具条与各页顶部条结构各不相同                  | 可用 · notes/KB 已接入    |
-| [AI 交互层](ai-chat.md)            | 取回复的契约 + 打字机 / 贴底滚动 / 思考面板           | 可用 · KB / 主应用已接入  |
-| [cx](cx.md)                        | 拼接 className                                        | 可用                      |
+| 组件                               | 解决什么问题                                          | 状态                                   |
+| ---------------------------------- | ----------------------------------------------------- | -------------------------------------- |
+| [AppIcon](app-icon.md)             | 主应用与微应用的图标尺寸、描边宽度、颜色不一致        | 可用 · 三应用已接入                    |
+| [EmptyState](empty-state.md)       | 三个微应用各写一份的空状态，结构与间距各不相同        | 可用 · 三应用已接入                    |
+| [AsyncBoundary](async-boundary.md) | 三个微应用各写一遍的 loading / error / empty 三态渲染 | 可用 · 三应用已接入                    |
+| [ConfirmModal](confirm-modal.md)   | notes / KB 各写一份的删除确认弹窗包装                 | 可用 · 两处已接入                      |
+| [IconButton](icon-button.md)       | 图标按钮的尺寸、圆角、禁用态各写各的                  | 可用 · notes/KB/MR 已接入              |
+| [MoreMenu](more-menu.md)           | notes 两处 + KB 一处各写一份的「⋮」下拉菜单           | 可用 · 三处已接入                      |
+| [AppHeader](app-header.md)         | notes 工具条与各页顶部条结构各不相同                  | 可用 · notes/KB 已接入                 |
+| [AI 交互层](ai-chat.md)            | 取回复的契约 + 打字机 / 贴底滚动 / 思考面板           | 可用 · KB 已接入（desktop 滚动已接入） |
+| [cx](cx.md)                        | 拼接 className                                        | 可用                                   |
 
 要**新增图标**（在现有图标之外加一个）走的是另一条流程：icon-park 里有的走 [路径 A](app-icon.md#路径-aicon-park-里就有)，
 需要单独定制的走 [路径 B：定制图标](app-icon.md#路径-b定制图标icon-park-里没有) —— 把设计给的 SVG 丢进
@@ -281,16 +281,20 @@ FeedbackButton     ButlerDiagnoseButton  TalkToButlerButton
 
 共享层为此提供：
 
-| 件                                    | 解决什么                                                  |
-| ------------------------------------- | --------------------------------------------------------- |
-| [`AiReplyTransport`](ai-chat.md)      | 「怎么拿回复」的契约 —— 换后端只换传输层，界面不动        |
-| [`useAiReply`](ai-chat.md)            | 一次回复的状态机（消息列表 / 状态流转 / 停止 / 重新生成） |
-| [`AiMarkdown`](ai-chat.md)            | Markdown 渲染主体（代码高亮等能力走 slot 注入）           |
-| [`AiMessageBubble`](ai-chat.md)       | 一条消息的渲染（用户气泡 / 思考块 + 正文）                |
-| [`AiThinkingBlock`](ai-chat.md)       | 思考折叠面板（展开/折叠 + 计时 + 跟随滚动）               |
-| [`useTypewriter`](ai-chat.md)         | 打字机效果                                                |
-| [`useAutoScrollToBottom`](ai-chat.md) | 贴底自动滚动（用户上翻时不打扰）                          |
-| [`useThinkingPanel`](ai-chat.md)      | 思考折叠面板的交互（展开/折叠 + 计时 + 跟随滚动）         |
+| 件                                    | 解决什么                                                   |
+| ------------------------------------- | ---------------------------------------------------------- |
+| [`AiReplyTransport`](ai-chat.md)      | 「怎么拿回复」的契约 —— 换后端只换传输层，界面不动         |
+| [`useAiReply`](ai-chat.md)            | 一次回复的状态机（消息列表 / 状态流转 / 停止 / 重新生成）  |
+| [`AiMarkdown`](ai-chat.md)            | Markdown 渲染主体（代码高亮等能力走 slot 注入）            |
+| [`AiMessageBubble`](ai-chat.md)       | 一条消息的渲染（用户气泡 / 思考块 + 正文）                 |
+| [`AiThinkingBlock`](ai-chat.md)       | 思考折叠面板（展开/折叠 + 计时 + 跟随滚动）                |
+| [`AiMessageList`](ai-chat.md)         | 消息列表容器（滚动 + 按类型分发，渲染器走 `renderers`）    |
+| [`AiMessageText`](ai-chat.md)         | 一条正文消息（气泡 + 正文），外围功能走 slot               |
+| [`AiSendBox`](ai-chat.md)             | 输入框外壳（文本域 + 工具条 + 发送/停止键）                |
+| [`useTypewriter`](ai-chat.md)         | 打字机效果                                                 |
+| [`useAutoScroll`](ai-chat.md)         | 统一的消息列表贴底滚动（sider 动画避让 / 跳转 / 滚动按钮） |
+| [`useAutoScrollToBottom`](ai-chat.md) | 贴底自动滚动（用户上翻时不打扰）                           |
+| [`useThinkingPanel`](ai-chat.md)      | 思考折叠面板的交互（展开/折叠 + 计时 + 跟随滚动）          |
 
 **接新后端时**：写一个 `AiReplyTransport` 实现，把协议翻译成增量，界面层一行不用改。
 
