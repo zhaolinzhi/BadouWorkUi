@@ -224,7 +224,8 @@ describe('KnowledgeBaseAskPage ↔ 会话流集成', () => {
     await push({ type: 'content', data: { content: full } });
 
     // 一帧推来的是整段，但显示上是一个字一个字冒出来
-    const reply = screen.getByTestId('ai-bubble-assistant');
+    // （共享层 AiMessageList/AiMessageText 之后的助手正文容器）。
+    const reply = screen.getByTestId('kb-ask-reply');
     expect((reply.textContent ?? '').length).toBeLessThan(full.length);
 
     // 本轮结束（finish 帧）后一次性给完
@@ -240,13 +241,13 @@ describe('KnowledgeBaseAskPage ↔ 会话流集成', () => {
     await push({ type: 'content', data: { content: '见 https://example.com/a\n第二行' } });
     await push({ type: 'finish' });
 
-    await waitFor(() => expect(screen.getByTestId('ai-bubble-assistant')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('kb-ask-reply')).toBeTruthy());
     // 正文是逐字蹦出来的 —— 链接要等字蹦到那儿才出现
     const link = await screen.findByRole('link', { name: 'https://example.com/a' }, { timeout: 10000 });
     expect(link.getAttribute('href')).toBe('https://example.com/a');
     expect(link.getAttribute('target')).toBe('_blank');
     // `\n` 被渲染成换行（<br>），不是被吞掉
-    await waitFor(() => expect(screen.getByTestId('ai-bubble-assistant').innerHTML).toContain('<br'));
+    await waitFor(() => expect(screen.getByTestId('kb-ask-reply').innerHTML).toContain('<br'));
   });
 
   it('思考过程进折叠面板，正文照常显示', async () => {
@@ -273,8 +274,9 @@ describe('KnowledgeBaseAskPage ↔ 会话流集成', () => {
 
     await push({ type: 'error', data: { message: 'network down' } });
 
-    await waitFor(() => expect(screen.getByTestId('ai-bubble-interrupted')).toBeTruthy());
-    expect(screen.getByTestId('ai-bubble-interrupted').textContent).toContain('连接中断');
+    // 断流提示由页面自己的渲染器输出（共享层 AiMessageText 不处理 interrupted）。
+    await waitFor(() => expect(screen.getByTestId('kb-ask-interrupted')).toBeTruthy());
+    expect(screen.getByTestId('kb-ask-interrupted').textContent).toContain('连接中断');
     // 断流不是失败态 —— 不出「重新生成」
     expect(screen.queryByTestId('kb-ask-error')).toBeNull();
   });

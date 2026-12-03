@@ -176,7 +176,8 @@ describe('KnowledgeBaseAskPage', () => {
     // <textarea> 上（可能落在外层包装上，change 事件就触发不了）。
     // 左栏的搜索框此时是收起的，页面上只有这一个 textbox。
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '这个报告讲了什么' } });
-    fireEvent.click(screen.getByTestId('kb-ask-send'));
+    // 共享层 AiSendBox 的发送键 testid。
+    fireEvent.click(screen.getByTestId('ai-send-box-send'));
     expect(send).toHaveBeenCalledWith('这个报告讲了什么');
   });
 

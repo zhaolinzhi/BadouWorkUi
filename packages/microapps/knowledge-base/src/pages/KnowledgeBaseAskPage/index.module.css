@@ -158,7 +158,22 @@
   margin: 24px auto 0;
 }
 
+/*
+ * 问答流的滚动容器 —— 共享层 `AiMessageList` 的外壳。
+ *
+ * 共享层把滚动交给了它内部的滚动层（`useAutoScroll` 挂在那一层上），
+ * 所以这里只负责「外壳占满剩余空间 + 内部滚动层吃掉剩余高度」：
+ * 外层是 flex 列容器，内部那层 `> div` 才是真正 overflow:auto 的元素。
+ */
 .scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.scroll > div {
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -252,9 +267,10 @@
 }
 
 /*
- * 共享层消息气泡的样式覆写 —— 结构由 @aionui/ui 的 AiMessageBubble 提供。
+ * 共享层消息气泡的样式覆写 —— 结构由 @aionui/ui 的 AiMessageText 提供。
  *
  * 共享层只给语义 class、不带视觉样式，版式仍归本页。
+ * `.bubble` 现在同时包住思考面板、正文与断流提示（KB 的思考与正文同属一条消息）。
  */
 .bubble {
   display: flex;
@@ -331,8 +347,8 @@
   color: var(--kb-muted);
 }
 
-/* 断流提示 —— 共享层给的是全局 class，这里给回本页的灰字样式。 */
-.bubble :global(.ai-bubble-interrupted) {
+/* 断流提示 —— 已经收到正文但连接提前断了（KB 在自己的渲染器里输出）。 */
+.interrupted {
   font-size: 12px;
   line-height: 20px;
   color: var(--kb-muted);
@@ -436,11 +452,17 @@
 /*
  * 设计稿的 `.kb-question-composer .composer`：一个 114px 高、24px 圆角的浅色盒子，
  * 里面上半部分是 textarea、下半部分是工具条行（发送键靠右）。
+ *
+ * 共享层 `AiSendBox` 的结构是「textarea / 工具条插槽 / 发送-停止键」三个兄弟节点 ——
+ * 发送键不在工具条插槽内部，所以这里用 grid 把它们排进同一行：
+ * 第一行整行是 textarea，第二行左列是工具条（模型选择器）、右列是发送-停止键。
  */
 .composer {
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 8px;
   width: 100%;
   height: 114px;
   padding: 12px;
@@ -460,7 +482,6 @@
  */
 .composer :global(.arco-textarea) {
   box-sizing: border-box;
-  flex: 1 1 0;
   min-height: 0 !important;
   height: auto !important;
   max-height: none !important;
@@ -477,7 +498,9 @@
 
 /* Arco 把 `className` 落在 textarea 上 —— 布局相关的声明也放一份在这儿。 */
 .composerInput {
-  flex: 1 1 0;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -485,18 +508,29 @@
   color: var(--kb-placeholder) !important;
 }
 
-/* 工具条行 —— 发送键在盒子内部右下角。 */
-.composerToolbar {
+/*
+ * 工具条插槽的外壳 —— 共享层给的语义 class（`ai-send-box-toolbar`），
+ * 里面装模型选择器。右对齐，紧贴右列的发送键。
+ */
+.composer :global(.ai-send-box-toolbar) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  grid-column: 1;
+  grid-row: 2;
   height: 36px;
-  flex-shrink: 0;
+  min-width: 0;
 }
 
-/* 蓝色圆形发送键（设计稿的 `.send-button`：36px 圆形 + 品牌渐变）。 */
-.composerSend {
+/*
+ * 发送 / 停止键 —— 设计稿的 `.send-button` / `.stop-button`：
+ * 36px 品牌渐变圆（发送键中心是箭头、停止键中心是白色小方块）。
+ */
+.composerAction {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  justify-self: end;
   width: 36px !important;
   height: 36px !important;
   min-width: 36px !important;
@@ -513,54 +547,24 @@
     transform 100ms ease;
 }
 
-.composerSend:hover {
+.composerAction:hover {
   background: var(--kb-brand-gradient) !important;
   filter: brightness(0.94);
 }
 
-.composerSend:active {
+.composerAction:active {
   filter: brightness(0.86);
   transform: scale(0.96);
 }
 
-/* 禁用态：设计稿是同色降透明度，不是变成灰色。 */
-.composerSend:disabled,
-.composerSend:global(.arco-btn-disabled) {
+/* 禁用态（问题为空 / 没有可用助手）：设计稿是同色降透明度，不是变成灰色。 */
+.composerAction:disabled,
+.composerAction:global(.arco-btn-disabled) {
   background: var(--kb-brand-gradient) !important;
   color: var(--kb-on-brand-gradient) !important;
   opacity: 0.48;
   filter: none;
   transform: none;
-}
-
-/*
- * 「停止生成」—— 设计稿的 `.stop-button`：
- * 36px 品牌渐变圆，中心一个 10×10 的白色小方块（停止符号）。
- */
-.composerStop {
-  width: 36px !important;
-  height: 36px !important;
-  min-width: 36px !important;
-  padding: 0 !important;
-  border: none !important;
-  border-radius: 50% !important;
-  background: var(--kb-brand-gradient) !important;
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-  transition:
-    filter 140ms ease,
-    transform 100ms ease;
-}
-
-.composerStop:hover {
-  background: var(--kb-brand-gradient) !important;
-  filter: brightness(0.94);
-}
-
-.composerStop:active {
-  filter: brightness(0.86);
-  transform: scale(0.96);
 }
 
 /* 停止键中心的小方块。 */
@@ -595,8 +599,7 @@
   }
 
   /* 窄屏下圆形发送/停止键缩到 32px（设计稿 .send-button/.stop-button）。 */
-  .composerSend,
-  .composerStop {
+  .composerAction {
     width: 32px !important;
     height: 32px !important;
     min-width: 32px !important;

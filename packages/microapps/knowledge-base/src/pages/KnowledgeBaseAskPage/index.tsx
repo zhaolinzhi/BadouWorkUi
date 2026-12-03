@@ -10,8 +10,14 @@
  * 左栏的资料列表复用 `KnowledgeBaseDocumentList` 的 `ask` 变体 —— 与知识库
  * 详情页的文档列表是同一个组件，不重复维护。
  *
- * 本次不做：文档启用 / 停用（后端无接口）、参考来源卡片（SSE 只推 content）、
- * 输入框的模型选择 / 授权模式（复用 shell 的 SendBox 是另一件事）。
+ * 问答流与输入框走共享层（`@aionui/ui`）的组件，与主应用 AI 会话同一份实现：
+ *
+ * - `AiMessageList` —— 列表容器（滚动 + 按类型分发）；
+ * - `AiMessageText` —— 正文（Markdown / 纯文本气泡）；
+ * - `AiThinkingBlock` —— 思考折叠面板；
+ * - `AiSendBox` —— 输入框外壳。
+ *
+ * 本次不做：文档启用 / 停用（后端无接口）、参考来源卡片（SSE 只推 content）。
  */
 
 import type { KnowledgeBaseRuntime } from '../KnowledgeBaseRoutes';
@@ -22,16 +28,17 @@ import { FILE_FOLDER_ICON } from '../../components/kb/DocumentFileIcon';
 import { useKnowledgeBaseDocuments } from '../../hooks/useKnowledgeBaseDocuments';
 import { useKbConversation } from '../../hooks/useKbConversation';
 import { useKbAssistant } from '../../hooks/useKbAssistant';
-import { useAutoScrollToBottom, AiMessageBubble } from '@aionui/ui';
 import { useKbModelOptions } from '../../hooks/useKbModelOptions';
 import { interpolateI18n } from '../../utils/knowledgeBaseUtils';
 import { useAppRuntime } from '../../AppContext';
-import { AppIcon } from '@aionui/ui';
+import { AiMessageList, AiSendBox, AppIcon } from '@aionui/ui';
 import { ArrowUp } from '@icon-park/react';
-import { Button, Input, Spin, Tooltip } from '@arco-design/web-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@arco-design/web-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
+import KbAskTurn from './KbAskTurn';
+import { toKbAskListMessages, type KbAskListMessage } from './kbAskMessages';
 import styles from './index.module.css';
 
 export type KnowledgeBaseAskPageProps = {
@@ -134,13 +141,12 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
   const hasMessages = messages.length > 0;
 
   /*
-   * 自动滚动 —— 贴着底部时跟着新内容走。
+   * 消息适配 —— 把会话消息转成共享层列表容器认得的形状。
    *
-   * 依赖 `messages`：每来一段增量、每多蹦一个字都会重新渲染，
-   * 布局阶段就会把滚动位置压到底部。
+   * KB 的「正文 + 思考过程」是同一条消息（desktop 是两条），所以只注册
+   * 一个 `text` 渲染器，思考块由它一并输出。
    */
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const handleScroll = useAutoScrollToBottom(scrollRef, [messages]);
+  const listMessages = useMemo(() => toKbAskListMessages(messages, isStreaming), [messages, isStreaming]);
 
   const handleSend = () => {
     const trimmed = question.trim();
@@ -244,61 +250,16 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
 
         <div className={styles.body}>
           {/*
-           * 滚动容器 —— 贴着底部时自动跟随新内容（打字机逐字冒出来时也跟着滚），
-           * 用户往上翻看历史时不打扰。
+           * 问答流 —— 共享层的列表容器：滚动（贴底跟随）+ 按类型分发。
+           * 渲染器由本页提供（KB 只有「正文 + 思考」这一种消息）。
            */}
-          <div className={styles.scroll} data-testid='kb-ask-scroll' ref={scrollRef} onScroll={handleScroll}>
-            {hasMessages ? (
-              messages.map((message, index) => (
-                <article key={index} className={styles.turn} data-testid={`kb-ask-turn-${index}`}>
-                  {message.role === 'user' ? (
-                    <AiMessageBubble
-                      role='user'
-                      content={message.content}
-                      className={styles.userBubble}
-                      thinkingActiveLabel={t('settings.knowledgeBaseAskThinkingLabel', { defaultValue: '思考中' })}
-                      thinkingDoneLabel={t('settings.knowledgeBaseAskThinkingDone', { defaultValue: '思考完成' })}
-                    />
-                  ) : (
-                    <div className={styles.reply}>
-                      <div className={styles.identity}>
-                        {/* 设计稿的「BadouWork管家」品牌标识（3 块 SVG 已合成一个定制图标）。 */}
-                        <AppIcon name='assistant-brand' size={20} className={styles.identityBrand} />
-                        <span>{t('settings.knowledgeBaseAskAgent', { defaultValue: 'BadouWork管家' })}</span>
-                      </div>
-                      {/*
-                       * loading：正在流式但还没收到任何正文、也没有思考内容时，
-                       * 显示「正在生成回答…」（对齐设计稿 generating 视图）。
-                       */}
-                      {isStreaming && index === messages.length - 1 && !message.content && !message.thinking ? (
-                        <div className={styles.thinking} data-testid='kb-ask-thinking'>
-                          <Spin size={12} />
-                          {t('settings.knowledgeBaseAskThinking', { defaultValue: '正在生成回答…' })}
-                        </div>
-                      ) : null}
-                      {/*
-                       * 正文与思考过程 —— 走共享层的 AiMessageBubble
-                       * （与主应用会话消息流同一份实现：思考折叠面板 + 打字机 +
-                       * Markdown + 断流提示）。
-                       */}
-                      <AiMessageBubble
-                        role='assistant'
-                        content={message.content}
-                        thinking={message.thinking}
-                        thinkingActive={message.thinkingActive}
-                        interrupted={message.interrupted}
-                        streaming={isStreaming && index === messages.length - 1}
-                        className={styles.bubble}
-                        contentClassName={styles.bubbleContent}
-                        thinkingActiveLabel={t('settings.knowledgeBaseAskThinkingLabel', { defaultValue: '思考中' })}
-                        thinkingDoneLabel={t('settings.knowledgeBaseAskThinkingDone', { defaultValue: '思考完成' })}
-                        interruptedLabel={t('settings.knowledgeBaseAskInterrupted', { defaultValue: '连接中断' })}
-                      />
-                    </div>
-                  )}
-                </article>
-              ))
-            ) : (
+          <AiMessageList
+            className={styles.scroll}
+            messages={listMessages}
+            renderers={{
+              text: (message) => <KbAskTurn message={message as KbAskListMessage} />,
+            }}
+            emptySlot={
               <div className={styles.empty}>
                 {/*
                  * 插画暂时不展示 —— 素材还没出（设计稿里标题上方有一个 88×88
@@ -309,69 +270,67 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
                 </h2>
                 <p className={styles.emptySubtitle}>{subtitle}</p>
               </div>
-            )}
+            }
+          />
 
-            {/*
-             * 助手缺失 —— 没有 aionrs 助手就建不出会话（只有它能挂 MCP），
-             * 提示用户并禁用发送。
-             */}
-            {assistantError ? (
-              <div className={styles.error} data-testid='kb-ask-assistant-error'>
-                {t('settings.knowledgeBaseAskNoAssistant', { defaultValue: '没有可用的助手，无法提问' })}
-              </div>
-            ) : null}
+          {/*
+           * 助手缺失 —— 没有 aionrs 助手就建不出会话（只有它能挂 MCP），
+           * 提示用户并禁用发送。
+           */}
+          {assistantError ? (
+            <div className={styles.error} data-testid='kb-ask-assistant-error'>
+              {t('settings.knowledgeBaseAskNoAssistant', { defaultValue: '没有可用的助手，无法提问' })}
+            </div>
+          ) : null}
 
-            {status === 'error' && lastError ? (
-              <div className={styles.error} data-testid='kb-ask-error'>
-                <Button type='secondary' size='small' onClick={() => void regenerate()} data-testid='kb-ask-retry'>
-                  {t('settings.knowledgeBaseAskRetry', { defaultValue: '重新生成' })}
-                </Button>
-                <span className={styles.errorText}>
-                  {t('settings.knowledgeBaseAskFailed', { defaultValue: '生成失败，请重试' })}
+          {status === 'error' && lastError ? (
+            <div className={styles.error} data-testid='kb-ask-error'>
+              <Button type='secondary' size='small' onClick={() => void regenerate()} data-testid='kb-ask-retry'>
+                {t('settings.knowledgeBaseAskRetry', { defaultValue: '重新生成' })}
+              </Button>
+              <span className={styles.errorText}>
+                {t('settings.knowledgeBaseAskFailed', { defaultValue: '生成失败，请重试' })}
+              </span>
+              {/*
+               * 真实后端的错误码在 `kb-chat.json` 里有正式文案（优先命中）；
+               * 没有词条的（例如 standalone mock 的 `standalone_mock`）会回落到
+               * `lastError.message` —— 独立运行时靠它告诉用户「这是假数据」。
+               */}
+              {lastError.message ? (
+                <span className={styles.errorDetail}>
+                  {t(`kb-chat.error.${lastError.code}`, {
+                    message: lastError.message,
+                    defaultValue: lastError.message,
+                  })}
                 </span>
-                {/*
-                 * 真实后端的错误码在 `kb-chat.json` 里有正式文案（优先命中）；
-                 * 没有词条的（例如 standalone mock 的 `standalone_mock`）会回落到
-                 * `lastError.message` —— 独立运行时靠它告诉用户「这是假数据」。
-                 */}
-                {lastError.message ? (
-                  <span className={styles.errorDetail}>
-                    {t(`kb-chat.error.${lastError.code}`, {
-                      message: lastError.message,
-                      defaultValue: lastError.message,
-                    })}
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
+              ) : null}
+            </div>
+          ) : null}
 
-            {status === 'aborted' ? (
-              <div className={styles.stopped} data-testid='kb-ask-stopped'>
-                {t('settings.knowledgeBaseAskStopped', { defaultValue: '已停止生成' })}
-              </div>
-            ) : null}
-          </div>
+          {status === 'aborted' ? (
+            <div className={styles.stopped} data-testid='kb-ask-stopped'>
+              {t('settings.knowledgeBaseAskStopped', { defaultValue: '已停止生成' })}
+            </div>
+          ) : null}
 
-          <div className={styles.composer}>
-            <Input.TextArea
-              className={styles.composerInput}
-              data-testid='kb-ask-input'
-              placeholder={t('settings.knowledgeBaseAskPlaceholder', {
-                defaultValue: '继续提问，或输入 / 唤起命令…',
-              })}
-              value={question}
-              onChange={setQuestion}
-              /*
-               * 标准聊天输入：直接回车发送，Shift+回车换行。
-               * Arco 的 onPressEnter 不看 e.key，必须补 keyCode: 13。
-               */
-              onPressEnter={(event) => {
-                if (event.shiftKey) return; // Shift+回车 = 换行，不拦
-                event.preventDefault();
-                handleSend();
-              }}
-            />
-            <div className={styles.composerToolbar}>
+          <AiSendBox
+            className={styles.composer}
+            inputClassName={styles.composerInput}
+            actionClassName={styles.composerAction}
+            value={question}
+            onChange={setQuestion}
+            onSend={handleSend}
+            onStop={abort}
+            streaming={isStreaming}
+            sendDisabled={Boolean(assistantError)}
+            sendAriaLabel={t('settings.knowledgeBaseAskSend', { defaultValue: '发送' })}
+            stopAriaLabel={t('settings.knowledgeBaseAskStop', { defaultValue: '停止生成' })}
+            placeholder={t('settings.knowledgeBaseAskPlaceholder', {
+              defaultValue: '继续提问，或输入 / 唤起命令…',
+            })}
+            sendIcon={<AppIcon icon={ArrowUp} size={16} strokeWidth={5} />}
+            stopIcon={<span className={styles.stopGlyph} aria-hidden='true' />}
+            toolbar={
               <KnowledgeBaseModelSelect
                 options={modelOptions}
                 value={selectedModelKey}
@@ -385,34 +344,8 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
                 loading={modelLoading}
                 error={modelError}
               />
-              {isStreaming ? (
-                /*
-                 * 停止生成 —— 设计稿的 `.stop-button`：
-                 * 36px 品牌渐变圆 + 中心 10×10 白方块，hover/active 与发送键同款。
-                 */
-                <Tooltip content={t('settings.knowledgeBaseAskStop', { defaultValue: '停止生成' })}>
-                  <Button
-                    className={styles.composerStop}
-                    onClick={abort}
-                    aria-label={t('settings.knowledgeBaseAskStop', { defaultValue: '停止生成' })}
-                    data-testid='kb-ask-stop'
-                    icon={<span className={styles.stopGlyph} aria-hidden='true' />}
-                  />
-                </Tooltip>
-              ) : (
-                <Button
-                  type='primary'
-                  shape='circle'
-                  className={styles.composerSend}
-                  disabled={!question.trim() || Boolean(assistantError)}
-                  onClick={handleSend}
-                  aria-label={t('settings.knowledgeBaseAskSend', { defaultValue: '发送' })}
-                  data-testid='kb-ask-send'
-                  icon={<AppIcon icon={ArrowUp} size={16} strokeWidth={5} />}
-                />
-              )}
-            </div>
-          </div>
+            }
+          />
         </div>
       </section>
     </div>
