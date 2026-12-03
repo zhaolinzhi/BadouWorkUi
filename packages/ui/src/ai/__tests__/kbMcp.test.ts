@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { kbIdToMcpServerId, mcpServerIdToKbId } from '../kbMcp';
+import { kbIdToMcpServerId, mcpServerIdToKbId } from '../kb/kbMcp';
 
 /*
  * 注意：这两个函数产出的 `kb-<kbId>` 是**前端约定的标记 id**，后端 AionCore

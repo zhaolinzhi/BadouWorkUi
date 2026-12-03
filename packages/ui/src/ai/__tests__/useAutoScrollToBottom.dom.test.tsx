@@ -12,7 +12,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { isAtBottom, useAutoScrollToBottom } from '../useAutoScrollToBottom';
+import { isAtBottom, useAutoScrollToBottom } from '../hooks/useAutoScrollToBottom';
 
 /** 造一个带布局数据的滚动容器（`grow` 用来模拟内容变高）。 */
 const createScrollContainer = (): HTMLDivElement & { grow: (px: number) => void } => {

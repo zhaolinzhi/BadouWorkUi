@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { KNOWLEDGE_SERVER_MCP_URL, buildKnowledgeServerSnapshot } from '../kbMcpSnapshot';
+import { KNOWLEDGE_SERVER_MCP_URL, buildKnowledgeServerSnapshot } from '../kb/kbMcpSnapshot';
 
 describe('buildKnowledgeServerSnapshot', () => {
   it('targets the knowledge-server SSE endpoint', () => {

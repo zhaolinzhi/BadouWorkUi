@@ -14,7 +14,7 @@
 import { Button, Spin } from '@arco-design/web-react';
 import React from 'react';
 
-import { useThinkingPanel } from '../useThinkingPanel';
+import { useThinkingPanel } from '../hooks/useThinkingPanel';
 
 export type AiThinkingBlockProps = {
   /** 思考正文（增量拼接的结果）。 */

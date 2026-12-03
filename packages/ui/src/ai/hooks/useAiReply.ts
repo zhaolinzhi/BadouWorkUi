@@ -28,7 +28,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { AiReplyError, AiReplyMessage, AiReplyStatus, AiReplyTransport } from './types';
+import type { AiReplyError, AiReplyMessage, AiReplyStatus, AiReplyTransport } from '../types';
 
 export type UseAiReplyOptions = {
   /** 传输层 —— 把某个后端的协议翻译成增量。 */

@@ -11,7 +11,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { useAutoScroll } from '../useAutoScroll';
+import { useAutoScroll } from '../hooks/useAutoScroll';
 
 /** 造一个带布局数据的滚动容器，并能观察 `scrollTo` 的调用。 */
 const createScroller = () => {

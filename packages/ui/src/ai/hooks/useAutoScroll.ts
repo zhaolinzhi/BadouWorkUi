@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UIEvent, WheelEvent } from 'react';
 
-import { isSiderAnimating, onSiderAnimationEnd } from './siderAnimation';
+import { isSiderAnimating, onSiderAnimationEnd } from '../siderAnimation';
 
 const PROGRAMMATIC_SCROLL_GUARD_MS = 150;
 const AT_BOTTOM_THRESHOLD_PX = 100;

@@ -6,7 +6,7 @@
 
 - **契约与状态机**（`AiReplyTransport` / `useAiReply`）：换后端只换传输层，界面层完全不动。
 - **交互原语**（`useTypewriter` / `useAutoScrollToBottom` / `useThinkingPanel`）：纯展示层的行为，三处共用一份实现。
-- **共享组件**（`AiMarkdown` / `AiThinkingBlock` / `AiMessageBubble`）：渲染结构也共用一份实现，视觉样式由各自的应用覆写。
+- **共享组件**（`AiMarkdown` / `AiThinkingBlock` / `AiMessageBubble` / `AiMessageList` / `AiMessageText` / `AiSendBox`）：渲染结构也共用一份实现，视觉样式由各自的应用覆写。
 
 - 源码：[`packages/ui/src/ai/`](../../../../packages/ui/src/ai/)
 - 测试：[`packages/ui/src/ai/__tests__/`](../../../../packages/ui/src/ai/__tests__/)
@@ -76,6 +76,25 @@ const handleScroll = useAutoScrollToBottom(scrollRef, [messages]);
 触发时机靠 `MutationObserver` 直接盯 DOM：打字机每个动画帧都在改文本，只等消息列表变化会看到「字先冒几行、滚动再跳一下」。
 
 同时导出 `isAtBottom(element)` —— 单独抽出来是为了能直接测（jsdom 没有布局）。
+
+## `useAutoScroll`
+
+**统一的**自动滚动 hook —— 消息列表贴底跟随。desktop 的会话消息流与 KB 的问答流共用这一份。
+
+```tsx
+const { handleScrollerRef, handleContentRef, handleScroll, handleWheel, handlePointerDown } = useAutoScroll({
+  messages, // 只用到长度与最后一条的 position
+  itemCount, // 渲染出来的条目数
+});
+```
+
+比 `useAutoScrollToBottom` 多三样：
+
+- **sider 动画避让** —— 侧栏宽度过渡期间不测高度（那会逼出一次同步重排，正是过渡想避开的东西）；
+- **跳转定位** —— `scrollElementIntoView(element)` 走 DOM 原生的 `scrollIntoView`；
+- **滚动按钮** —— `showScrollButton` / `scrollToBottom()`。
+
+`AiMessageList` 就是它的一层薄壳 —— 滚动 + 按类型分发。
 
 ## `useThinkingPanel` / `AiThinkingBlock`
 
@@ -162,8 +181,60 @@ const transport = createConversationTransport({
 | `AiMarkdown`      | Markdown 渲染主体。代码高亮 / 本地文件 / 图片预览通过 slot 注入 |
 | `AiThinkingBlock` | 思考折叠面板（展开/折叠 + 计时 + 跟随滚动）                     |
 | `AiMessageBubble` | 一条消息的渲染（用户气泡 / 思考块 + 正文）                      |
+| `AiMessageList`   | 消息列表容器（滚动 + 按类型分发）                               |
+| `AiMessageText`   | 一条正文消息（气泡 + 正文），外围功能走 slot                    |
+| `AiSendBox`       | 输入框外壳（文本域 + 工具条 + 发送/停止键）                     |
 
 **样式归各自的应用**：共享层只给语义 class，不带视觉样式。
+
+### `AiMessageList`
+
+列表容器**只做两件事**：滚动 + 按类型分发。
+
+**它不认任何消息语义** —— 每种类型渲染成什么样由调用方通过 `renderers` 传进来：
+
+```tsx
+<AiMessageList
+  messages={messages} // 只读 type 与 id
+  renderers={{
+    text: (m) => <AiMessageText message={m} />,
+    thinking: (m) => <AiThinkingBlock text={m.content?.content ?? ''} active={false} />,
+    // 没传的 type 自动跳过
+  }}
+  emptySlot={<EmptyState title='还没有对话' />}
+  renderScrollButton={({ onClick, visible }) => (visible ? <ScrollButton onClick={onClick} /> : null)}
+/>
+```
+
+滚动行为来自 `useAutoScroll`（贴底跟随 + sider 动画避让），与 desktop 的消息流同一份实现。
+
+### `AiMessageText`
+
+一条**正文**消息 —— 气泡 + 正文，外围功能全部走 slot：
+
+- 用户消息（`position === 'right'`）→ 纯文本（保留换行），**不走 Markdown**；
+- 其余 → 走 `AiMarkdown`；
+- 正文为空 / 只有空白 → 不渲染（不产出空 DOM）。
+
+`badge` / `avatar` / `files` / `footer` 是 slot —— cron 徽标、团队成员头像、文件区、
+复制行 / fork / 时间戳都归调用方。
+
+**共享层刻意没做的**（desktop 独有）：JSON 折叠（desktop 用 `CollapsibleContent`）、
+文件标记解析（`[[AION_FILES]]`，desktop 解析后通过 `files` slot 传进来）。
+
+### `AiSendBox`
+
+输入框外壳。**只做外壳** —— 模型选择器之类的工具由调用方通过 `toolbar` slot 传入，
+发送之后要不要清空、要不要排队全由调用方决定。
+
+两个应用的行为差异用 prop 调：
+
+- **回车 vs 换行**：`newlineKeys` 列出「按下这些修饰键 + 回车 = 换行」。
+  默认 `['shift']`（KB 的行为），desktop 传 `['alt', 'ctrl', 'meta', 'shift']`。
+- **发送 vs 停止**：`streaming` 为真时显示停止键，否则显示发送键。
+
+**零面向用户的文案**：placeholder、按钮的无障碍名称（`sendAriaLabel` / `stopAriaLabel`）
+都由调用方用 i18n 算好再传进来 —— 共享层不在 shell 的 i18n 词条体系里。
 
 ## 相关
 

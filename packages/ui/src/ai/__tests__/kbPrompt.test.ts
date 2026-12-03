@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { describe, expect, it } from 'vitest';
-import { buildKbTailHint } from '../kbPrompt';
+import { buildKbTailHint } from '../kb/kbPrompt';
 
 const THREAD_ID = 'thread-abc';
 

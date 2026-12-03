@@ -19,10 +19,10 @@
  * - `useTypewriter` —— 打字机效果。
  * - `useAutoScrollToBottom` —— 贴底自动滚动。
  * - `useThinkingPanel` —— 思考折叠面板的交互（展开/折叠 + 计时 + 跟随滚动）。
+ *
+ * 目录分三块：`components/`（渲染）、`hooks/`（行为）、`markdown/`（Markdown 渲染），
+ * 根目录只放跨块的契约与工具。
  */
-
-export { useAiReply } from './useAiReply';
-export type { UseAiReplyOptions, UseAiReplyResult } from './useAiReply';
 
 export { createConversationTransport } from './conversationTransport';
 export type {
@@ -32,33 +32,11 @@ export type {
   ConversationTransportOptions,
 } from './conversationTransport';
 
-export { buildKbTailHint } from './kbPrompt';
-
-export { AiMarkdown } from './markdown';
-export type { AiCodeBlockParams, AiLocalFileLinkParams, AiMarkdownProps, AiMarkdownSlots } from './markdown';
-
-export { kbIdToMcpServerId, mcpServerIdToKbId } from './kbMcp';
-
-export { buildKnowledgeServerSnapshot, KNOWLEDGE_SERVER_MCP_URL } from './kbMcpSnapshot';
-export type { AiMcpServerSnapshot } from './kbMcpSnapshot';
-
 export { readHistoryMessages } from './conversationTransport';
 export type { AiHistoryMessage, AiHistoryPage, AiMessageRenderers, AiTextMessage, AiThinkingMessage } from './types';
 
-export { AiThinkingBlock } from './components/AiThinkingBlock';
-export type { AiThinkingBlockProps } from './components/AiThinkingBlock';
-
-export { AiMessageBubble } from './components/AiMessageBubble';
-export type { AiMessageBubbleProps } from './components/AiMessageBubble';
-
-export { useTypewriter } from './useTypewriter';
-
-export { isAtBottom, useAutoScrollToBottom } from './useAutoScrollToBottom';
-
-export { useAutoScroll } from './useAutoScroll';
-export type { AutoScrollMessage, UseAutoScrollOptions, UseAutoScrollReturn } from './useAutoScroll';
-
-export { isSiderAnimating, onSiderAnimationEnd } from './siderAnimation';
+export { AiMarkdown } from './markdown';
+export type { AiCodeBlockParams, AiLocalFileLinkParams, AiMarkdownProps, AiMarkdownSlots } from './markdown';
 
 export {
   formatCode,
@@ -69,10 +47,47 @@ export {
 } from './markdown/markdownUtils';
 export type { LocalFileLinkReference } from './markdown/markdownUtils';
 
-export { useThinkingPanel } from './useThinkingPanel';
-export type { UseThinkingPanelOptions, UseThinkingPanelResult } from './useThinkingPanel';
+export {
+  buildKnowledgeServerSnapshot,
+  buildKbTailHint,
+  kbIdToMcpServerId,
+  KNOWLEDGE_SERVER_MCP_URL,
+  mcpServerIdToKbId,
+} from './kb';
+export type { AiMcpServerSnapshot } from './kb';
 
-export { useElapsedSeconds } from './useElapsedSeconds';
-export type { UseElapsedSecondsOptions } from './useElapsedSeconds';
+export { isSiderAnimating, onSiderAnimationEnd } from './siderAnimation';
+
+export {
+  isAtBottom,
+  useAiReply,
+  useAutoScroll,
+  useAutoScrollToBottom,
+  useElapsedSeconds,
+  useThinkingPanel,
+  useTypewriter,
+} from './hooks';
+export type {
+  AutoScrollMessage,
+  UseAiReplyOptions,
+  UseAiReplyResult,
+  UseAutoScrollOptions,
+  UseAutoScrollReturn,
+  UseElapsedSecondsOptions,
+  UseThinkingPanelOptions,
+  UseThinkingPanelResult,
+} from './hooks';
+
+export { AiMessageBubble, AiMessageList, AiMessageText, AiSendBox, AiThinkingBlock } from './components';
+export type {
+  AiMessageBubbleProps,
+  AiMessageListProps,
+  AiMessageListScrollButtonParams,
+  AiMessageTextCodeParams,
+  AiMessageTextProps,
+  AiSendBoxNewlineKey,
+  AiSendBoxProps,
+  AiThinkingBlockProps,
+} from './components';
 
 export type { AiReplyDelta, AiReplyError, AiReplyMessage, AiReplyStatus, AiReplyTransport } from './types';

@@ -18,7 +18,7 @@
 import React from 'react';
 
 import { AiMarkdown } from '../markdown';
-import { useTypewriter } from '../useTypewriter';
+import { useTypewriter } from '../hooks/useTypewriter';
 import { AiThinkingBlock } from './AiThinkingBlock';
 
 export type AiMessageBubbleProps = {

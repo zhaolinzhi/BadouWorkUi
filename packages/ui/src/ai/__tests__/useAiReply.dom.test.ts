@@ -12,7 +12,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type { AiReplyDelta, AiReplyTransport } from '../types';
-import { useAiReply } from '../useAiReply';
+import { useAiReply } from '../hooks/useAiReply';
 
 /** 可控的传输层：测试自己决定什么时候吐什么增量、什么时候结束。 */
 type TransportHandle = {
