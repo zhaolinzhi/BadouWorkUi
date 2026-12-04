@@ -244,17 +244,18 @@ const transport = createConversationTransport({
 
 ### 共享了什么
 
-| 组件 / hook        | 位置                                | AI 会话                                       | 问知识库                             |
-| ------------------ | ----------------------------------- | --------------------------------------------- | ------------------------------------ |
-| `AiMarkdown`       | `ai/markdown/index.tsx`             | `components/Markdown/index.tsx`（薄壳转发）   | `AiMessageText` 内部                 |
-| `markdownUtils`    | `ai/markdown/markdownUtils.ts`      | 同上                                          | 同上                                 |
-| `AiThinkingBlock`  | `ai/components/AiThinkingBlock.tsx` | `Messages/components/MessageThinking.tsx`     | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
-| `useThinkingPanel` | `ai/hooks/useThinkingPanel.ts`      | 组件内部                                      | 组件内部                             |
-| `useAutoScroll`    | `ai/hooks/useAutoScroll.ts`         | `Messages/MessageList.tsx`                    | `AiMessageList` 内部                 |
-| `AiMessageText`    | `ai/components/AiMessageText.tsx`   | —（用 `Messages/components/MessageText.tsx`） | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
-| `AiMessageList`    | `ai/components/AiMessageList.tsx`   | —（用 `Messages/MessageList.tsx`）            | `KnowledgeBaseAskPage/index.tsx`     |
-| `AiSendBox`        | `ai/components/AiSendBox.tsx`       | —（用 `components/chat/SendBox/index.tsx`）   | `KnowledgeBaseAskPage/index.tsx`     |
-| `useTypewriter`    | `ai/hooks/useTypewriter.ts`         | —（正文由服务端整段下发，无打字需求）         | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+| 组件 / hook          | 位置                                | AI 会话                                       | 问知识库                             |
+| -------------------- | ----------------------------------- | --------------------------------------------- | ------------------------------------ |
+| `AiMarkdown`         | `ai/markdown/index.tsx`             | `components/Markdown/index.tsx`（薄壳转发）   | `AiMessageText` 内部                 |
+| `markdownUtils`      | `ai/markdown/markdownUtils.ts`      | 同上                                          | 同上                                 |
+| `AiThinkingBlock`    | `ai/components/AiThinkingBlock.tsx` | `Messages/components/MessageThinking.tsx`     | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+| `useThinkingPanel`   | `ai/hooks/useThinkingPanel.ts`      | 组件内部                                      | 组件内部                             |
+| `useAutoScroll`      | `ai/hooks/useAutoScroll.ts`         | `Messages/MessageList.tsx`                    | `AiMessageList` 内部                 |
+| `AiMessageText`      | `ai/components/AiMessageText.tsx`   | —（用 `Messages/components/MessageText.tsx`） | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+| `AiMessageList`      | `ai/components/AiMessageList.tsx`   | —（用 `Messages/MessageList.tsx`）            | `KnowledgeBaseAskPage/index.tsx`     |
+| `AiSendBox`          | `ai/components/AiSendBox.tsx`       | —（用 `components/chat/SendBox/index.tsx`）   | `KnowledgeBaseAskPage/index.tsx`     |
+| `useTypewriter`      | `ai/hooks/useTypewriter.ts`         | —（正文由服务端整段下发，无打字需求）         | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+| `buildAiModelGroups` | `ai/modelOptions.ts`                | `GuidModelSelector` / `AionrsModelSelector`   | `useKbModelOptions`                  |
 
 ### 渲染链汇合到同一处
 
@@ -273,6 +274,45 @@ AI 会话  → MessageText → MarkdownView ┘   （薄壳，只注入 desktop 
 | `MessageList` | 宿主壳 —— 承载高亮跳转、分页、锚点栏、artifact、复制行等 15+ 项 desktop 专属能力，共享容器不支持。**但它内部的正文、思考、滚动都已换成共享实现** |
 | `SendBox`     | 深绑斜杠命令 / @文件 / 预览 / 草稿，共用只会得到一堆条件分支。共享层提供 `AiSendBox` 外壳 + `toolbar` slot，desktop 侧暂未接入                   |
 | `MessageText` | 正文与「复制行 / fork / 团队头像 / 文件区 / cron 徽标」混在同一个组件里。desktop 侧保留自己的外壳，**正文渲染部分已走共享 `AiMarkdown`**         |
+
+### 模型列表：共用派生逻辑，外观各自
+
+两个入口都有「选模型」的下拉 —— 主应用的新会话页 / 会话页、知识库微应用的「问知识库」页。
+**看到同一批模型**是硬要求：用户在问知识库里选到的模型，AI 会话里也得有；
+同一个助手在两个入口的默认模型也得一样。
+
+共享层只放**纯函数**（`ai/modelOptions.ts`），不碰 React、不发请求：
+
+```ts
+const groups = buildAiModelGroups(providers, getAvailableModels);
+```
+
+- `providers` —— provider 列表（两端都读 `GET /api/providers`）。
+- `getAvailableModels` —— 「这个 provider 下哪些模型能用」。**由调用方注入**，
+  两端都传主应用那份 `@common/utils/modelCapabilities` 的实现 —— 共享层因此
+  不必依赖主应用（见 `@aionui/ui` 的依赖方向约束）。
+- 返回 `AiModelGroup[]` —— 按服务商分组（标题 = 服务商名），每项带全局唯一键
+  `providerId::modelName`，两端可直接互相比对。
+
+过滤规则（两端一致，写在 `buildAiModelGroups` 里）：
+
+1. `enabled === false` 的服务商整个不出现；
+2. 平台是 Google Auth 的服务商不出现（AionCore 跑不了那些模型）；
+3. 没有任何可用模型的 provider 不出现（空分组没意义）。
+
+**外观各自**：主应用用 Arco 两级菜单（分组标题 + 条目），问知识库用 Arco
+`Menu.ItemGroup` —— 但数据源是同一份 `buildAiModelGroups` 的结果。
+
+默认模型走同一份规则（`packages/desktop/src/common/types/agent/assistantTypes.ts`）：
+
+- `pickDefaultAionrsAssistantSelectionKey` —— 挑默认助手（问知识库只能挂 aionrs 助手，
+  所以不用主应用那个可能挑到 ACP 助手的 `pickDefaultAssistantSelectionKey`）。
+- `resolveAssistantDefaultModelId` —— 助手配置的默认模型：`fixed` 取
+  `defaults.model.value`，`auto` 取 `preferences.last_model_id`。
+
+默认模型**只记在助手详情里**（`GET /api/assistants/:id`），列表接口不给
+`defaults` / `preferences` —— 两端都得取详情。问知识库页拿不到详情时不报错，
+退回模型列表第一项。
 
 ### 数据模型的差异
 

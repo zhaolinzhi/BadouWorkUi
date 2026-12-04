@@ -174,6 +174,13 @@ export function createStandaloneMockBridge(): {
       list: {
         invoke: async () => [{ id: 'standalone-assistant', name: 'BadouWork 管家', agent: { type: 'aionrs' } }],
       },
+      // 默认模型走「记住上次用的」模式 —— 与真实后端的 auto 模式同形。
+      get: {
+        invoke: async () => ({
+          defaults: { model: { mode: 'auto' } },
+          preferences: { last_model_id: 'demo-model' },
+        }),
+      },
     },
     mode: {
       listProviders: {

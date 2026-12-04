@@ -57,12 +57,25 @@ vi.mock('../../hooks/useKbConversation', () => ({
 }));
 
 vi.mock('../../hooks/useKbAssistant', () => ({
-  useKbAssistant: () => ({ assistantId: 'a-1', loading: false, error: null, reload: vi.fn() }),
+  useKbAssistant: () => ({
+    assistantId: 'a-1',
+    defaultModelName: undefined,
+    loading: false,
+    error: null,
+    reload: vi.fn(),
+  }),
 }));
 
 vi.mock('../../hooks/useKbModelOptions', () => ({
   useKbModelOptions: () => ({
-    options: [{ id: 'p-1::model-a', providerId: 'p-1', useModel: 'model-a', text: '厂商一 · model-a' }],
+    groups: [
+      {
+        key: 'p-1',
+        title: '厂商一',
+        models: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
+      },
+    ],
+    options: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
     loading: false,
     error: null,
     reload: vi.fn(),

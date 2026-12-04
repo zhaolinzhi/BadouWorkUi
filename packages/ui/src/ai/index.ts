@@ -59,6 +59,15 @@ export type { AiMcpServerSnapshot } from './kb';
 export { isSiderAnimating, onSiderAnimationEnd } from './siderAnimation';
 
 export {
+  AI_MODEL_OPTION_ID_SEPARATOR,
+  buildAiModelGroups,
+  buildAiModelOptionId,
+  findAiModelOptionByModelName,
+  flattenAiModelGroups,
+} from './modelOptions';
+export type { AiModelAvailabilityProvider, AiModelGroup, AiModelOption, AiModelProvider } from './modelOptions';
+
+export {
   isAtBottom,
   useAiReply,
   useAutoScroll,

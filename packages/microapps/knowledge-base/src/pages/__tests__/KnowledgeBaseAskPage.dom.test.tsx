@@ -10,10 +10,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-const { shellNavigate, send, reset, chatState } = vi.hoisted(() => ({
+const { shellNavigate, send, reset, chatState, assistantState } = vi.hoisted(() => ({
   shellNavigate: vi.fn(),
   send: vi.fn(),
   reset: vi.fn(),
+  // 助手状态 —— 默认模型可变的用例需要改它。
+  assistantState: { defaultModelName: undefined as string | undefined },
   // 可变的问答状态 —— 失败态用例需要把 status 切成 'error'。
   chatState: {
     status: 'idle' as 'idle' | 'streaming' | 'done' | 'aborted' | 'error',
@@ -64,12 +66,31 @@ vi.mock('../../hooks/useKbConversation', () => ({
 }));
 
 vi.mock('../../hooks/useKbAssistant', () => ({
-  useKbAssistant: () => ({ assistantId: 'a-1', loading: false, error: null, reload: vi.fn() }),
+  useKbAssistant: () => ({
+    assistantId: 'a-1',
+    defaultModelName: assistantState.defaultModelName,
+    loading: false,
+    error: null,
+    reload: vi.fn(),
+  }),
 }));
 
 vi.mock('../../hooks/useKbModelOptions', () => ({
   useKbModelOptions: () => ({
-    options: [{ id: 'p-1::model-a', providerId: 'p-1', useModel: 'model-a', text: '厂商一 · model-a' }],
+    groups: [
+      {
+        key: 'p-1',
+        title: '厂商一',
+        models: [
+          { id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' },
+          { id: 'p-1::model-b', providerId: 'p-1', providerName: '厂商一', modelName: 'model-b' },
+        ],
+      },
+    ],
+    options: [
+      { id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' },
+      { id: 'p-1::model-b', providerId: 'p-1', providerName: '厂商一', modelName: 'model-b' },
+    ],
     loading: false,
     error: null,
     reload: vi.fn(),
@@ -126,6 +147,7 @@ describe('KnowledgeBaseAskPage', () => {
     chatState.status = 'idle';
     chatState.messages = [];
     chatState.lastError = undefined;
+    assistantState.defaultModelName = undefined;
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => jsonResponse({ Total: 1, Rows: [docRow('d1', 'AppIcon.md')] }))
@@ -195,6 +217,13 @@ describe('KnowledgeBaseAskPage', () => {
     fireEvent.change(box, { target: { value: '第二行' } });
     fireEvent.keyDown(box, { key: 'Enter', keyCode: 13, which: 13, shiftKey: true });
     expect(send).toHaveBeenCalledTimes(1); // 还是只发了那一次
+  });
+
+  it('默认选中助手配置的默认模型 —— 与 AI 会话一致', async () => {
+    // model-b 不是列表第一项 —— 选中它才说明走的是「助手配置的默认模型」。
+    assistantState.defaultModelName = 'model-b';
+    renderAsk();
+    await waitFor(() => expect(screen.getByTestId('kb-model-select-label').textContent).toBe('model-b'));
   });
 
   it('失败态渲染 lastError.message，让 standalone mock 数据能被一眼识别', async () => {

@@ -181,6 +181,7 @@ export type KbConversationStreamEvent = {
  */
 export interface AssistantsBridge {
   list: { invoke: () => Promise<KbAssistant[]> };
+  get: { invoke: (params: { id: string; locale?: string }) => Promise<KbAssistantDetail | null> };
 }
 
 /** 助手 —— 只声明「问知识库」用得到的字段。 */
@@ -188,7 +189,21 @@ export type KbAssistant = {
   id: string;
   name: string;
   enabled?: boolean;
+  /** 助手来源 —— `builtin` / `generated` / `user`。 */
+  source?: string;
   agent?: { type?: string; source?: string };
+};
+
+/**
+ * 助手详情 —— 只声明「问知识库」用得到的字段。
+ *
+ * 默认模型就记在这里：`defaults.model` 是配置（`fixed` 固定某个模型 /
+ * `auto` 记住上次用的），`preferences.last_model_id` 是 `auto` 模式下
+ * 「上次用的」那个模型。
+ */
+export type KbAssistantDetail = {
+  defaults?: { model?: { mode?: string; value?: string } };
+  preferences?: { last_model_id?: string };
 };
 
 /**

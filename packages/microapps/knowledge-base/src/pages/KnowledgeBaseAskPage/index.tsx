@@ -31,7 +31,7 @@ import { useKbAssistant } from '../../hooks/useKbAssistant';
 import { useKbModelOptions } from '../../hooks/useKbModelOptions';
 import { interpolateI18n } from '../../utils/knowledgeBaseUtils';
 import { useAppRuntime } from '../../AppContext';
-import { AiMessageList, AiSendBox, AppIcon } from '@aionui/ui';
+import { AiMessageList, AiSendBox, AppIcon, findAiModelOptionByModelName } from '@aionui/ui';
 import { ArrowUp } from '@icon-park/react';
 import { Button } from '@arco-design/web-react';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -70,31 +70,36 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
   } = useKnowledgeBaseDocuments(knowledgeBaseId);
 
   /*
+   * 助手 —— 问知识库要跑在 aionrs 运行时上（只有它能挂 MCP）。
+   *
+   * 助手缺失时页面给出提示并禁用发送 —— 没有助手就建不出会话。
+   */
+  const { assistantId, defaultModelName, error: assistantError } = useKbAssistant();
+
+  /*
    * 模型选择 —— 设计稿 composer 工具条上的「默认模型 ∨」。
    *
    * 列表读的是主应用的 provider 列表（`useKbModelOptions`），与 AI 会话页
-   * 同一份数据源、同一份过滤规则，默认选中第一项。
+   * 同一份数据源、同一份过滤规则。
    */
-  const { options: modelOptions, loading: modelLoading, error: modelError } = useKbModelOptions();
+  const { groups: modelGroups, options: modelOptions, loading: modelLoading, error: modelError } = useKbModelOptions();
   /** 选中项的唯一键（`providerId::model`）—— 模型下拉用它当选中值。 */
   const [selectedModelKey, setSelectedModelKey] = useState('');
   /** 选中项 —— 建会话时作为 `model` 传。 */
   const [selectedModel, setSelectedModel] = useState<{ id: string; use_model: string } | null>(null);
 
-  // 列表到位后默认选第一项 —— 接口没给「默认模型」标记，用第一项兜底。
+  /*
+   * 默认选中项 —— 与 AI 会话一致：**助手配置的默认模型优先**，没有才取列表第一项。
+   *
+   * 默认模型由主应用算好传过来（`defaultModelName`）—— 两边对同一个助手算出的
+   * 默认模型必须一致，否则同一个助手在两个入口会用不同的模型起会话。
+   */
   useEffect(() => {
     if (selectedModelKey || modelOptions.length === 0) return;
-    const first = modelOptions[0];
-    setSelectedModelKey(first.id);
-    setSelectedModel({ id: first.providerId, use_model: first.useModel });
-  }, [modelOptions, selectedModelKey]);
-
-  /*
-   * 助手 —— 问知识库要跑在 aionrs 运行时上（只有它能挂 MCP）。
-   *
-   * 助手缺失时页面给出提示并禁用发送 —— 没有助手就建不出会话。
-   */
-  const { assistantId, error: assistantError } = useKbAssistant();
+    const picked = findAiModelOptionByModelName(modelOptions, defaultModelName) ?? modelOptions[0];
+    setSelectedModelKey(picked.id);
+    setSelectedModel({ id: picked.providerId, use_model: picked.modelName });
+  }, [modelOptions, defaultModelName, selectedModelKey]);
 
   /*
    * 问答会话 —— 与主应用 AI 会话同一套后端接口。
@@ -332,13 +337,13 @@ const KnowledgeBaseAskPage: React.FC<KnowledgeBaseAskPageProps> = ({ runtime }) 
             stopIcon={<span className={styles.stopGlyph} aria-hidden='true' />}
             toolbar={
               <KnowledgeBaseModelSelect
-                options={modelOptions}
+                groups={modelGroups}
                 value={selectedModelKey}
                 onChange={(value) => {
                   const found = modelOptions.find((option) => option.id === value);
                   if (found) {
                     setSelectedModelKey(found.id);
-                    setSelectedModel({ id: found.providerId, use_model: found.useModel });
+                    setSelectedModel({ id: found.providerId, use_model: found.modelName });
                   }
                 }}
                 loading={modelLoading}

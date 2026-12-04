@@ -41,12 +41,25 @@ vi.mock('../../AppContext', () => ({
  * 固定成一项，方便断言建会话时带的 `model`。
  */
 vi.mock('../../hooks/useKbAssistant', () => ({
-  useKbAssistant: () => ({ assistantId: 'a-1', loading: false, error: null, reload: vi.fn() }),
+  useKbAssistant: () => ({
+    assistantId: 'a-1',
+    defaultModelName: undefined,
+    loading: false,
+    error: null,
+    reload: vi.fn(),
+  }),
 }));
 
 vi.mock('../../hooks/useKbModelOptions', () => ({
   useKbModelOptions: () => ({
-    options: [{ id: 'p-1::model-a', providerId: 'p-1', useModel: 'model-a', text: '厂商一 · model-a' }],
+    groups: [
+      {
+        key: 'p-1',
+        title: '厂商一',
+        models: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
+      },
+    ],
+    options: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
     loading: false,
     error: null,
     reload: vi.fn(),
@@ -307,8 +320,8 @@ describe('KnowledgeBaseAskPage ↔ 会话流集成', () => {
     renderAsk();
     await waitFor(() => expect(screen.getByTestId('kb-document-d1')).toBeTruthy());
 
-    // 列表到位后默认选第一项，按钮上显示它的展示名
-    await waitFor(() => expect(screen.getByTestId('kb-model-select-label').textContent).toBe('厂商一 · model-a'));
+    // 列表到位后默认选第一项，按钮上显示模型名（与 AI 会话一致）
+    await waitFor(() => expect(screen.getByTestId('kb-model-select-label').textContent).toBe('model-a'));
 
     const box = screen.getByRole('textbox');
     fireEvent.change(box, { target: { value: '用哪个模型' } });

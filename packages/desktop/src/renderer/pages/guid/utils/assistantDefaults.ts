@@ -1,4 +1,5 @@
 import type { AssistantDetail } from '@/common/types/agent/assistantTypes';
+import { resolveAssistantDefaultModelId } from '@/common/types/agent/assistantTypes';
 
 export type ResolvedGuidAssistantDefaults = {
   modelId?: string;
@@ -23,12 +24,9 @@ export const resolveGuidAssistantDefaults = (
     };
   }
 
-  const modelId =
-    detail.defaults.model.mode === 'fixed'
-      ? detail.defaults.model.value
-      : detail.defaults.model.mode === 'auto'
-        ? detail.preferences.last_model_id
-        : undefined;
+  // 默认模型走 `common` 的那一份 —— 知识库微应用算的是同一个助手的默认模型，
+  // 两边必须一致，否则同一个助手在两个入口会用不同的模型起会话。
+  const modelId = resolveAssistantDefaultModelId(detail);
 
   const permissionMode =
     detail.defaults.permission.mode === 'fixed'

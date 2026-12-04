@@ -32,8 +32,19 @@ describe('useKbModelOptions', () => {
     ]);
     const { result } = renderHook(() => useKbModelOptions());
     await waitFor(() => expect(result.current.options.length).toBeGreaterThan(0));
-    expect(result.current.options.map((o) => o.useModel)).toContain('model-a');
-    expect(result.current.options.map((o) => o.useModel)).toContain('model-c');
+    expect(result.current.options.map((o) => o.modelName)).toContain('model-a');
+    expect(result.current.options.map((o) => o.modelName)).toContain('model-c');
+  });
+
+  it('groups the models by provider — 分组标题与 AI 会话一致', async () => {
+    listProviders.mockResolvedValue([
+      { id: 'p-1', name: '厂商一', models: ['model-a'], model_enabled: {} },
+      { id: 'p-2', name: '厂商二', models: ['model-c'], model_enabled: {} },
+    ]);
+    const { result } = renderHook(() => useKbModelOptions());
+    await waitFor(() => expect(result.current.groups.length).toBeGreaterThan(0));
+    expect(result.current.groups.map((g) => g.title)).toEqual(['厂商一', '厂商二']);
+    expect(result.current.groups[0].models[0].providerId).toBe('p-1');
   });
 
   it('gives every option a unique id', async () => {
@@ -55,7 +66,7 @@ describe('useKbModelOptions', () => {
     ]);
     const { result } = renderHook(() => useKbModelOptions());
     await waitFor(() => expect(result.current.options.length).toBeGreaterThan(0));
-    expect(result.current.options.map((o) => o.useModel)).not.toContain('model-b');
+    expect(result.current.options.map((o) => o.modelName)).not.toContain('model-b');
   });
 
   it('reports an error when the list fails', async () => {

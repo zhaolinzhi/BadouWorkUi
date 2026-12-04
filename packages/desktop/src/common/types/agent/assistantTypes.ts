@@ -17,11 +17,31 @@ export type AssistantAgent = {
   acp_backend?: string;
 };
 
+/**
+ * 助手运行时信息的**最小形状** —— 只挑助手时真正用到的字段。
+ *
+ * 主应用传完整的 `Assistant`，知识库微应用传自己的窄类型 —— 两边都能用
+ * 同一份挑助手的规则，不必互相转换类型。
+ */
+export type AssistantAgentLike = {
+  type?: string;
+  source?: string;
+  acp_backend?: string;
+};
+
+/** 挑助手时用到的最小字段集。 */
+export type AssistantSelectionCandidate = {
+  id: string;
+  enabled?: boolean;
+  source?: string;
+  agent?: AssistantAgentLike;
+};
+
 export function assistantRuntimeKey(assistant?: Pick<Assistant, 'agent'> | null): string {
   return assistant?.agent?.acp_backend || assistant?.agent?.type || '';
 }
 
-export function isAionrsAssistant(assistant?: Pick<Assistant, 'agent'> | null): boolean {
+export function isAionrsAssistant(assistant?: { agent?: AssistantAgentLike } | null): boolean {
   return assistant?.agent?.type === 'aionrs';
 }
 
@@ -30,7 +50,7 @@ export function isAionrsAssistant(assistant?: Pick<Assistant, 'agent'> | null): 
  * from other aionrs-backed assistants (e.g. generated ones), so the default
  * agent selection can prefer it explicitly.
  */
-export function isInternalAionrsAssistant(assistant?: Pick<Assistant, 'agent'> | null): boolean {
+export function isInternalAionrsAssistant(assistant?: { agent?: AssistantAgentLike } | null): boolean {
   return assistant?.agent?.type === 'aionrs' && assistant?.agent?.source === 'internal';
 }
 
@@ -41,7 +61,7 @@ export function isInternalAionrsAssistant(assistant?: Pick<Assistant, 'agent'> |
  * 放在这里（而不是 renderer 的 hook 里）是因为知识库微应用也要挑默认助手：
  * 那个模块没有任何运行时依赖，微应用 import 它不会带出第二个 WebSocket 实例。
  */
-export function pickDefaultAssistantSelectionKey(assistants: Assistant[]): string | null {
+export function pickDefaultAssistantSelectionKey(assistants: readonly AssistantSelectionCandidate[]): string | null {
   const enabledAssistants = assistants.filter((assistant) => assistant.enabled !== false);
   const preferred =
     enabledAssistants.find((assistant) => isInternalAionrsAssistant(assistant)) ??
@@ -49,6 +69,53 @@ export function pickDefaultAssistantSelectionKey(assistants: Assistant[]): strin
     enabledAssistants.find((assistant) => isAionrsAssistant(assistant)) ??
     enabledAssistants[0];
   return preferred?.id ?? null;
+}
+
+/**
+ * 挑一个默认的 **aionrs** 助手 —— 只在 aionrs 助手里挑。
+ *
+ * 与 {@link pickDefaultAssistantSelectionKey} 的差别是最后那个「列表里的第一个」：
+ * 那个兜底可能挑到 ACP 助手，而「问知识库」建的是 aionrs 会话（只有 aionrs
+ * 能挂 MCP），挑到 ACP 助手就建不出会话。
+ */
+export function pickDefaultAionrsAssistantSelectionKey(
+  assistants: readonly AssistantSelectionCandidate[]
+): string | null {
+  const aionrsAssistants = assistants.filter(
+    (assistant) => assistant.enabled !== false && isAionrsAssistant(assistant)
+  );
+  const preferred =
+    aionrsAssistants.find((assistant) => isInternalAionrsAssistant(assistant)) ??
+    aionrsAssistants.find((assistant) => assistant.source === 'generated') ??
+    aionrsAssistants[0];
+  return preferred?.id ?? null;
+}
+
+/**
+ * 助手配置的**默认模型** —— 模型名（不带 provider 前缀）。
+ *
+ * 两种模式：
+ *
+ * - `fixed` —— 固定成某个模型，取 `defaults.model.value`；
+ * - `auto` —— 「记住上次用的」，取 `preferences.last_model_id`。
+ *
+ * 放在 `common` 而不是 renderer 的 hook 里，是因为知识库微应用也要用同一份
+ * 规则 —— 两边对同一个助手算出的默认模型必须一致，否则同一个助手在两个
+ * 入口会用不同的模型起会话。
+ */
+export function resolveAssistantDefaultModelId(
+  detail:
+    | {
+        defaults?: { model?: { mode?: string; value?: string } };
+        preferences?: { last_model_id?: string };
+      }
+    | null
+    | undefined
+): string | undefined {
+  const mode = detail?.defaults?.model?.mode;
+  if (mode === 'fixed') return detail?.defaults?.model?.value || undefined;
+  if (mode === 'auto') return detail?.preferences?.last_model_id || undefined;
+  return undefined;
 }
 
 export interface Assistant {

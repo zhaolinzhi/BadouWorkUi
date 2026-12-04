@@ -6,9 +6,12 @@
  * 问知识库页的模型选择器 —— 设计稿 composer 工具条上的「默认模型 ∨」。
  *
  * 结构：一个触发按钮（图标 + 当前模型名 + 下拉箭头）+ Arco Dropdown 菜单。
+ *
+ * 菜单按服务商分组（分组标题 = 服务商名，条目 = 模型名）—— 与 AI 会话的
+ * 模型选择器一致：两个入口看到同一批模型、同样的分组。
  */
 
-import type { KbModelOption } from '../../hooks/useKbModelOptions';
+import type { AiModelGroup, AiModelOption } from '@aionui/ui';
 import { AppIcon } from '@aionui/ui';
 import { Button, Dropdown, Menu } from '@arco-design/web-react';
 import React from 'react';
@@ -16,8 +19,8 @@ import { useTranslation } from 'react-i18next';
 import styles from './KnowledgeBaseModelSelect.module.css';
 
 export type KnowledgeBaseModelSelectProps = {
-  /** 可选模型。 */
-  options: KbModelOption[];
+  /** 按服务商分组的模型。 */
+  groups: AiModelGroup[];
   /** 当前选中的模型 id。 */
   value: string;
   /** 选中变化。 */
@@ -29,7 +32,7 @@ export type KnowledgeBaseModelSelectProps = {
 };
 
 const KnowledgeBaseModelSelect: React.FC<KnowledgeBaseModelSelectProps> = ({
-  options,
+  groups,
   value,
   onChange,
   loading = false,
@@ -37,10 +40,11 @@ const KnowledgeBaseModelSelect: React.FC<KnowledgeBaseModelSelectProps> = ({
 }) => {
   const { t } = useTranslation();
 
+  const options: AiModelOption[] = groups.flatMap((group) => group.models);
   const selected = options.find((option) => option.id === value);
 
   const label = selected
-    ? selected.text
+    ? selected.modelName
     : loading
       ? t('settings.knowledgeBaseModelLoading', { defaultValue: '模型加载中…' })
       : error
@@ -53,11 +57,15 @@ const KnowledgeBaseModelSelect: React.FC<KnowledgeBaseModelSelectProps> = ({
     <Dropdown
       trigger='click'
       droplist={
-        <Menu onClickMenuItem={(key) => onChange(String(key))}>
-          {options.map((option) => (
-            <Menu.Item key={option.id} data-testid={`kb-model-option-${option.id}`}>
-              {option.text}
-            </Menu.Item>
+        <Menu selectedKeys={value ? [value] : []} onClickMenuItem={(key) => onChange(String(key))}>
+          {groups.map((group) => (
+            <Menu.ItemGroup key={group.key} title={group.title}>
+              {group.models.map((option) => (
+                <Menu.Item key={option.id} data-testid={`kb-model-option-${option.id}`}>
+                  {option.modelName}
+                </Menu.Item>
+              ))}
+            </Menu.ItemGroup>
           ))}
         </Menu>
       }
