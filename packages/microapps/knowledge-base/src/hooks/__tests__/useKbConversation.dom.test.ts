@@ -90,6 +90,9 @@ beforeEach(() => {
   calls.length = 0;
   stream.autoFinish = true;
   vi.clearAllMocks();
+  // 会话 id 存在 sessionStorage 里（刷新页面后复用）—— 用例之间要隔开，
+  // 否则后一个用例会复用前一个建好的会话，不再走 create。
+  sessionStorage.clear();
 });
 
 describe('useKbConversation', () => {
@@ -105,6 +108,18 @@ describe('useKbConversation', () => {
     const params = create!.params as { extra?: { selected_session_mcp_servers?: unknown[] } };
     expect(params.extra?.selected_session_mcp_servers).toHaveLength(1);
     expect((params.extra!.selected_session_mcp_servers![0] as { name: string }).name).toBe('knowledge-server');
+  });
+
+  it('names the conversation after the first question — 会话列表里不显示知识库 id', async () => {
+    const { result } = renderHook(() =>
+      useKbConversation({ kbId: 'kb-1', assistantId: 'a-1', model: { id: 'p-1', use_model: 'm-1' } })
+    );
+    await act(async () => {
+      await result.current.send('这个报告讲了什么');
+    });
+    const create = calls.find((c) => c.method === 'create');
+    const params = create!.params as { name?: string };
+    expect(params.name).toBe('这个报告讲了什么');
   });
 
   it('appends the kb tail hint to the user message', async () => {

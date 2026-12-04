@@ -89,31 +89,43 @@ export const useKbConversation = ({
   /** 本轮 threadId —— 同一轮的所有 `chat` 调用共用它。 */
   const threadIdRef = useRef<string>(Math.random().toString(36).substring(2));
 
-  const ensureConversation = useCallback(async (): Promise<string> => {
-    if (conversationIdRef.current) return conversationIdRef.current;
+  const ensureConversation = useCallback(
+    async (question: string): Promise<string> => {
+      if (conversationIdRef.current) return conversationIdRef.current;
 
-    // 刷新页面后优先复用上次的会话 —— 后端持久化了消息，不用重新问一遍。
-    const stored = readStoredConversationId(kbId);
-    if (stored) {
-      conversationIdRef.current = stored;
-      return stored;
-    }
+      // 刷新页面后优先复用上次的会话 —— 后端持久化了消息，不用重新问一遍。
+      const stored = readStoredConversationId(kbId);
+      if (stored) {
+        conversationIdRef.current = stored;
+        return stored;
+      }
 
-    const created = await ipcBridge.conversation.create.invoke({
-      name: kbId,
-      ...(model ? { model } : {}),
-      assistant: { id: assistantId, ...(locale ? { locale } : {}) },
-      extra: {
-        selected_session_mcp_servers: [buildKnowledgeServerSnapshot()],
-      },
-    });
-    if (!created?.id) {
-      throw { code: 'create_failed', message: 'failed to create conversation' };
-    }
-    conversationIdRef.current = created.id;
-    writeStoredConversationId(kbId, created.id);
-    return created.id;
-  }, [assistantId, kbId, locale, model]);
+      /*
+       * 会话名 = 用户问的那句话 —— 与主应用 AI 会话一致。
+       *
+       * 之前这里传的是 `kbId`（知识库 id），会话列表里就显示成一串 id；
+       * 用户在侧栏完全看不出这条会话问的是什么。
+       *
+       * 后端把「首条用户消息原文」当占位名（`name_source` 为空），
+       * 之后 agent 生成的标题可以替换它 —— 主应用走的就是这条路。
+       */
+      const created = await ipcBridge.conversation.create.invoke({
+        name: question,
+        ...(model ? { model } : {}),
+        assistant: { id: assistantId, ...(locale ? { locale } : {}) },
+        extra: {
+          selected_session_mcp_servers: [buildKnowledgeServerSnapshot()],
+        },
+      });
+      if (!created?.id) {
+        throw { code: 'create_failed', message: 'failed to create conversation' };
+      }
+      conversationIdRef.current = created.id;
+      writeStoredConversationId(kbId, created.id);
+      return created.id;
+    },
+    [assistantId, kbId, locale, model]
+  );
 
   const transport = useMemo(() => {
     const api = {

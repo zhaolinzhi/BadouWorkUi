@@ -145,10 +145,13 @@ import { buildKnowledgeServerSnapshot, createConversationTransport } from '@aion
 
 const transport = createConversationTransport({
   api: conversationApi,
-  getConversationId: async () => currentConversationId,
+  getConversationId: async (question) => currentConversationId,
   buildInputSuffix: () => buildKbTailHint([kbId], threadId),
 });
 ```
+
+`getConversationId` 收到的参数是**这一轮的用户问题** —— 现建会话时它要当
+会话名，与主应用 AI 会话一致（会话列表里显示用户问的那句话，而不是一个 id）。
 
 ### 为什么 MCP 只能在建会话时挂
 

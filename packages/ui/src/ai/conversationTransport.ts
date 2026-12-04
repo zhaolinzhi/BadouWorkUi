@@ -174,8 +174,11 @@ export type ConversationTransportOptions = {
    *
    * 首次发问时现建一条 —— 建会话是**唯一**能挂 MCP 的时机，所以 MCP 快照
    * 也在这时随 `create` 一起送出去。
+   *
+   * 参数是**这一轮的用户问题**：现建会话时它要当会话名（与主应用 AI 会话
+   * 一致 —— 会话列表里显示的是用户问的那句话，而不是一个 id）。
    */
-  getConversationId: () => Promise<string>;
+  getConversationId: (question: string) => Promise<string>;
   /**
    * 拼到用户消息正文后面的隐藏提示（走 user-message 通道）。
    *
@@ -196,7 +199,7 @@ export const createConversationTransport = ({
   buildInputSuffix,
 }: ConversationTransportOptions): AiReplyTransport => ({
   run: async ({ question, signal, onDelta }) => {
-    const conversationId = await getConversationId();
+    const conversationId = await getConversationId(question);
 
     /*
      * 一条订阅管整轮：既读增量，也等 `finish`。
