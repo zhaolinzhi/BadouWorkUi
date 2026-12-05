@@ -153,6 +153,29 @@ const transport = createConversationTransport({
 `getConversationId` 收到的参数是**这一轮的用户问题** —— 现建会话时它要当
 会话名，与主应用 AI 会话一致（会话列表里显示用户问的那句话，而不是一个 id）。
 
+### 会话名怎么来
+
+会话名显示在左侧会话列表里 —— 显示一串 id 的话，用户完全看不出这条会话问的
+是什么。规则只有一条：**会话名来自用户发送的第一条消息**。
+
+```ts
+import { buildConversationName } from '@aionui/ui';
+
+name: buildConversationName(question);
+```
+
+- 能派生出合适的标题就用它 —— 取第一行、去掉行首的 markdown 标记、归一
+  空白、限长 50 字（与主应用「自动标题」同一份规则）；
+- 派不出就用消息本身 —— 那也已经比一串 id 好；
+- 连消息都没有就不给名字，由后端用它的默认标题。
+
+主应用的新会话页（`useGuidSend`）、主应用的「自动标题」
+（`renderer/utils/chat/autoTitle`）、知识库微应用的「问知识库」三处都用这一份
+实现 —— 三个入口派生出来的名字形态一致。
+
+后端把「首条用户消息原文」当占位名（`name_source` 为空），之后 agent 生成的
+标题可以替换它 —— 走的都是这条路。
+
 ### 为什么 MCP 只能在建会话时挂
 
 后端只有两条挂 MCP 的通道：
@@ -247,18 +270,19 @@ const transport = createConversationTransport({
 
 ### 共享了什么
 
-| 组件 / hook          | 位置                                | AI 会话                                       | 问知识库                             |
-| -------------------- | ----------------------------------- | --------------------------------------------- | ------------------------------------ |
-| `AiMarkdown`         | `ai/markdown/index.tsx`             | `components/Markdown/index.tsx`（薄壳转发）   | `AiMessageText` 内部                 |
-| `markdownUtils`      | `ai/markdown/markdownUtils.ts`      | 同上                                          | 同上                                 |
-| `AiThinkingBlock`    | `ai/components/AiThinkingBlock.tsx` | `Messages/components/MessageThinking.tsx`     | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
-| `useThinkingPanel`   | `ai/hooks/useThinkingPanel.ts`      | 组件内部                                      | 组件内部                             |
-| `useAutoScroll`      | `ai/hooks/useAutoScroll.ts`         | `Messages/MessageList.tsx`                    | `AiMessageList` 内部                 |
-| `AiMessageText`      | `ai/components/AiMessageText.tsx`   | —（用 `Messages/components/MessageText.tsx`） | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
-| `AiMessageList`      | `ai/components/AiMessageList.tsx`   | —（用 `Messages/MessageList.tsx`）            | `KnowledgeBaseAskPage/index.tsx`     |
-| `AiSendBox`          | `ai/components/AiSendBox.tsx`       | —（用 `components/chat/SendBox/index.tsx`）   | `KnowledgeBaseAskPage/index.tsx`     |
-| `useTypewriter`      | `ai/hooks/useTypewriter.ts`         | —（正文由服务端整段下发，无打字需求）         | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
-| `buildAiModelGroups` | `ai/modelOptions.ts`                | `GuidModelSelector` / `AionrsModelSelector`   | `useKbModelOptions`                  |
+| 组件 / hook             | 位置                                  | AI 会话                                       | 问知识库                             |
+| ----------------------- | ------------------------------------- | --------------------------------------------- | ------------------------------------ |
+| `AiMarkdown`            | `ai/markdown/index.tsx`               | `components/Markdown/index.tsx`（薄壳转发）   | `AiMessageText` 内部                 |
+| `markdownUtils`         | `ai/markdown/markdownUtils.ts`        | 同上                                          | 同上                                 |
+| `AiThinkingBlock`       | `ai/components/AiThinkingBlock.tsx`   | `Messages/components/MessageThinking.tsx`     | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+| `useThinkingPanel`      | `ai/hooks/useThinkingPanel.ts`        | 组件内部                                      | 组件内部                             |
+| `useAutoScroll`         | `ai/hooks/useAutoScroll.ts`           | `Messages/MessageList.tsx`                    | `AiMessageList` 内部                 |
+| `AiMessageText`         | `ai/components/AiMessageText.tsx`     | —（用 `Messages/components/MessageText.tsx`） | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+| `AiMessageList`         | `ai/components/AiMessageList.tsx`     | —（用 `Messages/MessageList.tsx`）            | `KnowledgeBaseAskPage/index.tsx`     |
+| `AiSendBox`             | `ai/components/AiSendBox.tsx`         | —（用 `components/chat/SendBox/index.tsx`）   | `KnowledgeBaseAskPage/index.tsx`     |
+| `useTypewriter`         | `ai/hooks/useTypewriter.ts`           | —（正文由服务端整段下发，无打字需求）         | `KnowledgeBaseAskPage/KbAskTurn.tsx` |
+| `buildAiModelGroups`    | `ai/modelOptions.ts`                  | `GuidModelSelector` / `AionrsModelSelector`   | `useKbModelOptions`                  |
+| `buildConversationName` | `ai/conversation/conversationName.ts` | `useGuidSend` / `utils/chat/autoTitle`        | `useKbConversation`                  |
 
 ### 渲染链汇合到同一处
 

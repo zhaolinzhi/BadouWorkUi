@@ -17,6 +17,7 @@
  */
 
 import {
+  buildConversationName,
   buildKbTailHint,
   buildKnowledgeServerSnapshot,
   createConversationTransport,
@@ -106,11 +107,14 @@ export const useKbConversation = ({
        * 之前这里传的是 `kbId`（知识库 id），会话列表里就显示成一串 id；
        * 用户在侧栏完全看不出这条会话问的是什么。
        *
+       * 派生规则走共享层（`buildConversationName`）—— 主应用建会话时用
+       * 同一份，两边的会话名形态一致。
+       *
        * 后端把「首条用户消息原文」当占位名（`name_source` 为空），
        * 之后 agent 生成的标题可以替换它 —— 主应用走的就是这条路。
        */
       const created = await ipcBridge.conversation.create.invoke({
-        name: question,
+        name: buildConversationName(question),
         ...(model ? { model } : {}),
         assistant: { id: assistantId, ...(locale ? { locale } : {}) },
         extra: {

@@ -14,7 +14,7 @@
  * 消息列表、状态流转、停止、重新生成 —— 那些都在 `useAiReply` 里，与后端无关。
  */
 
-import type { AiHistoryPage, AiReplyMessage, AiReplyTransport } from './types';
+import type { AiHistoryPage, AiReplyMessage, AiReplyTransport } from '../types';
 
 /** 发一条消息后后端回的标识 —— 停止生成要用 `turn_id`。 */
 export type ConversationSendResult = {

@@ -22,6 +22,7 @@ import { type TFunction } from 'i18next';
 import type { NavigateFunction } from 'react-router-dom';
 import { mutate as swrMutate } from 'swr';
 import { getConversationCreateErrorMessage } from '@/renderer/pages/conversation/utils/conversationCreateError';
+import { buildConversationName } from '@aionui/ui';
 import type { AcpModelInfo } from '../types';
 
 export type GuidSendDeps = {
@@ -282,7 +283,9 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
       }
       try {
         const conversation = await ipcBridge.conversation.create.invoke({
-          name: input,
+          // 会话名 = 用户的第一条消息派生出的标题 —— 与知识库微应用同一份规则
+          // （`buildConversationName`），两个入口在侧栏里显示的名字形态一致。
+          name: buildConversationName(baseText),
           model: current_model,
           assistant: {
             id: assistantConversationId,
@@ -332,7 +335,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
 
     try {
       const conversation = await ipcBridge.conversation.create.invoke({
-        name: input,
+        name: buildConversationName(baseText),
         assistant: {
           id: assistantConversationId,
           locale: localeKey,

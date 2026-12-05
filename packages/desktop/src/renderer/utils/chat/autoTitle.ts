@@ -1,23 +1,13 @@
 import type { TMessage } from '@/common/chat/chatLib';
 import { readMessageContent } from '@/renderer/utils/chat/conversationExport';
 import { hasThinkTags, stripThinkTags } from '@/renderer/utils/chat/thinkTagFilter';
+import { deriveConversationName } from '@aionui/ui';
 
 export const buildAutoTitleFromContent = (content: string): string | null => {
   const withoutThinkTags = hasThinkTags(content) ? stripThinkTags(content) : content;
-  const lines = withoutThinkTags
-    .replace(/\r/g, '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line && line !== '```');
-
-  const firstLine = lines[0] ?? '';
-  const normalized = firstLine
-    .replace(/^[#>*\-\d.\s]+/u, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 50);
-
-  return normalized || null;
+  // 标题的派生规则收敛到共享层 —— 知识库微应用建会话时用同一份，
+  // 两个入口派生出来的会话名形态一致。
+  return deriveConversationName(withoutThinkTags);
 };
 
 /**

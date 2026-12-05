@@ -24,15 +24,16 @@
  * 根目录只放跨块的契约与工具。
  */
 
-export { createConversationTransport } from './conversationTransport';
+export { buildConversationName, deriveConversationName } from './conversation';
+export { createConversationTransport } from './conversation';
 export type {
   ConversationApi,
   ConversationSendResult,
   ConversationStreamEvent,
   ConversationTransportOptions,
-} from './conversationTransport';
+} from './conversation';
 
-export { readHistoryMessages } from './conversationTransport';
+export { readHistoryMessages } from './conversation';
 export type { AiHistoryMessage, AiHistoryPage, AiMessageRenderers, AiTextMessage, AiThinkingMessage } from './types';
 
 export { AiMarkdown } from './markdown';
