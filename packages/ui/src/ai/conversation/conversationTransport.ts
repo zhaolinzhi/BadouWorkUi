@@ -110,6 +110,27 @@ const readErrorMessage = (data: unknown): string => {
 };
 
 /**
+ * 从后端的 `tool_call` 帧里读出「工具是否还在跑」。
+ *
+ * aionrs 的工具调用走 `tool_call` 帧（`data` 是 `{ name, status }`），
+ * `status` 用小写字面量（`running` / `completed` / `error` / `canceled`）。
+ *
+ * 为什么要单独读它：模型说「我去查一下」之后会调工具（知识库检索、
+ * MCP 调用），这段时间**既没有新正文也没有思考** —— 界面上看起来就是
+ * 卡住了。有了这个标记才能显示「正在检索…」。
+ */
+const readToolActivity = (data: unknown): { active: boolean; name?: string } | null => {
+  if (typeof data !== 'object' || data === null) return null;
+  const payload = data as { name?: unknown; status?: unknown };
+  const name = typeof payload.name === 'string' && payload.name ? payload.name : undefined;
+  if (payload.status === 'running') return { active: true, name };
+  if (payload.status === 'completed' || payload.status === 'error' || payload.status === 'canceled') {
+    return { active: false, name };
+  }
+  return null;
+};
+
+/**
  * 从后端的历史消息里挑出「用户 / AI 正文 / AI 思考」三类。
  *
  * 后端的消息模型比前端渲染需要的多得多（工具调用、权限确认、计划…），
@@ -246,6 +267,16 @@ export const createConversationTransport = ({
         }
         case 'error': {
           rejectFinished?.({ code: 'stream_error', message: readErrorMessage(event.data) });
+          break;
+        }
+        case 'tool_call': {
+          /*
+           * 工具调用（知识库检索、MCP 调用…）—— 模型说「我去查一下」之后
+           * 就调工具，这段时间既没有新正文也没有思考。界面上没有这个标记
+           * 就会看起来「卡住了」。
+           */
+          const activity = readToolActivity(event.data);
+          if (activity) onDelta({ kind: 'tool', active: activity.active, name: activity.name });
           break;
         }
         case 'tips': {

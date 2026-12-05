@@ -254,6 +254,7 @@
   "knowledgeBaseAskPlaceholder": "به پرسیدن ادامه دهید یا برای فراخوانی دستور / را تایپ کنید…",
   "knowledgeBaseAskSend": "ارسال",
   "knowledgeBaseAskStop": "توقف تولید",
+  "knowledgeBaseAskRetrieving": "در حال جستجو در پایگاه دانش…",
   "knowledgeBaseAskThinking": "در حال تولید پاسخ…",
   "knowledgeBaseAskFailed": "تولید ناموفق بود، لطفاً دوباره تلاش کنید",
   "knowledgeBaseAskRetry": "تولید دوباره",

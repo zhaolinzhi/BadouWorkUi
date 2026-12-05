@@ -39,6 +39,8 @@ export type KbAskListMessage = AiTextMessage & {
   streaming: boolean;
   /** 正在生成、但一个字都还没收到 —— 显示「正在生成回答…」。 */
   loading: boolean;
+  /** 工具（知识库检索）正在执行 —— 显示「正在检索知识库…」。 */
+  toolActive: boolean;
 };
 
 /**
@@ -63,5 +65,6 @@ export const toKbAskListMessages = (messages: AiReplyMessage[], isStreaming: boo
       interrupted: message.interrupted,
       streaming: isStreaming && isLast,
       loading: isStreaming && isLast && !message.content && !message.thinking,
+      toolActive: isStreaming && isLast && Boolean(message.toolActive),
     };
   });

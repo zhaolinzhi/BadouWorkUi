@@ -254,6 +254,7 @@
   "knowledgeBaseAskPlaceholder": "質問を続けるか、/ を入力してコマンドを呼び出してください…",
   "knowledgeBaseAskSend": "送信",
   "knowledgeBaseAskStop": "生成を停止",
+  "knowledgeBaseAskRetrieving": "ナレッジベースを検索中…",
   "knowledgeBaseAskThinking": "回答を生成しています…",
   "knowledgeBaseAskFailed": "生成に失敗しました。もう一度お試しください",
   "knowledgeBaseAskRetry": "再生成",

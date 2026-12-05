@@ -279,6 +279,7 @@
   "knowledgeBaseAskPlaceholder": "Weiter fragen oder / eingeben, um einen Befehl aufzurufen…",
   "knowledgeBaseAskSend": "Senden",
   "knowledgeBaseAskStop": "Generierung stoppen",
+  "knowledgeBaseAskRetrieving": "Wissensdatenbank wird durchsucht…",
   "knowledgeBaseAskThinking": "Antwort wird generiert…",
   "knowledgeBaseAskFailed": "Generierung fehlgeschlagen, bitte erneut versuchen",
   "knowledgeBaseAskRetry": "Neu generieren",

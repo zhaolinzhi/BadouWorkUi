@@ -109,6 +109,35 @@ describe('useAiReply', () => {
     await waitFor(() => expect(result.current.messages[1]?.thinkingActive).toBe(false));
   });
 
+  it('工具执行增量打到 assistant 消息上，正文来了就清掉', async () => {
+    const { transport, handle } = createTransport();
+    const { result } = renderHook(() => useAiReply({ transport }));
+
+    await act(async () => {
+      void result.current.send('你好');
+    });
+
+    await act(async () => {
+      handle.emit({ kind: 'tool', active: true, name: 'chat' });
+    });
+    await waitFor(() => expect(result.current.messages[1]?.toolActive).toBe(true));
+    expect(result.current.messages[1]?.toolName).toBe('chat');
+
+    await act(async () => {
+      handle.emit({ kind: 'tool', active: false, name: '' });
+    });
+    await waitFor(() => expect(result.current.messages[1]?.toolActive).toBe(false));
+    // 结束帧不带名字 —— 先前的名字不被空串覆盖。
+    expect(result.current.messages[1]?.toolName).toBe('chat');
+
+    // 正文继续 —— 工具标记彻底清掉。
+    await act(async () => {
+      handle.emit({ kind: 'content', text: '查到了' });
+    });
+    await waitFor(() => expect(result.current.messages[1]?.content).toBe('查到了'));
+    expect(result.current.messages[1]?.toolActive).toBe(false);
+  });
+
   it('流正常结束 → done', async () => {
     const { transport, handle } = createTransport();
     const { result } = renderHook(() => useAiReply({ transport }));

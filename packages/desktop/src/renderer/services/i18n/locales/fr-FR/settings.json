@@ -1452,6 +1452,7 @@
   "knowledgeBaseAskPlaceholder": "Continuez à poser des questions ou tapez / pour invoquer une commande…",
   "knowledgeBaseAskSend": "Envoyer",
   "knowledgeBaseAskStop": "Arrêter la génération",
+  "knowledgeBaseAskRetrieving": "Recherche dans la base de connaissances…",
   "knowledgeBaseAskThinking": "Génération de la réponse…",
   "knowledgeBaseAskFailed": "Échec de la génération, veuillez réessayer",
   "knowledgeBaseAskRetry": "Régénérer",

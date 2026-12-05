@@ -1934,6 +1934,7 @@ export type I18nKey =
   | 'settings.knowledgeBaseAskNewSession'
   | 'settings.knowledgeBaseAskNoAssistant'
   | 'settings.knowledgeBaseAskPlaceholder'
+  | 'settings.knowledgeBaseAskRetrieving'
   | 'settings.knowledgeBaseAskRetry'
   | 'settings.knowledgeBaseAskSend'
   | 'settings.knowledgeBaseAskStop'

@@ -254,6 +254,7 @@
   "knowledgeBaseAskPlaceholder": "Continue perguntando ou digite / para invocar um comando…",
   "knowledgeBaseAskSend": "Enviar",
   "knowledgeBaseAskStop": "Parar de gerar",
+  "knowledgeBaseAskRetrieving": "Pesquisando na base de conhecimento…",
   "knowledgeBaseAskThinking": "Gerando uma resposta…",
   "knowledgeBaseAskFailed": "Falha na geração, tente novamente",
   "knowledgeBaseAskRetry": "Gerar novamente",

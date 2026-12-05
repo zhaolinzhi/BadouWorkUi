@@ -263,6 +263,24 @@ describe('KnowledgeBaseAskPage ↔ 会话流集成', () => {
     await waitFor(() => expect(screen.getByTestId('kb-ask-reply').innerHTML).toContain('<br'));
   });
 
+  it('模型调知识库检索工具时显示「正在检索知识库…」', async () => {
+    renderAsk();
+    await waitFor(() => expect(screen.getByTestId('kb-document-d1')).toBeTruthy());
+
+    await ask('什么是工程改造');
+    // 模型先说一句，然后去调检索工具 —— 这段时间既没有新正文也没有思考。
+    await push({ type: 'content', data: { content: '我去查一下' } });
+    await push({ type: 'tool_call', data: { name: 'chat', status: 'running' } });
+
+    // 没有这个提示，界面看起来就是「卡住了」。
+    await waitFor(() => expect(screen.getByTestId('kb-ask-tool-active')).toBeTruthy());
+    expect(screen.getByTestId('kb-ask-tool-active').textContent).toContain('正在检索知识库');
+
+    // 工具跑完 → 提示消失，正文继续。
+    await push({ type: 'tool_call', data: { name: 'chat', status: 'completed' } });
+    await waitFor(() => expect(screen.queryByTestId('kb-ask-tool-active')).toBeNull());
+  });
+
   it('思考过程进折叠面板，正文照常显示', async () => {
     renderAsk();
     await waitFor(() => expect(screen.getByTestId('kb-document-d1')).toBeTruthy());

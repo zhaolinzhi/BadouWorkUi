@@ -254,6 +254,7 @@
   "knowledgeBaseAskPlaceholder": "Ask a follow-up, or type / to invoke a command…",
   "knowledgeBaseAskSend": "Send",
   "knowledgeBaseAskStop": "Stop generating",
+  "knowledgeBaseAskRetrieving": "Searching the knowledge base…",
   "knowledgeBaseAskThinking": "Generating an answer…",
   "knowledgeBaseAskFailed": "Generation failed, please try again",
   "knowledgeBaseAskRetry": "Regenerate",

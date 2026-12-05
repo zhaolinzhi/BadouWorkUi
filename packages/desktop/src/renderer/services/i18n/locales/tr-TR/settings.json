@@ -254,6 +254,7 @@
   "knowledgeBaseAskPlaceholder": "Sorulara devam edin veya bir komut çağırmak için / yazın…",
   "knowledgeBaseAskSend": "Gönder",
   "knowledgeBaseAskStop": "Üretimi durdur",
+  "knowledgeBaseAskRetrieving": "Bilgi tabanında aranıyor…",
   "knowledgeBaseAskThinking": "Yanıt oluşturuluyor…",
   "knowledgeBaseAskFailed": "Oluşturma başarısız, lütfen tekrar deneyin",
   "knowledgeBaseAskRetry": "Yeniden oluştur",

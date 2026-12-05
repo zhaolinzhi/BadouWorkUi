@@ -254,6 +254,7 @@
   "knowledgeBaseAskPlaceholder": "Продовжуйте ставити запитання або введіть / для виклику команди…",
   "knowledgeBaseAskSend": "Надіслати",
   "knowledgeBaseAskStop": "Зупинити генерацію",
+  "knowledgeBaseAskRetrieving": "Пошук у базі знань…",
   "knowledgeBaseAskThinking": "Генерується відповідь…",
   "knowledgeBaseAskFailed": "Не вдалося згенерувати відповідь, спробуйте ще раз",
   "knowledgeBaseAskRetry": "Згенерувати ще раз",

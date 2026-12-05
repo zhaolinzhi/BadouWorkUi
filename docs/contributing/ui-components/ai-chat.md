@@ -48,13 +48,17 @@ const { status, messages, error, send, abort, regenerate, reset } = useAiReply({
 1. 发问 → 立刻追加一条 user 消息 + 一条空的 assistant 占位。
 2. 正文增量 → 追加到 assistant 消息；思考增量 → 追加到 `thinking`。
 3. 正文一开始，思考就告一段落（`thinkingActive` 转 false）—— 两段内容不会同时增长。
-4. 正常结束 → `done`。
-5. 用户点停止 → `aborted`。
-6. 出错：
+4. 工具执行增量（会话版传输层的 `tool_call` 帧翻译）→ 打到 assistant 消息的
+   `toolActive` / `toolName` 上；正文一来就清掉。**正文与工具执行会交替** ——
+   模型先说一句「我去查一下」，再调工具，工具跑完才继续说正文。这段时间
+   既没有新正文也没有思考，界面必须靠这个标记显示「正在检索…」，否则看起来就是卡住了。
+5. 正常结束 → `done`。
+6. 用户点停止 → `aborted`。
+7. 出错：
    - **一个字都没收到** → `error`，错误码原样带出。
    - **已经收到过正文** → 不报错，转 `done` 并给消息打 `interrupted` 标记 —— 用户已经看到半截答案了，再弹一个「失败」只会让人以为前面的也没了。
-7. 重新生成 → 替换掉上一轮（不是追加）。
-8. 新会话 → 清空消息，并让 transport 换一个新的会话标识。
+8. 重新生成 → 替换掉上一轮（不是追加）。
+9. 新会话 → 清空消息，并让 transport 换一个新的会话标识。
 
 ## `useTypewriter`
 

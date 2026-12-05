@@ -165,16 +165,27 @@ export function useAiReply({ transport }: UseAiReplyOptions): UseAiReplyResult {
               }));
               return;
             }
+            /*
+             * 工具执行状态 —— 正文与工具执行会交替：模型先说一句「我去查一下」，
+             * 再调工具，工具跑完才继续说正文。这段时间靠这个标记显示加载态。
+             */
+            if (delta.kind === 'tool') {
+              appendToLastAssistant(() => ({
+                toolActive: delta.active,
+                ...(delta.name ? { toolName: delta.name } : null),
+              }));
+              return;
+            }
             // 正文一开始，思考就告一段落 —— 两段内容不会同时增长。
             if (delta.text) receivedContentRef.current = true;
             appendToLastAssistant((prev) => ({
               content: prev.content + delta.text,
-              ...(delta.text ? { thinkingActive: false } : null),
+              ...(delta.text ? { thinkingActive: false, toolActive: false } : null),
             }));
           },
         });
         if (!isCurrent()) return;
-        patchLastAssistant({ thinkingActive: false });
+        patchLastAssistant({ thinkingActive: false, toolActive: false });
         setStatus('done');
       } catch (err) {
         if (!isCurrent()) return;
@@ -182,7 +193,7 @@ export function useAiReply({ transport }: UseAiReplyOptions): UseAiReplyResult {
           setStatus('aborted');
           return;
         }
-        patchLastAssistant({ thinkingActive: false });
+        patchLastAssistant({ thinkingActive: false, toolActive: false });
         if (receivedContentRef.current) {
           // 已经给出半截答案 —— 标记中断而不是报错。
           patchLastAssistant({ interrupted: true });

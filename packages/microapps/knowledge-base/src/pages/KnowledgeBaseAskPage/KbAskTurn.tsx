@@ -78,6 +78,17 @@ const KbAskTurn: React.FC<KbAskTurnProps> = ({ message }) => {
           </div>
         ) : null}
 
+        {/*
+         * 工具执行中 —— 模型说「我去查一下」之后会去调知识库检索工具，
+         * 这段时间既没有新正文也没有思考。没有这个提示，界面看起来就是卡住了。
+         */}
+        {message.toolActive ? (
+          <div className={styles.thinking} data-testid='kb-ask-tool-active'>
+            <Spin size={12} />
+            {t('settings.knowledgeBaseAskRetrieving', { defaultValue: '正在检索知识库…' })}
+          </div>
+        ) : null}
+
         <div className={styles.bubble} data-testid='kb-ask-reply'>
           {/*
            * 思考折叠面板 —— 共享层的 AiThinkingBlock（与主应用会话消息流同一份实现）。
