@@ -171,6 +171,37 @@ describe('buildTeamSendRuntime', () => {
 
     expect(runtime.startedAtMs).toBeNull();
   });
+
+  it('publishes the team id so the send box can load the task list', () => {
+    const runtime = buildTeamSendRuntime({ slot_id: 'lead', runView: view(), team_id: 'team-1' });
+
+    expect(runtime.team_id).toBe('team-1');
+  });
+
+  it('publishes every working member as a subagent, not just this slot', () => {
+    const leadWork = work({ slot_id: 'lead', state: 'running' });
+    const mateWork = { ...work({ slot_id: 'mate', state: 'queued' }) };
+    const runtime = buildTeamSendRuntime({
+      slot_id: 'lead',
+      runView: {
+        ...view(leadWork),
+        slotWorkBySlot: { lead: leadWork, mate: mateWork },
+      },
+      nameBySlot: { lead: 'Leader', mate: 'Tester' },
+    });
+
+    expect(runtime.subagents?.map((agent) => agent.name)).toEqual(['Leader', 'Tester']);
+    expect(runtime.subagents?.map((agent) => agent.state)).toEqual(['running', 'queued']);
+  });
+
+  it('omits idle members from the published subagents', () => {
+    const runtime = buildTeamSendRuntime({
+      slot_id: 'lead',
+      runView: view(work({ slot_id: 'lead', state: 'idle' })),
+    });
+
+    expect(runtime.subagents).toEqual([]);
+  });
 });
 
 describe('buildTeamWorkStatusText', () => {
