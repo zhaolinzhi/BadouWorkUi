@@ -62,7 +62,8 @@ export type MeetingRecorder = ReturnType<typeof useMeetingRecorder>;
 interface RecorderPanelProps {
   /** 页面持有的录音机实例。 */
   recorder: MeetingRecorder;
-  onRecorded?: (recordingId: string) => void;
+  /** 录音停止并上传完成后回调 —— 页面用它刷新列表。 */
+  onRecorded?: () => void;
 }
 
 /**
@@ -79,8 +80,10 @@ const RecorderPanel: React.FC<RecorderPanelProps> = ({ recorder, onRecorded }) =
       return;
     }
     if (status === 'recording') {
-      const result = await stop();
-      if (result && onRecorded) onRecorded(result.id);
+      // `stop()` 只负责上传 + 触发转写,不再返回录音 —— 录音列表靠
+      // `onRecorded`(页面上的 `refresh`)重新拉取。
+      await stop();
+      if (recorder.status !== 'error' && onRecorded) onRecorded();
     }
   };
 
