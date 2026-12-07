@@ -23,17 +23,17 @@ export const SUBAGENT_STATUS_COLORS: Record<SubagentTaskStatus, string> = {
   deleted: 'red',
 };
 
-const TASK_STATUSES: readonly SubagentTaskStatus[] = ['pending', 'in_progress', 'completed', 'deleted'];
+const TASK_STATUSES: ReadonlySet<SubagentTaskStatus> = new Set(['pending', 'in_progress', 'completed', 'deleted']);
 
 /** Unknown statuses always degrade to pending — never invent a new one. */
 export const normalizeTaskStatus = (status: unknown): SubagentTaskStatus =>
-  TASK_STATUSES.includes(status as SubagentTaskStatus) ? (status as SubagentTaskStatus) : 'pending';
+  TASK_STATUSES.has(status as SubagentTaskStatus) ? (status as SubagentTaskStatus) : 'pending';
 
 /** Slot states counted as "active n" — same standard as hasActiveTeamWork in teamSendRuntime.ts. */
-const ACTIVE_STATES: readonly SubagentActiveState[] = ['starting', 'running'];
+const ACTIVE_STATES: ReadonlySet<SubagentActiveState> = new Set(['starting', 'running']);
 
 /** Slot states listed in the expand panel (excludes idle: slots not working at all). */
-const LISTED_STATES: readonly SubagentActiveState[] = ['starting', 'running', 'queued', 'paused', 'blocked'];
+const LISTED_STATES: ReadonlySet<SubagentActiveState> = new Set(['starting', 'running', 'queued', 'paused', 'blocked']);
 
 export const mapTeamTasks = (
   tasks: Array<{ id: string; subject: string; status: string; owner?: string }>
@@ -65,7 +65,7 @@ export const buildActiveAgents = (
   nameBySlot: Record<string, string>
 ): SubagentActiveView[] =>
   slotWork
-    .filter((work) => LISTED_STATES.includes(work.state as SubagentActiveState))
+    .filter((work) => LISTED_STATES.has(work.state as SubagentActiveState))
     .map((work) => ({
       slotId: work.slot_id,
       name: nameBySlot[work.slot_id] ?? work.slot_id,
@@ -74,7 +74,7 @@ export const buildActiveAgents = (
 
 /** Count for "active n": only starting/running counts. */
 export const countActive = (agents: SubagentActiveView[]): number =>
-  agents.filter((agent) => ACTIVE_STATES.includes(agent.state)).length;
+  agents.filter((agent) => ACTIVE_STATES.has(agent.state)).length;
 
 /** Overall task completion — numerator is completed, denominator is all tasks. */
 export const completedRatio = (tasks: SubagentTaskView[]): number => {

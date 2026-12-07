@@ -199,7 +199,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
             statusText: teamWorkStatusText,
             sessionStopped: teamRunView.sessionStopped,
             team_id,
-            nameBySlot: Object.fromEntries(assistants.map((a) => [a.slot_id, a.assistant_name])),
+            nameBySlot: Object.fromEntries((assistants ?? []).map((a) => [a.slot_id, a.assistant_name])),
             onStop: buildTeamStopHandler({
               team_id,
               slot_id,

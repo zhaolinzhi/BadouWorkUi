@@ -31,9 +31,7 @@ vi.mock('@arco-design/web-react', () => ({
       {children}
     </span>
   ),
-  Progress: ({ percent }: { percent?: number }) => (
-    <div data-testid='progress' data-percent={String(percent)} />
-  ),
+  Progress: ({ percent }: { percent?: number }) => <div data-testid='progress' data-percent={String(percent)} />,
 }));
 
 vi.mock('@icon-park/react', () => ({

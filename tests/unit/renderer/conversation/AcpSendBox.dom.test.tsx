@@ -177,6 +177,18 @@ vi.mock('@/renderer/hooks/ui/useLatestRef', () => ({
 }));
 vi.mock('@/renderer/pages/conversation/Messages/hooks', () => ({
   useAddOrUpdateMessage: () => addOrUpdateMessageMock,
+  // Consumed by useSubagentStatus to read the latest ACP plan message.
+  useMessageList: () => [],
+}));
+
+// The send-box ring reads the shared context usage channel; useAcpMessage
+// publishes messageState's usage into it.
+let contextUsageMock: { tokenUsage: { total_tokens: number } | null; context_limit: number } = {
+  tokenUsage: null,
+  context_limit: 0,
+};
+vi.mock('@/renderer/hooks/context/ContextUsageContext', () => ({
+  useContextUsage: () => contextUsageMock,
 }));
 vi.mock('@/renderer/pages/conversation/platforms/useConversationCommandQueue', () => ({
   shouldEnqueueConversationCommand: () => false,
@@ -251,6 +263,7 @@ const makeMessageState = (): UseAcpMessageReturn => ({
 describe('AcpSendBox', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    contextUsageMock = { tokenUsage: null, context_limit: 0 };
     isMobileMock.current = false;
     mobileActionSheetEntries.current = [];
     useTeamPermissionMock.mockReturnValue(null);
@@ -298,6 +311,7 @@ describe('AcpSendBox', () => {
   });
 
   it('shows a progress ring with a window size, a hollow ring without one, and nothing without usage', () => {
+    contextUsageMock = { tokenUsage: { total_tokens: 500_000 }, context_limit: 1_000_000 };
     const { container, rerender } = render(
       <AcpSendBox
         conversation_id='conv-1'
@@ -312,6 +326,7 @@ describe('AcpSendBox', () => {
     // Usage without an agent-reported denominator renders a hollow ring
     // (track circle only) — the count is real, but a percentage against a
     // made-up window size would lie.
+    contextUsageMock = { tokenUsage: { total_tokens: 500_000 }, context_limit: 0 };
     rerender(
       <AcpSendBox
         conversation_id='conv-1'
@@ -323,6 +338,9 @@ describe('AcpSendBox', () => {
     expect(container.querySelector('.context-usage-indicator')).not.toBeNull();
     expect(container.querySelectorAll('.context-usage-indicator circle')).toHaveLength(1);
 
+    // No usage report at all → the ring shows the loading spinner instead of
+    // silently disappearing.
+    contextUsageMock = { tokenUsage: null, context_limit: 0 };
     rerender(
       <AcpSendBox
         conversation_id='conv-1'
@@ -331,7 +349,7 @@ describe('AcpSendBox', () => {
         messageState={makeMessageState()}
       />
     );
-    expect(container.querySelector('.context-usage-indicator')).toBeNull();
+    expect(container.querySelector('.context-usage-indicator')).not.toBeNull();
   });
 
   it('suppresses internal error cards and loading reset for active-turn busy conflicts', async () => {

@@ -24,6 +24,7 @@ import { useAutoTitle } from '@/renderer/hooks/chat/useAutoTitle';
 import { getSendBoxDraftHook, type FileOrFolderItem } from '@/renderer/hooks/chat/useSendBoxDraft';
 import { createSetUploadFile, useSendBoxFiles } from '@/renderer/hooks/chat/useSendBoxFiles';
 import { useConversationContextSafe } from '@/renderer/hooks/context/ConversationContext';
+import { useContextUsage } from '@/renderer/hooks/context/ContextUsageContext';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import { useOpenFileSelector } from '@/renderer/hooks/file/useOpenFileSelector';
 import { useLatestRef } from '@/renderer/hooks/ui/useLatestRef';
@@ -132,18 +133,11 @@ const AcpSendBox: React.FC<{
   teamRuntime?: TeamSendBoxRuntime;
 }> = ({ conversation_id, backend, session_mode, agent_name, messageState, teamSendMessage, teamRuntime }) => {
   const sendBoxRef = useRef<SendBoxHandle>(null);
-  const {
-    aiProcessing,
-    setAiProcessing,
-    turnStartedAtMs,
-    resetState,
-    hasThinkingMessage,
-    slashCommands,
-    tokenUsage,
-    context_limit,
-  } = messageState;
+  const { aiProcessing, setAiProcessing, turnStartedAtMs, resetState, hasThinkingMessage, slashCommands } =
+    messageState;
   const { t } = useTranslation();
   const teamPermission = useTeamPermission();
+  const contextUsage = useContextUsage();
   const teamId = teamRuntime?.team_id;
   const subagentStatus = useSubagentStatus({
     team_id: teamId,
@@ -881,8 +875,12 @@ Please check your local CLI tool authentication status`,
           // Agents reporting a window size (UsageUpdate.size) get a progress
           // ring; agents reporting only a token count get a hollow ring whose
           // popover shows the raw count — never a percentage against a
-          // guessed denominator. No usage report at all → nothing.
-          tokenUsage ? <ContextUsageIndicator tokenUsage={tokenUsage} context_limit={context_limit} /> : undefined
+          // guessed denominator. No usage report at all → a loading spinner.
+          <ContextUsageIndicator
+            tokenUsage={contextUsage.tokenUsage}
+            context_limit={contextUsage.context_limit}
+            loading
+          />
         }
       ></SendBox>
       {isMobile && (
