@@ -68,7 +68,7 @@ const SubagentTaskList: React.FC<Props> = ({ tasks, runningCount, totalCount }) 
           defaultValue: 'Progress {{completed}} / {{total}} · {{percent}}%',
         })}
       </div>
-      <Progress percent={percent} showInfo={false} size='small' />
+      <Progress percent={percent} showText={false} size='small' />
     </div>
   );
 
