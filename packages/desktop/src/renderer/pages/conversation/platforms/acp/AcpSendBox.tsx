@@ -5,6 +5,7 @@ import { isSideQuestionSupported } from '@/common/chat/sideQuestion';
 import { parseError, uuid } from '@/common/utils';
 import AgentModeSelector from '@/renderer/components/agent/AgentModeSelector';
 import ContextUsageIndicator from '@/renderer/components/agent/ContextUsageIndicator';
+import { SubagentActiveIndicator, SubagentTaskList, useSubagentStatus } from '@/renderer/components/agent/subagent';
 import CommandQueuePanel from '@/renderer/components/chat/CommandQueuePanel';
 import MobileActionSheet, {
   type MobileActionSheetEntry,
@@ -143,6 +144,11 @@ const AcpSendBox: React.FC<{
   } = messageState;
   const { t } = useTranslation();
   const teamPermission = useTeamPermission();
+  const teamId = teamRuntime?.team_id;
+  const subagentStatus = useSubagentStatus({
+    team_id: teamId,
+    subagents: teamRuntime?.subagents,
+  });
   // In team mode, all agents show the permission mode selector (members don't propagate)
   const showModeSelector = true;
   const isLeaderInTeam = teamPermission && conversation_id === teamPermission.leaderConversationId;
@@ -847,6 +853,21 @@ Please check your local CLI tool authentication status`,
                   }
                   return null;
                 })}
+              </div>
+            )}
+            {(subagentStatus.tasks.length > 0 || subagentStatus.activeAgents.length > 0) && (
+              <div className='flex flex-wrap items-center gap-8px mb-8px'>
+                {subagentStatus.tasks.length > 0 && (
+                  <SubagentTaskList
+                    tasks={subagentStatus.tasks}
+                    runningCount={subagentStatus.runningCount}
+                    totalCount={subagentStatus.totalCount}
+                  />
+                )}
+                <SubagentActiveIndicator
+                  agents={subagentStatus.activeAgents}
+                  activeCount={subagentStatus.activeCount}
+                />
               </div>
             )}
           </>
