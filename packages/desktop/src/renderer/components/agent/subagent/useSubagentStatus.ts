@@ -5,15 +5,11 @@
  */
 
 import { ipcBridge } from '@/common';
-import type { TMessage } from '@/common/chat/chatLib';
 import type { ITeamTaskItem } from '@/common/types/team/teamTypes';
 import { useEffect, useMemo, useState } from 'react';
 import { useMessageList } from '@/renderer/pages/conversation/Messages/hooks';
 import { countActive, mapAcpPlanEntries, mapTeamTasks } from './subagentStatus';
 import type { SubagentActiveView, SubagentStatusView, SubagentTaskView } from './types';
-
-/** Stand-in for a missing message-list provider. */
-const EMPTY_MESSAGES: TMessage[] = [];
 
 /**
  * 把任务列表与活跃 subagent 列表合成统一的视图模型。
@@ -45,10 +41,7 @@ type UseSubagentStatusOptions = {
  * 普通 ACP 会话：任务来自消息流里最新的 `plan` 消息（ACP 计划模式）。
  */
 export const useSubagentStatus = ({ team_id, subagents }: UseSubagentStatusOptions): SubagentStatusView => {
-  // The message list is only consulted in standalone conversations, but the hook
-  // itself must still be called unconditionally. A missing provider yields
-  // undefined — degrade to an empty list instead of crashing the send box.
-  const messages = useMessageList() ?? EMPTY_MESSAGES;
+  const messages = useMessageList();
   const [teamTasks, setTeamTasks] = useState<ITeamTaskItem[]>([]);
 
   // Team 分支：首次拉取 + WS 增量更新 + 断线重连后重新对齐。

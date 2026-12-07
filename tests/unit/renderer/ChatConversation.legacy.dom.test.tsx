@@ -18,6 +18,8 @@ vi.mock('@/renderer/pages/conversation/Messages/hooks', () => ({
   MessageListProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   MessagePaginationProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useMessageLstCache: vi.fn(),
+  // Consumed by useSubagentStatus to read the latest ACP plan message.
+  useMessageList: () => [],
 }));
 
 vi.mock('@/renderer/pages/conversation/Messages/artifacts', () => ({
