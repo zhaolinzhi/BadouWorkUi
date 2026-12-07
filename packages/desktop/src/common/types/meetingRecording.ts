@@ -4,43 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type RecordingChunkStatus = 'pending' | 'transcribed' | 'failed';
-
-export type RecordingChunk = {
-  index: number;
-  durationMs: number;
-  audioUrl: string;
-  transcription: string;
-  status: RecordingChunkStatus;
-  /** Populated when status === 'failed'; surfaced in the UI for diagnosis. */
-  error?: string;
-  /**
-   * Full JSON returned by the STT endpoint (e.g. `{ text, usage, language }`).
-   * Persisted verbatim so future callers can read token counts, latency, or
-   * model metadata without re-running transcription. UI displays only
-   * `transcription`; this field is for storage and downstream consumers.
-   */
-  raw?: unknown;
-};
-
-export type MeetingRecording = {
-  id: string;
-  name: string;
-  createdAt: number;
-  mimeType: string;
-  durationMs: number;
-  chunks: RecordingChunk[];
-};
-
-export type SaveRecordingChunkPayload = {
-  index: number;
-  durationMs: number;
-  audioBase64: string;
-};
-
-export type SaveRecordingParams = {
-  id: string;
-  name: string;
-  mimeType: string;
-  chunks: SaveRecordingChunkPayload[];
-};
+/**
+ * 会议录音的共享类型。
+ *
+ * camelCase 的业务类型住在 `@common/adapter/recordingMapper` —— 那里同时
+ * 放着后端 snake_case → camelCase 的转换函数，类型与转换必须同源。
+ * 这个文件只做 re-export，老的引用路径继续可用。
+ */
+export type { MeetingRecording, RecordingChunk } from '@/common/adapter/recordingMapper';
+export type { RecordingChunkStatus } from '@/common/adapter/recordingMapper';
