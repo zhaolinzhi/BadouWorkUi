@@ -1,0 +1,198 @@
+/**
+ * 「AI 帮写」的会话 hook —— 每条笔记一条 conversation。
+ *
+ * 锁四件事：
+ *   1. 首次发问现建会话（不挂任何 MCP 快照 —— 帮写是纯 LLM 对话）；
+ *   2. 会话名来自用户的第一句话（共享层 `buildConversationName`）；
+ *   3. 有选区时把选区拼成隐藏提示发给后端，气泡里只有用户问的那句；
+ *   4. 切笔记换会话，刷新后能恢复历史。
+ */
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const createConversation = vi.fn();
+const sendMessage = vi.fn();
+const stopConversation = vi.fn();
+const getConversationMessages = vi.fn();
+
+const streamHandlers: Array<(event: unknown) => void> = [];
+
+vi.mock('../../__qiankun__/ipc', () => ({
+  ipcBridge: {
+    conversation: {
+      create: { invoke: (...args: unknown[]) => createConversation(...args) },
+      sendMessage: { invoke: (...args: unknown[]) => sendMessage(...args) },
+      stop: { invoke: (...args: unknown[]) => stopConversation(...args) },
+      responseStream: {
+        on: (handler: (event: unknown) => void) => {
+          streamHandlers.push(handler);
+          return () => {
+            const index = streamHandlers.indexOf(handler);
+            if (index >= 0) streamHandlers.splice(index, 1);
+          };
+        },
+      },
+    },
+    database: {
+      getConversationMessages: { invoke: (...args: unknown[]) => getConversationMessages(...args) },
+    },
+  },
+}));
+
+import { useNotesAiConversation } from '../useNotesAiConversation';
+
+/** 把一帧流事件推给所有订阅者。 */
+const emit = (event: Record<string, unknown>): void => {
+  streamHandlers.forEach((handler) => handler(event));
+};
+
+describe('useNotesAiConversation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    streamHandlers.length = 0;
+    sessionStorage.clear();
+    createConversation.mockResolvedValue({ id: 'conv-1' });
+    sendMessage.mockResolvedValue({ msg_id: 'm-1', turn_id: 't-1' });
+    // stop 必须 resolve —— 传输层的 onAbort 里是 `api.stop(...).catch(...)`；
+    // 若返回 undefined，`undefined.catch` 会在中止在途的一轮时抛未处理异常。
+    stopConversation.mockResolvedValue({});
+    getConversationMessages.mockResolvedValue({ items: [] });
+  });
+
+  it('首次发问现建会话 —— 不挂 MCP 快照，会话名是用户问的那句', async () => {
+    const { result } = renderHook(() =>
+      useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', model: { id: 'p-1', use_model: 'model-a' } })
+    );
+
+    act(() => {
+      void result.current.send('帮我润色这段话');
+    });
+
+    await waitFor(() => {
+      expect(createConversation).toHaveBeenCalledTimes(1);
+    });
+    const params = createConversation.mock.calls[0][0] as Record<string, unknown>;
+    expect(params.name).toBe('帮我润色这段话');
+    expect(params.assistant).toEqual({ id: 'aionrs-0' });
+    expect(params.model).toEqual({ id: 'p-1', use_model: 'model-a' });
+    expect(params.extra).toBeUndefined();
+  });
+
+  it('有选区时把选区拼成隐藏提示 —— 气泡里仍然只有用户问的那句', async () => {
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    act(() => {
+      void result.current.send('润色一下', { text: '被选中的原文' });
+    });
+
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalled();
+    });
+    const params = sendMessage.mock.calls[0][0] as { input: string };
+    expect(params.input).toContain('被选中的原文');
+    expect(params.input).toContain('润色一下');
+
+    await waitFor(() => {
+      expect(result.current.messages[0]).toMatchObject({ role: 'user', content: '润色一下' });
+    });
+  });
+
+  it('没有选区时只发用户原文', async () => {
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    act(() => {
+      void result.current.send('只问一句');
+    });
+
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalled();
+    });
+    const params = sendMessage.mock.calls[0][0] as { input: string };
+    expect(params.input).toBe('只问一句');
+  });
+
+  it('每一轮的选区按轮次记下来 —— 回填时要知道替换哪一段', async () => {
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    act(() => {
+      void result.current.send('第一轮', { text: '选区一' });
+    });
+    await waitFor(() => expect(result.current.turnSelections).toHaveLength(1));
+    expect(result.current.turnSelections[0]).toEqual({ text: '选区一' });
+
+    act(() => {
+      void result.current.send('第二轮', null);
+    });
+    await waitFor(() => expect(result.current.turnSelections).toHaveLength(2));
+    expect(result.current.turnSelections[1]).toBeNull();
+  });
+
+  it('切笔记换会话 —— 新笔记另建一条 conversation', async () => {
+    const { result, rerender } = renderHook(
+      ({ noteId }) => useNotesAiConversation({ noteId, assistantId: 'aionrs-0' }),
+      {
+        initialProps: { noteId: 'note-1' },
+      }
+    );
+
+    act(() => {
+      void result.current.send('在第一条笔记上问');
+    });
+    await waitFor(() => expect(createConversation).toHaveBeenCalledTimes(1));
+
+    rerender({ noteId: 'note-2' });
+    await waitFor(() => expect(result.current.turnSelections).toHaveLength(0));
+
+    act(() => {
+      void result.current.send('在第二条笔记上问');
+    });
+    await waitFor(() => expect(createConversation).toHaveBeenCalledTimes(2));
+  });
+
+  it('刷新后恢复历史 —— 把后端持久化的消息塞回状态机', async () => {
+    sessionStorage.setItem('notes-ai:note-1', 'conv-1');
+    // 历史项的形状按共享层 `readHistoryMessages`：用户消息是 `position: 'right'`，
+    // AI 正文是 `type: 'text'`，正文都在 `content.content` 里（不是裸字符串）。
+    getConversationMessages.mockResolvedValue({
+      items: [
+        { type: 'text', position: 'right', content: { content: '上次问的' } },
+        { type: 'text', position: 'left', content: { content: '上次的回答' } },
+      ],
+    });
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(2);
+    });
+    expect(result.current.messages[1]).toMatchObject({ role: 'assistant', content: '上次的回答' });
+  });
+
+  it('流帧按 conversation 过滤 —— 只收本会话的帧，收到 finish 才算完成', async () => {
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    act(() => {
+      void result.current.send('帮我写一段');
+    });
+    // sendMessage 被调说明传输层已订阅流（订阅在发消息之前）—— 之后 emit 才接得住。
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+
+    // 别的会话的帧被过滤掉 —— 消息列表不动。
+    act(() => {
+      emit({ type: 'content', conversation_id: 'conv-other', data: { content: '别人的回复' } });
+    });
+    expect(result.current.messages[1]).toMatchObject({ role: 'assistant', content: '' });
+
+    // 本会话的帧 —— 增量进到回答气泡。
+    act(() => {
+      emit({ type: 'content', conversation_id: 'conv-1', data: { content: '回复正文' } });
+    });
+    expect(result.current.messages[1]).toMatchObject({ role: 'assistant', content: '回复正文' });
+
+    // finish 帧到了才算一轮结束。
+    act(() => {
+      emit({ type: 'finish', conversation_id: 'conv-1' });
+    });
+    await waitFor(() => expect(result.current.status).toBe('done'));
+  });
+});
