@@ -526,6 +526,35 @@
     "cachedRead": "快取讀取",
     "cachedWrite": "快取寫入"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "處理中 {{running}} / {{total}}",
+      "title": "任務拆解",
+      "progress": "進度 {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "待處理",
+      "in_progress": "進行中",
+      "completed": "已完成",
+      "deleted": "已取消"
+    },
+    "active": {
+      "summary": "活躍中 {{count}}",
+      "title": "活躍智能體",
+      "empty": "目前對話沒有活躍的子智能體",
+      "state": {
+        "running": "執行中",
+        "starting": "啟動中",
+        "queued": "排隊中",
+        "paused": "已暫停",
+        "blocked": "阻塞"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "正在載入上下文用量"
+    }
+  },
   "skill_generator": {
     "title": "Generate Skill/Rule",
     "generate": "Generate",

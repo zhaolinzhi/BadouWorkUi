@@ -526,6 +526,35 @@
     "cachedRead": "خواندن حافظه پنهان",
     "cachedWrite": "نوشتن حافظه پنهان"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "در حال پردازش {{running}} / {{total}}",
+      "title": "تجزیه وظایف",
+      "progress": "پیشرفت {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "در انتظار",
+      "in_progress": "در حال انجام",
+      "completed": "تکمیل‌شده",
+      "deleted": "لغو‌شده"
+    },
+    "active": {
+      "summary": "{{count}} فعال",
+      "title": "عامل‌های فعال",
+      "empty": "در این گفتگو زیرعامل فعالی نیست",
+      "state": {
+        "running": "در حال اجرا",
+        "starting": "در حال شروع",
+        "queued": "در صف",
+        "paused": "متوقف‌شده",
+        "blocked": "مسدود"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "در حال بارگذاری مصرف زمینه"
+    }
+  },
   "skill_generator": {
     "title": "ساخت مهارت/قانون",
     "generate": "ساخت",

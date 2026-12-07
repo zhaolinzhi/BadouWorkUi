@@ -530,6 +530,35 @@
     "cachedRead": "Cache read",
     "cachedWrite": "Cache write"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "Processing {{running}} / {{total}}",
+      "title": "Task breakdown",
+      "progress": "Progress {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "Pending",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "deleted": "Cancelled"
+    },
+    "active": {
+      "summary": "{{count}} active",
+      "title": "Active agents",
+      "empty": "No active subagents in this conversation",
+      "state": {
+        "running": "Running",
+        "starting": "Starting",
+        "queued": "Queued",
+        "paused": "Paused",
+        "blocked": "Blocked"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "Loading context usage"
+    }
+  },
   "skill_generator": {
     "title": "Generate Skill/Rule",
     "generate": "Generate",

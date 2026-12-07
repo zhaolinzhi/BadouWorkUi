@@ -526,6 +526,35 @@
     "cachedRead": "キャッシュ読み取り",
     "cachedWrite": "キャッシュ書き込み"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "処理中 {{running}} / {{total}}",
+      "title": "タスク分解",
+      "progress": "進捗 {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "待機中",
+      "in_progress": "進行中",
+      "completed": "完了",
+      "deleted": "キャンセル済み"
+    },
+    "active": {
+      "summary": "アクティブ {{count}}",
+      "title": "アクティブなエージェント",
+      "empty": "この会話にアクティブなサブエージェントはありません",
+      "state": {
+        "running": "実行中",
+        "starting": "起動中",
+        "queued": "待機中",
+        "paused": "一時停止",
+        "blocked": "ブロック"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "コンテキスト使用量を読み込み中"
+    }
+  },
   "skill_generator": {
     "title": "Generate Skill/Rule",
     "generate": "Generate",
