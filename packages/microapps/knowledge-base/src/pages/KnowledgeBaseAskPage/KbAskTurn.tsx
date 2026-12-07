@@ -89,6 +89,16 @@ const KbAskTurn: React.FC<KbAskTurnProps> = ({ message }) => {
           </div>
         ) : null}
 
+        {/*
+         * 检索失败 —— 工具以 error / canceled 告终。检索服务不可用时
+         * 模型会一直空转，这里明确告诉用户「没查到」，而不是干等。
+         */}
+        {message.toolFailed ? (
+          <div className={styles.thinking} data-testid='kb-ask-tool-failed'>
+            {t('settings.knowledgeBaseAskRetrievingFailed', { defaultValue: '知识库检索失败，请稍后重试' })}
+          </div>
+        ) : null}
+
         <div className={styles.bubble} data-testid='kb-ask-reply'>
           {/*
            * 思考折叠面板 —— 共享层的 AiThinkingBlock（与主应用会话消息流同一份实现）。

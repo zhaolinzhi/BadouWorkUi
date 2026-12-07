@@ -255,6 +255,7 @@
   "knowledgeBaseAskSend": "Отправить",
   "knowledgeBaseAskStop": "Остановить генерацию",
   "knowledgeBaseAskRetrieving": "Поиск по базе знаний…",
+  "knowledgeBaseAskRetrievingFailed": "Не удалось выполнить поиск по базе знаний. Попробуйте позже.",
   "knowledgeBaseAskThinking": "Генерируется ответ…",
   "knowledgeBaseAskFailed": "Не удалось сгенерировать ответ, попробуйте снова",
   "knowledgeBaseAskRetry": "Сгенерировать заново",

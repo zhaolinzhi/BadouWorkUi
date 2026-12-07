@@ -167,11 +167,12 @@ export function useAiReply({ transport }: UseAiReplyOptions): UseAiReplyResult {
             }
             /*
              * 工具执行状态 —— 正文与工具执行会交替：模型先说一句「我去查一下」，
-             * 再调工具，工具跑完才继续说正文。这段时间靠这个标记显示加载态。
+             * 再调工具，工具跑完才继续说正文。这段时间靠这个标记显示加载态；
+             * 工具以 error/canceled 结束时，界面据此提示「检索失败」。
              */
             if (delta.kind === 'tool') {
               appendToLastAssistant(() => ({
-                toolActive: delta.active,
+                toolStatus: delta.status,
                 ...(delta.name ? { toolName: delta.name } : null),
               }));
               return;
@@ -180,12 +181,12 @@ export function useAiReply({ transport }: UseAiReplyOptions): UseAiReplyResult {
             if (delta.text) receivedContentRef.current = true;
             appendToLastAssistant((prev) => ({
               content: prev.content + delta.text,
-              ...(delta.text ? { thinkingActive: false, toolActive: false } : null),
+              ...(delta.text ? { thinkingActive: false, toolStatus: undefined } : null),
             }));
           },
         });
         if (!isCurrent()) return;
-        patchLastAssistant({ thinkingActive: false, toolActive: false });
+        patchLastAssistant({ thinkingActive: false, toolStatus: undefined });
         setStatus('done');
       } catch (err) {
         if (!isCurrent()) return;
@@ -193,7 +194,7 @@ export function useAiReply({ transport }: UseAiReplyOptions): UseAiReplyResult {
           setStatus('aborted');
           return;
         }
-        patchLastAssistant({ thinkingActive: false, toolActive: false });
+        patchLastAssistant({ thinkingActive: false, toolStatus: undefined });
         if (receivedContentRef.current) {
           // 已经给出半截答案 —— 标记中断而不是报错。
           patchLastAssistant({ interrupted: true });

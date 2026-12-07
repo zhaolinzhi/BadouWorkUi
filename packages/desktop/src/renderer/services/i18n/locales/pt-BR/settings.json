@@ -255,6 +255,7 @@
   "knowledgeBaseAskSend": "Enviar",
   "knowledgeBaseAskStop": "Parar de gerar",
   "knowledgeBaseAskRetrieving": "Pesquisando na base de conhecimento…",
+  "knowledgeBaseAskRetrievingFailed": "A busca na base de conhecimento falhou. Tente novamente mais tarde.",
   "knowledgeBaseAskThinking": "Gerando uma resposta…",
   "knowledgeBaseAskFailed": "Falha na geração, tente novamente",
   "knowledgeBaseAskRetry": "Gerar novamente",

@@ -255,6 +255,7 @@
   "knowledgeBaseAskSend": "送信",
   "knowledgeBaseAskStop": "生成を停止",
   "knowledgeBaseAskRetrieving": "ナレッジベースを検索中…",
+  "knowledgeBaseAskRetrievingFailed": "ナレッジベースの検索に失敗しました。時間をおいて再試行してください。",
   "knowledgeBaseAskThinking": "回答を生成しています…",
   "knowledgeBaseAskFailed": "生成に失敗しました。もう一度お試しください",
   "knowledgeBaseAskRetry": "再生成",

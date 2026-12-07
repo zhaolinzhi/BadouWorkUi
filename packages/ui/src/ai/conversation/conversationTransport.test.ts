@@ -9,24 +9,26 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-import { createConversationTransport } from './conversationTransport';
+import { createConversationTransport, type ConversationStreamEvent } from './conversationTransport';
 import type { AiReplyDelta } from '../types';
 
 /** 收集增量 —— 传输层每吐一个增量就往里塞一个。 */
 const collectDeltas = () => {
   const deltas: AiReplyDelta[] = [];
-  const handlers = new Set<(event: unknown) => void>();
+  const handlers = new Set<(event: ConversationStreamEvent) => void>();
   const api = {
     sendMessage: vi.fn(async () => ({ msg_id: 'm-1' })),
     stop: vi.fn(async () => undefined),
     history: vi.fn(async () => ({ items: [] })),
-    onStream: (handler: (event: unknown) => void) => {
+    onStream: (handler: (event: ConversationStreamEvent) => void) => {
       handlers.add(handler);
-      return () => handlers.delete(handler);
+      return () => {
+        handlers.delete(handler);
+      };
     },
   };
   const emit = (event: Record<string, unknown>) => {
-    handlers.forEach((handler) => handler({ conversation_id: 'conv-1', ...event }));
+    handlers.forEach((handler) => handler({ conversation_id: 'conv-1', ...event } as ConversationStreamEvent));
   };
   const transport = createConversationTransport({ api, getConversationId: async () => 'conv-1' });
 
@@ -94,8 +96,8 @@ describe('createConversationTransport', () => {
     await finished;
 
     expect(deltas).toEqual([
-      { kind: 'tool', active: true, name: 'chat' },
-      { kind: 'tool', active: false, name: 'chat' },
+      { kind: 'tool', status: 'running', name: 'chat' },
+      { kind: 'tool', status: 'completed', name: 'chat' },
     ]);
   });
 
@@ -111,8 +113,24 @@ describe('createConversationTransport', () => {
     await finished;
 
     expect(deltas).toEqual([
-      { kind: 'tool', active: true, name: 'chat' },
-      { kind: 'tool', active: false, name: undefined },
+      { kind: 'tool', status: 'running', name: 'chat' },
+      { kind: 'tool', status: 'completed', name: undefined },
+    ]);
+  });
+
+  it('tool_call 带 error 终态 —— 检索失败界面据此显示「没查到」', async () => {
+    const { deltas, emit, start, waitSubscribed } = collectDeltas();
+    const finished = start();
+    await waitSubscribed();
+
+    emit({ type: 'tool_call', data: { name: 'chat', status: 'running' } });
+    emit({ type: 'tool_call', data: { name: 'chat', status: 'error' } });
+    emit({ type: 'finish' });
+    await finished;
+
+    expect(deltas).toEqual([
+      { kind: 'tool', status: 'running', name: 'chat' },
+      { kind: 'tool', status: 'error', name: 'chat' },
     ]);
   });
 
@@ -125,6 +143,21 @@ describe('createConversationTransport', () => {
     emit({ type: 'finish' });
     await finished;
 
+    expect(deltas).toEqual([]);
+  });
+
+  it('tips 带 error 终态时整轮失败 —— code 透传给调用方（MCP 不可达）', async () => {
+    const { deltas, emit, start, waitSubscribed } = collectDeltas();
+    const finished = start();
+    await waitSubscribed();
+
+    // 后端在会话首帧就广播「MCP 连不上」—— 传输层要把 code 原样带出来，
+    // 界面据此翻译成「知识库检索服务不可用」。
+    emit({
+      type: 'tips',
+      data: { type: 'error', content: 'MCP unavailable', code: 'mcp_unavailable' },
+    });
+    await expect(finished).rejects.toMatchObject({ code: 'mcp_unavailable' });
     expect(deltas).toEqual([]);
   });
 });

@@ -41,6 +41,8 @@ export type KbAskListMessage = AiTextMessage & {
   loading: boolean;
   /** 工具（知识库检索）正在执行 —— 显示「正在检索知识库…」。 */
   toolActive: boolean;
+  /** 工具以失败告终（error / canceled）—— 显示「检索失败」。 */
+  toolFailed: boolean;
 };
 
 /**
@@ -65,6 +67,7 @@ export const toKbAskListMessages = (messages: AiReplyMessage[], isStreaming: boo
       interrupted: message.interrupted,
       streaming: isStreaming && isLast,
       loading: isStreaming && isLast && !message.content && !message.thinking,
-      toolActive: isStreaming && isLast && Boolean(message.toolActive),
+      toolActive: isStreaming && isLast && message.toolStatus === 'running',
+      toolFailed: isStreaming && isLast && (message.toolStatus === 'error' || message.toolStatus === 'canceled'),
     };
   });

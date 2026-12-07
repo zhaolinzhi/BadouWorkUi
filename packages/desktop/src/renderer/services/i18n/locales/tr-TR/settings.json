@@ -255,6 +255,7 @@
   "knowledgeBaseAskSend": "Gönder",
   "knowledgeBaseAskStop": "Üretimi durdur",
   "knowledgeBaseAskRetrieving": "Bilgi tabanında aranıyor…",
+  "knowledgeBaseAskRetrievingFailed": "Bilgi tabanında arama başarısız oldu. Lütfen daha sonra tekrar deneyin.",
   "knowledgeBaseAskThinking": "Yanıt oluşturuluyor…",
   "knowledgeBaseAskFailed": "Oluşturma başarısız, lütfen tekrar deneyin",
   "knowledgeBaseAskRetry": "Yeniden oluştur",

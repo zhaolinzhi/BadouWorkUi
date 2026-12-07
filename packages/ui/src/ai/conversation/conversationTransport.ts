@@ -14,7 +14,7 @@
  * 消息列表、状态流转、停止、重新生成 —— 那些都在 `useAiReply` 里，与后端无关。
  */
 
-import type { AiHistoryPage, AiReplyMessage, AiReplyTransport } from '../types';
+import type { AiHistoryPage, AiReplyMessage, AiReplyTransport, AiToolStatus } from '../types';
 
 /** 发一条消息后后端回的标识 —— 停止生成要用 `turn_id`。 */
 export type ConversationSendResult = {
@@ -110,7 +110,7 @@ const readErrorMessage = (data: unknown): string => {
 };
 
 /**
- * 从后端的 `tool_call` 帧里读出「工具是否还在跑」。
+ * 从后端的 `tool_call` 帧里读出工具的执行状态。
  *
  * aionrs 的工具调用走 `tool_call` 帧（`data` 是 `{ name, status }`），
  * `status` 用小写字面量（`running` / `completed` / `error` / `canceled`）。
@@ -118,16 +118,23 @@ const readErrorMessage = (data: unknown): string => {
  * 为什么要单独读它：模型说「我去查一下」之后会调工具（知识库检索、
  * MCP 调用），这段时间**既没有新正文也没有思考** —— 界面上看起来就是
  * 卡住了。有了这个标记才能显示「正在检索…」。
+ *
+ * 终态（`error` / `canceled`）也要带出来 —— 「工具跑完了」和「工具跑失败」
+ * 对用户是两件事，界面得能分开说。
  */
-const readToolActivity = (data: unknown): { active: boolean; name?: string } | null => {
+const readToolStatus = (data: unknown): { status: AiToolStatus; name?: string } | null => {
   if (typeof data !== 'object' || data === null) return null;
   const payload = data as { name?: unknown; status?: unknown };
   const name = typeof payload.name === 'string' && payload.name ? payload.name : undefined;
-  if (payload.status === 'running') return { active: true, name };
-  if (payload.status === 'completed' || payload.status === 'error' || payload.status === 'canceled') {
-    return { active: false, name };
+  switch (payload.status) {
+    case 'running':
+    case 'completed':
+    case 'error':
+    case 'canceled':
+      return { status: payload.status, name };
+    default:
+      return null;
   }
-  return null;
 };
 
 /**
@@ -168,11 +175,19 @@ export const readHistoryMessages = (page: AiHistoryPage): AiReplyMessage[] => {
 };
 
 /** `tips` 帧里带错误标记时（`{ type: 'error', content }`）取文案。 */
-const readTipErrorMessage = (data: unknown): string | null => {
+/**
+ * 从后端的 `tips` 帧里读出「这是一条错误提示」。
+ *
+ * 带上后端的 `code` —— 前端要靠它挑文案（`kb-chat.error.<code>`）。
+ * 丢掉 code 的话，所有错误都只能显示同一句「生成失败」。
+ */
+const readTipError = (data: unknown): { code?: string; message: string } | null => {
   if (typeof data !== 'object' || data === null) return null;
-  const tip = data as { type?: unknown; content?: unknown };
+  const tip = data as { type?: unknown; content?: unknown; code?: unknown };
   if (tip.type !== 'error') return null;
-  return typeof tip.content === 'string' ? tip.content : null;
+  const message = typeof tip.content === 'string' ? tip.content : 'conversation stream error';
+  const code = typeof tip.code === 'string' && tip.code ? tip.code : undefined;
+  return { code, message };
 };
 
 /**
@@ -275,13 +290,13 @@ export const createConversationTransport = ({
            * 就调工具，这段时间既没有新正文也没有思考。界面上没有这个标记
            * 就会看起来「卡住了」。
            */
-          const activity = readToolActivity(event.data);
-          if (activity) onDelta({ kind: 'tool', active: activity.active, name: activity.name });
+          const tool = readToolStatus(event.data);
+          if (tool) onDelta({ kind: 'tool', status: tool.status, name: tool.name });
           break;
         }
         case 'tips': {
-          const message = readTipErrorMessage(event.data);
-          if (message) rejectFinished?.({ code: 'stream_error', message });
+          const tip = readTipError(event.data);
+          if (tip) rejectFinished?.({ code: tip.code ?? 'stream_error', message: tip.message });
           break;
         }
         case 'finish': {

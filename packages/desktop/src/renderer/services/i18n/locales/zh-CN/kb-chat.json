@@ -21,7 +21,8 @@
     "no_token": "请先登录",
     "http": "服务器返回错误({message})",
     "http_bad_content_type": "服务器返回了非预期的内容类型",
-    "send_failed": "请求未发出"
+    "send_failed": "请求未发出",
+    "mcp_unavailable": "知识库检索服务不可用，请稍后重试"
   },
   "empty": "开始提问,获取基于知识库的答案"
 }

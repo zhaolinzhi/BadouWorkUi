@@ -48,16 +48,20 @@ export type AiReplyMessage = {
   /** 已经收到正文但连接提前断了 —— 界面据此提示「连接中断」而不是报错。 */
   interrupted?: boolean;
   /**
-   * 工具（检索、MCP 调用等）正在执行 —— 界面据此显示「正在检索…」的加载态。
+   * 工具（检索、MCP 调用等）的执行状态 —— 界面据此显示「正在检索…」的加载态，
+   * 以及工具失败时的提示。
    *
    * 正文与工具执行**会交替**：模型先说一句「我去查一下」，再调工具，
    * 工具跑完才继续说正文。这段时间里既没有新正文也没有思考，只有这个标记
    * —— 没有它界面看起来就是「卡住了」。
    */
-  toolActive?: boolean;
+  toolStatus?: AiToolStatus;
   /** 正在执行的工具名（如 `chat`）—— 界面据此显示「正在检索…」。 */
   toolName?: string;
 };
+
+/** 工具调用的状态 —— 与后端 `tool_call` 帧的 status 同名。 */
+export type AiToolStatus = 'running' | 'completed' | 'error' | 'canceled';
 
 /**
  * 传输层吐出的增量。
@@ -69,7 +73,7 @@ export type AiReplyMessage = {
 export type AiReplyDelta =
   | { kind: 'content'; text: string }
   | { kind: 'thinking'; text: string }
-  | { kind: 'tool'; active: boolean; name?: string };
+  | { kind: 'tool'; status: AiToolStatus; name?: string };
 
 /**
  * 传输适配器 —— 把某个后端的协议翻译成增量。

@@ -1453,6 +1453,7 @@
   "knowledgeBaseAskSend": "Envoyer",
   "knowledgeBaseAskStop": "Arrêter la génération",
   "knowledgeBaseAskRetrieving": "Recherche dans la base de connaissances…",
+  "knowledgeBaseAskRetrievingFailed": "Échec de la recherche dans la base de connaissances. Réessayez plus tard.",
   "knowledgeBaseAskThinking": "Génération de la réponse…",
   "knowledgeBaseAskFailed": "Échec de la génération, veuillez réessayer",
   "knowledgeBaseAskRetry": "Régénérer",

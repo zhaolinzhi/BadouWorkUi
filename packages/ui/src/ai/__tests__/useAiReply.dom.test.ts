@@ -118,15 +118,15 @@ describe('useAiReply', () => {
     });
 
     await act(async () => {
-      handle.emit({ kind: 'tool', active: true, name: 'chat' });
+      handle.emit({ kind: 'tool', status: 'running', name: 'chat' });
     });
-    await waitFor(() => expect(result.current.messages[1]?.toolActive).toBe(true));
+    await waitFor(() => expect(result.current.messages[1]?.toolStatus).toBe('running'));
     expect(result.current.messages[1]?.toolName).toBe('chat');
 
     await act(async () => {
-      handle.emit({ kind: 'tool', active: false, name: '' });
+      handle.emit({ kind: 'tool', status: 'completed', name: '' });
     });
-    await waitFor(() => expect(result.current.messages[1]?.toolActive).toBe(false));
+    await waitFor(() => expect(result.current.messages[1]?.toolStatus).toBe('completed'));
     // 结束帧不带名字 —— 先前的名字不被空串覆盖。
     expect(result.current.messages[1]?.toolName).toBe('chat');
 
@@ -135,7 +135,7 @@ describe('useAiReply', () => {
       handle.emit({ kind: 'content', text: '查到了' });
     });
     await waitFor(() => expect(result.current.messages[1]?.content).toBe('查到了'));
-    expect(result.current.messages[1]?.toolActive).toBe(false);
+    expect(result.current.messages[1]?.toolStatus).toBeUndefined();
   });
 
   it('流正常结束 → done', async () => {

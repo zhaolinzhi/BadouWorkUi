@@ -255,6 +255,7 @@
   "knowledgeBaseAskSend": "보내기",
   "knowledgeBaseAskStop": "생성 중지",
   "knowledgeBaseAskRetrieving": "지식 기반 검색 중…",
+  "knowledgeBaseAskRetrievingFailed": "지식 기반 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.",
   "knowledgeBaseAskThinking": "답변을 생성하는 중…",
   "knowledgeBaseAskFailed": "생성에 실패했습니다. 다시 시도해 주세요",
   "knowledgeBaseAskRetry": "다시 생성",

@@ -280,6 +280,7 @@
   "knowledgeBaseAskSend": "Senden",
   "knowledgeBaseAskStop": "Generierung stoppen",
   "knowledgeBaseAskRetrieving": "Wissensdatenbank wird durchsucht…",
+  "knowledgeBaseAskRetrievingFailed": "Suche in der Wissensdatenbank fehlgeschlagen. Bitte später erneut versuchen.",
   "knowledgeBaseAskThinking": "Antwort wird generiert…",
   "knowledgeBaseAskFailed": "Generierung fehlgeschlagen, bitte erneut versuchen",
   "knowledgeBaseAskRetry": "Neu generieren",
