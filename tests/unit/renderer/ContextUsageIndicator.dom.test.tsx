@@ -102,6 +102,23 @@ describe('ContextUsageIndicator', () => {
   });
 });
 
+describe('ContextUsageIndicator loading state', () => {
+  it('renders the spinner while the loading flag is set and no usage has arrived', () => {
+    const { container, getByTestId } = render(
+      <ContextUsageIndicator tokenUsage={null} context_limit={262_144} loading />
+    );
+
+    expect(container.querySelector('.context-usage-indicator')).not.toBeNull();
+    expect(getByTestId('runtime-selector-loading-spinner')).toBeTruthy();
+  });
+
+  it('still renders nothing without the loading flag', () => {
+    const { container } = render(<ContextUsageIndicator tokenUsage={null} context_limit={262_144} />);
+
+    expect(container.querySelector('.context-usage-indicator')).toBeNull();
+  });
+});
+
 describe('formatTokenCount', () => {
   it('formats thousands and millions', () => {
     expect(formatTokenCount(999)).toBe('999');
