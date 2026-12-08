@@ -145,6 +145,51 @@ describe('createStandaloneMockBridge — notes', () => {
   });
 });
 
+describe('createStandaloneMockBridge — 假会话桥', () => {
+  it('假会话桥 —— 发问能收到一段带 [Mock] 标识的假回复', async () => {
+    const bridge = createStandaloneMockBridge();
+    const events: Array<{ type: string; data?: unknown }> = [];
+    // 订阅假桥的流 —— 假回复就是通过这个订阅推过来的。
+    bridge.conversation.responseStream.on((event) => {
+      events.push(event as { type: string; data?: unknown });
+    });
+
+    const created = await bridge.conversation.create.invoke({ name: '测试会话' });
+    expect(created.id).toBeTruthy();
+
+    const sent = await bridge.conversation.sendMessage.invoke({
+      conversation_id: created.id,
+      input: '帮我润色',
+    });
+    expect(sent.msg_id).toBeTruthy();
+    expect(sent.turn_id).toBeTruthy();
+
+    // 假回复是异步推的 —— 等它到齐。
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.type === 'finish')).toBe(true);
+    });
+
+    const content = events
+      .filter((event) => event.type === 'content')
+      .map((event) => (event.data as { content?: string })?.content ?? '')
+      .join('');
+    // 假数据必须打标 —— 否则会被当成真实回复。
+    expect(content).toContain('[Mock]');
+    expect(content).toContain('帮我润色');
+  });
+
+  it('假助手与假 provider 都带 [Mock] 标识', async () => {
+    const bridge = createStandaloneMockBridge();
+
+    const assistants = await bridge.assistants.list.invoke();
+    expect(assistants[0].name).toContain('[Mock]');
+    expect(assistants[0].agent?.type).toBe('aionrs');
+
+    const providers = await bridge.mode.listProviders.invoke();
+    expect(providers[0].name).toContain('[Mock]');
+  });
+});
+
 describe('installStandaloneMockBridge', () => {
   it('makes the bridge resolvable through the notes ipc accessor', async () => {
     expect(installStandaloneMockBridge()).toBe(true);
