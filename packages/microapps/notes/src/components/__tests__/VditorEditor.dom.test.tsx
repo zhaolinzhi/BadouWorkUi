@@ -252,6 +252,30 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     expect(onSelectionChange).toHaveBeenCalledTimes(1);
   });
 
+  it('选区折叠成空(如点击/打字)时上报 null 而不是空文本选区', async () => {
+    const onSelectionChange = vi.fn();
+    const { container } = render(
+      <AppContext.Provider value={context}>
+        <VditorEditor value='' onChange={vi.fn()} theme='light' onSelectionChange={onSelectionChange} />
+      </AppContext.Provider>
+    );
+
+    const range = selectInsideEditor(container, '被选中的文字');
+    await waitFor(() => expect(onSelectionChange).toHaveBeenCalledTimes(1));
+
+    // 用户点进输入框打字 → 选区折叠在编辑器内、toString() 为空串。
+    // 必须上报 null（「没有引用」），不能上报 { text: '', range }。
+    const collapsed = range.cloneRange();
+    collapsed.collapse(false);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(collapsed);
+    document.dispatchEvent(new Event('selectionchange'));
+
+    expect(onSelectionChange).toHaveBeenCalledTimes(2);
+    expect(onSelectionChange.mock.calls[1]?.[0]).toBeNull();
+  });
+
   it('编辑器未就绪时句柄方法直接返回 false', () => {
     const { handleRef, container } = renderEditorWithHandle();
     // ref 在 commit 阶段就已挂上,但 mock 的 after 走 queueMicrotask,

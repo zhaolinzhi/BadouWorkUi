@@ -1,0 +1,111 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * 「AI 帮写」的会话消息 → 共享层 `AiMessageList` 的消息形状。
+ *
+ * 与问知识库的适配层同思路：共享层的列表容器**只按 `type` 分发**，不认任何
+ * 消息语义 —— 这里把 `AiReplyMessage`（role + content + thinking）转成它认得的
+ * 形状，并挂上渲染需要的几个状态位。
+ */
+
+import type { AiReplyMessage, AiTextMessage } from '@aionui/ui';
+
+import type { NoteSelection } from '../VditorEditor';
+
+export type NotesAiListMessage = AiTextMessage & {
+  /** 列表容器的分发类型 —— 帮写只有「正文 + 思考」这一种。 */
+  type: 'text';
+  /** 该消息在会话中的序号 —— 渲染器用它拼 turn 的 testid。 */
+  index: number;
+  /** 会话角色。 */
+  role: 'user' | 'assistant';
+  /** 正文原文（未经打字机裁剪）。 */
+  rawContent: string;
+  /** 思考过程 —— 与正文同属一条消息。 */
+  thinking?: string;
+  /** 思考是否仍在进行。 */
+  thinkingActive?: boolean;
+  /** 已收到正文但连接提前断了。 */
+  interrupted?: boolean;
+  /** 是否是正在流式生成的最后一条消息（打字机只在生成中工作）。 */
+  streaming: boolean;
+  /** 正在生成、但一个字都还没收到 —— 显示「正在生成回答…」。 */
+  loading: boolean;
+  /** 这一轮发问时引用的选区 —— 「替换选中内容 / 插入下方」要用。 */
+  selection: NoteSelection | null;
+  /** 是否最后一条消息 —— 「重新生成」只在这里出现。 */
+  isLast: boolean;
+};
+
+/**
+ * 历史消息的适配缓存 —— key 是 `AiReplyMessage` 本体。
+ *
+ * `useAiReply` 每次流式帧都用 `slice()` 更新列表：未变的消息**保持对象身份**，
+ * 只有最后一条是新对象。命中缓存就能给 `AiWriteTurn`（`React.memo`）传同一份
+ * props —— 否则适配层每帧 map 出全新对象，memo 的浅比较必失败，历史 turn 还是
+ * 每帧照常重渲染。
+ *
+ * 什么能进缓存、什么不能：
+ * - `isLast` / `streaming` / `loading` 只对**最后一条**有意义，且每帧都在变 ——
+ *   最后一条每次重建、不进缓存（旧条目随对象 GC，不会留下过期的 `isLast`）；
+ * - 非最后一条：`isLast=false`、`streaming=false` 恒定，`selection` 随轮次固定
+ *   （会话内轮次只增不减，同一消息的轮次不会变）—— 缓存安全。
+ */
+const listMessageCache = new WeakMap<AiReplyMessage, NotesAiListMessage>();
+
+/** 拼一条适配消息（不查缓存）。 */
+const buildListMessage = (
+  message: AiReplyMessage,
+  index: number,
+  isLast: boolean,
+  isStreaming: boolean,
+  selection: NoteSelection | null
+): NotesAiListMessage => ({
+  id: `notes-ai-${index}`,
+  type: 'text',
+  position: message.role === 'user' ? 'right' : 'left',
+  index,
+  role: message.role,
+  rawContent: message.content,
+  content: { content: message.content },
+  thinking: message.thinking,
+  thinkingActive: message.thinkingActive,
+  interrupted: message.interrupted,
+  streaming: isStreaming && isLast,
+  loading: isStreaming && isLast && !message.content && !message.thinking,
+  selection,
+  isLast,
+});
+
+/**
+ * 把会话消息转成列表容器认得的形状。
+ *
+ * @param messages 会话消息（`useNotesAiConversation` 的返回值）
+ * @param isStreaming 当前是否正在生成
+ * @param turnSelections 每一轮发问时的选区（与轮次一一对应）
+ */
+export const toNotesAiListMessages = (
+  messages: AiReplyMessage[],
+  isStreaming: boolean,
+  turnSelections: Array<NoteSelection | null>
+): NotesAiListMessage[] => {
+  const lastIndex = messages.length - 1;
+  return messages.map((message, index) => {
+    const isLast = index === lastIndex;
+    /*
+     * 轮次序号 —— 消息是「用户 / 助手」交替的，助手消息在奇数位，
+     * 第 k 轮对应下标 2k+1。
+     */
+    const turnIndex = Math.floor(index / 2);
+    const selection = turnSelections[turnIndex] ?? null;
+    // 最后一条：状态位每帧都变 —— 必须重建，不进缓存。
+    if (isLast) return buildListMessage(message, index, true, isStreaming, selection);
+    const cached = listMessageCache.get(message);
+    if (cached) return cached;
+    const built = buildListMessage(message, index, false, false, selection);
+    listMessageCache.set(message, built);
+    return built;
+  });
+};

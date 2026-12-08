@@ -302,12 +302,18 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
       const selection = window.getSelection();
       const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
       /*
-       * 选区上报 —— 只有落在编辑器里的选区才算数（用户在别处划的选词与
-       * 帮写无关）。Range 要 clone：活的 Range 会跟着用户的输入变化，
-       * 存快照才能在回填时恢复原位置。
+       * 选区上报 —— 只有落在编辑器里、且确实有内容的选区才算数（用户在别处
+       * 划的选词与帮写无关）。Range 要 clone：活的 Range 会跟着用户的输入
+       * 变化，存快照才能在回填时恢复原位置。
+       *
+       * **空选区（折叠的光标 / 打字逐键触发）上报 `null`** —— 不能上报
+       * `{ text: '', range }`：那会让「AI 帮写」以为引用还在，发送时把空
+       * 字符串当选区。与「移出编辑器」同义，都是「没有引用」。
        */
       const reported =
-        range && editorEl.contains(range.startContainer) ? { text: range.toString(), range: range.cloneRange() } : null;
+        range && editorEl.contains(range.startContainer) && range.toString()
+          ? { text: range.toString(), range: range.cloneRange() }
+          : null;
       /*
        * 去重 —— 用户每敲一键 selectionchange 都会以折叠空选区触发，不筛
        * 的话面板会跟着逐键重渲染。首报（null ↔ 非 null 互换）必须回调。

@@ -6,8 +6,6 @@
  *   .notes-ai-heading      32px 高，品牌标识 + 标题 + 右侧「收起」
  *   .notes-ai-tabs         36px 高、圆角 999px、底色浅灰、内边距 2px
  *   .notes-ai-tab          选中态白底 + 浅蓝描边 + 500 字重
- *   .notes-ai-card         底色浅灰、圆角 8px、12px 内边距
- *   .notes-ai-result       标题（品牌标识 + 文本）+ 正文 + 一排 28px 图标按钮
  *   .notes-ai-form         高 104px、圆角 16px、浅蓝描边、12px 内边距
  *
  * 颜色一律走 `--notes-*` 语义 token，明暗主题自动跟随。
@@ -63,15 +61,6 @@
   font-size: 14px !important;
 }
 
-/* 描述：12px 次要文字 */
-.description {
-  margin: 0;
-  font-size: 12px;
-  line-height: 19px;
-  color: var(--notes-muted);
-  flex-shrink: 0;
-}
-
 /* 三个能力 tab 的胶囊底条 */
 .tabs {
   display: flex;
@@ -92,11 +81,6 @@
   background: transparent !important;
   color: var(--notes-muted) !important;
   font-size: 14px !important;
-  /*
-   * 能力 tab 还没接 AI,是禁用态 —— Arco 的禁用按钮会把底色/文字换成
-   * `*-disabled` 那套,这里用 `!important` 覆回设计稿的样子。
-   */
-  cursor: not-allowed !important;
 }
 
 .tabActive {
@@ -106,123 +90,157 @@
   font-weight: 500 !important;
 }
 
-/* 滚动区：引用区 / 指令卡 / 结果区 */
+/* 消息列表 —— 共享层的列表容器自带滚动，这里只给高度约束。 */
 .scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
-.label {
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 8px;
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--notes-heading);
+}
+
+.emptyDescription {
   margin: 0;
   font-size: 12px;
   line-height: 19px;
   color: var(--notes-muted);
 }
 
-.card {
-  margin: 0;
-  padding: 12px;
-  border-radius: 8px;
-  background-color: var(--notes-search-bg);
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--notes-heading);
-  white-space: pre-wrap;
-}
-
-.quote {
-  color: var(--notes-muted);
-  /* 设计稿的 .notes-ai-quote:长引用自己滚动,不把整个面板撑长 */
-  max-height: 120px;
-  overflow: auto;
-}
-
-.result {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 8px 0;
-}
-
-.resultHeading {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 22px;
-  color: var(--notes-heading);
-}
-
-.resultText {
-  margin: 0;
-  font-size: 14px;
-  line-height: 26px;
-  color: var(--notes-heading);
-  white-space: pre-wrap;
-}
-
-.resultActions {
+.error {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 28px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--notes-search-bg);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-heading);
 }
 
-/* 底部输入区 */
-.composer {
+.errorDetail {
+  color: var(--notes-muted);
+}
+
+.stopped {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--notes-search-bg);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+/* 引用 chip —— 显示当前这一轮会带上的选区。 */
+.quote {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--notes-search-bg);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+  flex-shrink: 0;
+}
+
+.quoteText {
+  flex: 1;
+  min-width: 0;
+  /* 长引用自己滚动，不把面板撑长 */
+  max-height: 60px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.quoteRemove {
+  flex: 0 0 auto !important;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  color: var(--notes-muted) !important;
+}
+
+/* 「新会话」—— 只有图标，挨着「收起」。
+   不设 margin-left:auto —— 「收起」上的 auto 外边距会把这两个按钮一起推到右边。 */
+.newSessionButton {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  color: var(--notes-muted) !important;
+}
+
+/* 输入区 —— 网格：上 textarea、下工具条（模型选择器）+ 发送键。 */
+.composer {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 8px;
   height: 104px;
   padding: 12px;
   border: 1px solid var(--notes-brand-border);
   border-radius: 16px;
-  box-sizing: border-box;
   flex-shrink: 0;
 }
 
-.composerInput {
-  flex: 1 !important;
+.composer :global(.arco-textarea) {
+  box-sizing: border-box;
   min-height: 0 !important;
-  padding: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  padding: 4px !important;
   border: none !important;
+  border-radius: 0 !important;
   background: transparent !important;
-  color: var(--notes-heading) !important;
+  box-shadow: none !important;
   font-size: 14px !important;
   line-height: 22px !important;
+  color: var(--notes-heading) !important;
   resize: none !important;
-  /* 输入框比可视高度矮时自己出滚动条,别把内容裁掉 */
   overflow-y: auto !important;
 }
 
-.composerToolbar {
+.composerInput {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.composer :global(.ai-send-box-toolbar) {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  grid-column: 1;
+  grid-row: 2;
   height: 32px;
-  flex-shrink: 0;
+  min-width: 0;
 }
 
-.modelButton {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  height: 28px !important;
-  padding: 0 2px !important;
-  border-radius: 8px !important;
-  color: var(--notes-heading) !important;
-  font-size: 14px !important;
-  font-weight: 400 !important;
-}
-
-.sendButton {
-  margin-left: auto !important;
+.composerAction {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  justify-self: end;
   width: 32px !important;
   height: 32px !important;
   min-width: 32px !important;

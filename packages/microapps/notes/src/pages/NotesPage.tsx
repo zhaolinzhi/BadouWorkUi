@@ -6,7 +6,7 @@
 
 import { Button, Message } from '@arco-design/web-react';
 import { AppIcon, AsyncBoundary, ConfirmModal, EmptyState, cx } from '@aionui/ui';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../AppContext';
 import { useKnowledgeBaseOptions } from '../hooks/useKnowledgeBaseOptions';
@@ -18,7 +18,7 @@ import { isStandaloneMockActive, mockUploadDocumentToKnowledgeBase } from '../__
 import AiWritePanel from '../components/AiWritePanel';
 import NotesListPanel from '../components/NotesListPanel';
 import StandaloneMockNotice from '../components/StandaloneMockNotice';
-import VditorEditor from '../components/VditorEditor';
+import VditorEditor, { type NoteSelection, type VditorEditorHandle } from '../components/VditorEditor';
 import { resolveNoteMarkdown } from './resolveNoteMarkdown';
 import styles from './NotesPage.module.css';
 
@@ -28,6 +28,24 @@ const NotesPage: React.FC = () => {
   const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
   // 「AI 帮写」面板的展开状态 —— 面板是纯展示组件，状态留在页面这一层。
   const [aiWriteOpen, setAiWriteOpen] = useState(false);
+  // 编辑器句柄 —— 「AI 帮写」的结果回填（替换选中 / 插入下方）要调它。
+  const editorRef = useRef<VditorEditorHandle | null>(null);
+  // 编辑器当前选区 —— 面板据此显示「引用选区」chip。
+  const [noteSelection, setNoteSelection] = useState<NoteSelection | null>(null);
+
+  /*
+   * 选区上报的**快照**处理 —— 用户划词后点进面板输入框打字，编辑器里的选区
+   * 会被清空（折叠成光标），selectionchange 会以「空上报」触发。不能让它把
+   * 面板已经拿到的引用冲掉：空 / null 上报一律保留上一次非空选区。
+   * 真正的「没有引用」由面板在发送 / 新会话时通过 onQuoteConsumed 告诉我们。
+   */
+  const handleNoteSelectionChange = useCallback((next: NoteSelection | null) => {
+    setNoteSelection((prev) => {
+      if (!next || !next.text.trim()) return prev;
+      return next;
+    });
+  }, []);
+
   // Arco 把 useMessage 的返回方法标成可选(见知识库微应用 useKnowledgeBaseEditor
   // 里的同一个处理),这里统一当成必选来用。
   const [messageApi, messageContext] = Message.useMessage({ maxCount: 3 });
@@ -43,6 +61,11 @@ const NotesPage: React.FC = () => {
     renameNote: list.renameNote,
   });
   const { activeNote } = editor;
+
+  // 切笔记 —— 旧笔记的选区快照不能残留在新笔记上。
+  useEffect(() => {
+    setNoteSelection(null);
+  }, [activeNote?.id]);
 
   /**
    * 新建笔记 —— 界面上没有笔记本层级了,笔记统一落到第一个笔记本;
@@ -215,10 +238,12 @@ const NotesPage: React.FC = () => {
               {activeNote ? (
                 <VditorEditor
                   key={activeNote.id}
+                  ref={editorRef}
                   value={activeNote.content ?? ''}
                   onChange={(value) => void editor.handleContentChange(activeNote.id, value)}
                   onBlur={() => editor.commitTitle(activeNote.id)}
                   onLeaveFirstLine={(content) => editor.commitTitle(activeNote.id, content)}
+                  onSelectionChange={handleNoteSelectionChange}
                   theme={ctx.theme}
                   placeholder={t('settings.notesPlaceholder', { defaultValue: 'Start writing in Markdown...' })}
                 />
@@ -252,7 +277,17 @@ const NotesPage: React.FC = () => {
               )}
             </div>
           </div>
-          {aiWriteOpen && <AiWritePanel onClose={() => setAiWriteOpen(false)} />}
+          {aiWriteOpen && (
+            <AiWritePanel
+              key={activeNote?.id}
+              noteId={activeNote?.id ?? ''}
+              locale={ctx.locale}
+              onClose={() => setAiWriteOpen(false)}
+              editorRef={editorRef}
+              selection={noteSelection}
+              onQuoteConsumed={() => setNoteSelection(null)}
+            />
+          )}
           <ConfirmModal
             visible={deleteNoteId !== null}
             title={t('settings.notesDeleteNote', { defaultValue: 'Delete Note' })}

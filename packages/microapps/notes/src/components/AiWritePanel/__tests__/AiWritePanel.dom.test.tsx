@@ -1,0 +1,333 @@
+/**
+ * 「AI 帮写」面板 —— 会话形态。
+ *
+ * 锁五件事：
+ *   1. 头部 + 三个能力 tab（可点，点了把指令填进输入框）；
+ *   2. 消息列表用共享层的 `AiMessageList` 渲染（空态有引导文案）；
+ *   3. 输入框用共享层的 `AiSendBox`（工具条里是模型选择器）；
+ *   4. 有引用选区时显示 chip，点 chip 的 × 移除引用；
+ *   5. 「收起」回调 onClose。
+ *
+ * 另锁发送/消费/提示条的行为路径：
+ *   - 发送后输入框清空、引用被消费（onQuoteConsumed）；
+ *   - 移除引用后发送不带选区；
+ *   - 「新会话」清掉输入框与引用；
+ *   - 同一能力 tab 连点不叠加指令；
+ *   - error / aborted / 助手缺失三种提示条、生成中的停止键；
+ *   - 结果操作只出现在生成完的 AI 回复上，「重新生成」只在最后一条。
+ *
+ * i18n mock 返回 **key**（不是 defaultValue）—— 断言锁的是「用了哪个词条」。
+ */
+import React from 'react';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty' as const, init: () => {} },
+  useTranslation: () => ({
+    i18n: { language: 'zh-CN' },
+    t: (k: string) => k,
+  }),
+}));
+
+const chatState = {
+  status: 'idle' as 'idle' | 'streaming' | 'done' | 'aborted' | 'error',
+  messages: [] as Array<{ role: 'user' | 'assistant'; content: string }>,
+  turnSelections: [] as Array<{ text: string; range: Range | null } | null>,
+  lastError: null as { code: string; message: string } | null,
+};
+
+const send = vi.fn();
+const regenerate = vi.fn();
+const reset = vi.fn();
+
+vi.mock('../../../hooks/useNotesAiConversation', () => ({
+  useNotesAiConversation: () => ({
+    ...chatState,
+    send,
+    regenerate,
+    reset,
+    abort: vi.fn(),
+    restoring: false,
+  }),
+}));
+
+const assistantState = {
+  error: null as string | null,
+};
+
+vi.mock('../../../hooks/useNotesAiAssistant', () => ({
+  useNotesAiAssistant: () => ({
+    assistantId: 'aionrs-0',
+    defaultModelName: 'model-a',
+    loading: false,
+    error: assistantState.error,
+    reload: vi.fn(),
+  }),
+}));
+
+vi.mock('../../../hooks/useNotesAiModelOptions', () => ({
+  useNotesAiModelOptions: () => ({
+    groups: [
+      {
+        key: 'p-1',
+        title: '厂商一',
+        models: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
+      },
+    ],
+    options: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
+    loading: false,
+    error: null,
+    reload: vi.fn(),
+  }),
+}));
+
+import AiWritePanel from '../index';
+
+const renderPanel = (props: Partial<React.ComponentProps<typeof AiWritePanel>> = {}) => {
+  const onQuoteConsumed = props.onQuoteConsumed ?? vi.fn();
+  const view = render(
+    <AiWritePanel
+      noteId='note-1'
+      locale='zh-CN'
+      onClose={vi.fn()}
+      editorRef={{ current: null }}
+      selection={null}
+      onQuoteConsumed={onQuoteConsumed}
+      {...props}
+    />
+  );
+  return { onQuoteConsumed, ...view };
+};
+
+const typeQuestion = (text: string) => {
+  fireEvent.change(screen.getByTestId('ai-send-box-input'), { target: { value: text } });
+};
+
+describe('AI 帮写面板', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // 会话状态是共享的可变对象 —— 每个用例都从空会话开始。
+    chatState.status = 'idle';
+    chatState.messages = [];
+    chatState.turnSelections = [];
+    chatState.lastError = null;
+    assistantState.error = null;
+  });
+
+  it('渲染头部与三个能力 tab', () => {
+    renderPanel();
+
+    expect(screen.getByRole('heading', { name: 'settings.notesAiWrite' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'settings.notesAiWriteTabPolish' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'settings.notesAiWriteTabExpand' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'settings.notesAiWriteTabSummarize' })).toBeTruthy();
+  });
+
+  it('能力 tab 可点 —— 点「扩写」把指令填进输入框', () => {
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'settings.notesAiWriteTabExpand' }));
+
+    const input = screen.getByTestId('ai-send-box-input') as HTMLTextAreaElement;
+    expect(input.value).toContain('settings.notesAiWriteExpandPrompt');
+  });
+
+  it('同一能力 tab 连点两次，指令整段替换而不是叠加', () => {
+    renderPanel();
+
+    const tab = screen.getByRole('tab', { name: 'settings.notesAiWriteTabExpand' });
+    fireEvent.click(tab);
+    fireEvent.click(tab);
+
+    const input = screen.getByTestId('ai-send-box-input') as HTMLTextAreaElement;
+    expect(input.value).toBe('settings.notesAiWriteExpandPrompt');
+  });
+
+  it('点了能力 tab 后补了自己的要求，再点同一 tab，补充内容不被清掉（走追加）', () => {
+    renderPanel();
+
+    const tab = screen.getByRole('tab', { name: 'settings.notesAiWriteTabExpand' });
+    fireEvent.click(tab);
+    // 用户在指令后面补了自己的要求。
+    typeQuestion('settings.notesAiWriteExpandPrompt\n再加点例子');
+    fireEvent.click(tab);
+
+    const input = screen.getByTestId('ai-send-box-input') as HTMLTextAreaElement;
+    expect(input.value).toBe('settings.notesAiWriteExpandPrompt\n再加点例子\nsettings.notesAiWriteExpandPrompt');
+  });
+
+  it('切换到别的能力 tab 时，输入框里是裸指令就整段替换', () => {
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'settings.notesAiWriteTabExpand' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'settings.notesAiWriteTabSummarize' }));
+
+    const input = screen.getByTestId('ai-send-box-input') as HTMLTextAreaElement;
+    expect(input.value).toBe('settings.notesAiWriteSummarizePrompt');
+  });
+
+  it('空态显示引导文案', () => {
+    renderPanel();
+
+    expect(screen.getByText('settings.notesAiWriteEmptyTitle')).toBeTruthy();
+    expect(screen.getByText('settings.notesAiWriteEmptyDescription')).toBeTruthy();
+  });
+
+  it('有选区时显示引用 chip，点 × 移除引用', () => {
+    renderPanel({ selection: { text: '被选中的原文', range: null } });
+
+    expect(screen.getByTestId('notes-ai-write-quote')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'settings.notesAiWriteQuoteRemove' }));
+    expect(screen.queryByTestId('notes-ai-write-quote')).toBeNull();
+  });
+
+  it('选区文本为空白时不显示引用 chip', () => {
+    renderPanel({ selection: { text: '   ', range: null } });
+
+    expect(screen.queryByTestId('notes-ai-write-quote')).toBeNull();
+  });
+
+  it('发问时把选区一起交给会话 hook', async () => {
+    renderPanel({ selection: { text: '被选中的原文', range: null } });
+
+    typeQuestion('润色一下');
+    fireEvent.click(screen.getByTestId('ai-send-box-send'));
+
+    await waitFor(() => {
+      expect(send).toHaveBeenCalledWith('润色一下', expect.objectContaining({ text: '被选中的原文' }));
+    });
+  });
+
+  it('发送后输入框清空，引用被消费', async () => {
+    const { onQuoteConsumed } = renderPanel({ selection: { text: '被选中的原文', range: null } });
+
+    typeQuestion('润色一下');
+    fireEvent.click(screen.getByTestId('ai-send-box-send'));
+
+    await waitFor(() => {
+      expect(send).toHaveBeenCalled();
+    });
+    const input = screen.getByTestId('ai-send-box-input') as HTMLTextAreaElement;
+    expect(input.value).toBe('');
+    expect(onQuoteConsumed).toHaveBeenCalledTimes(1);
+  });
+
+  it('移除引用后发送，会话 hook 收到 null 而不是选区', async () => {
+    renderPanel({ selection: { text: '被选中的原文', range: null } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.notesAiWriteQuoteRemove' }));
+    typeQuestion('就按你自己的想法说');
+    fireEvent.click(screen.getByTestId('ai-send-box-send'));
+
+    await waitFor(() => {
+      expect(send).toHaveBeenCalledWith('就按你自己的想法说', null);
+    });
+  });
+
+  it('「收起」按钮回调 onClose', () => {
+    const onClose = vi.fn();
+    renderPanel({ onClose });
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.notesAiWriteCollapse' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('有消息时出现「新会话」按钮，点它清掉当前会话、输入框与引用', () => {
+    chatState.messages = [{ role: 'user', content: '之前问的' }];
+    const { onQuoteConsumed } = renderPanel({ selection: { text: '被选中的原文', range: null } });
+    typeQuestion('还没发出去的话');
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.notesAiWriteNewSession' }));
+
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(onQuoteConsumed).toHaveBeenCalledTimes(1);
+    const input = screen.getByTestId('ai-send-box-input') as HTMLTextAreaElement;
+    expect(input.value).toBe('');
+    expect(screen.queryByTestId('notes-ai-write-quote')).toBeNull();
+  });
+
+  it('没有消息时不出现「新会话」按钮', () => {
+    chatState.messages = [];
+    renderPanel();
+
+    expect(screen.queryByRole('button', { name: 'settings.notesAiWriteNewSession' })).toBeNull();
+  });
+
+  it('生成失败时显示错误提示条', () => {
+    chatState.status = 'error';
+    chatState.lastError = { code: 'http', message: '500 Internal Server Error' };
+    renderPanel();
+
+    expect(screen.getByTestId('notes-ai-write-error')).toBeTruthy();
+    // i18n mock 返回 key —— 锁的是「用了哪个词条」。
+    expect(screen.getByText('settings.notesAiWriteFailed')).toBeTruthy();
+    expect(screen.getByText('500 Internal Server Error')).toBeTruthy();
+    expect(screen.getByTestId('notes-ai-write-retry')).toBeTruthy();
+  });
+
+  it('生成被中断时显示「已停止生成」提示条', () => {
+    chatState.status = 'aborted';
+    renderPanel();
+
+    expect(screen.getByTestId('notes-ai-write-stopped')).toBeTruthy();
+  });
+
+  it('助手缺失时显示提示条并禁用发送', () => {
+    assistantState.error = 'no assistant';
+    renderPanel();
+
+    expect(screen.getByTestId('notes-ai-write-assistant-error')).toBeTruthy();
+    const sendButton = screen.getByTestId('ai-send-box-send') as HTMLButtonElement;
+    expect(sendButton.disabled).toBe(true);
+  });
+
+  it('流式生成中显示停止键而不是发送键', () => {
+    chatState.status = 'streaming';
+    renderPanel();
+
+    expect(screen.getByTestId('ai-send-box-stop')).toBeTruthy();
+    expect(screen.queryByTestId('ai-send-box-send')).toBeNull();
+  });
+
+  it('流式生成中最后一条 AI 回复已有正文时，结果操作隐藏（生成完才出现）', () => {
+    chatState.status = 'streaming';
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '正在流式输出的回答' },
+    ];
+    renderPanel();
+
+    expect(screen.queryByTestId('notes-ai-actions')).toBeNull();
+    expect(screen.getByTestId('ai-send-box-stop')).toBeTruthy();
+  });
+
+  it('生成完的最后一条 AI 回复带四个结果操作（含「重新生成」）', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '**润色好了**的内容' },
+    ];
+    renderPanel();
+
+    expect(screen.getByTestId('notes-ai-actions')).toBeTruthy();
+    expect(screen.getByTestId('notes-ai-action-copy')).toBeTruthy();
+    expect(screen.getByTestId('notes-ai-action-regenerate')).toBeTruthy();
+    expect(screen.getByTestId('notes-ai-action-replace')).toBeTruthy();
+    expect(screen.getByTestId('notes-ai-action-insert')).toBeTruthy();
+  });
+
+  it('不是最后一条的 AI 回复没有「重新生成」，但其余操作仍在', () => {
+    chatState.messages = [
+      { role: 'user', content: '第一个问题' },
+      { role: 'assistant', content: '第一轮回答' },
+      { role: 'user', content: '第二个问题' },
+    ];
+    renderPanel();
+
+    const firstTurn = screen.getByTestId('notes-ai-turn-1');
+    expect(firstTurn.querySelector('[data-testid="notes-ai-action-regenerate"]')).toBeNull();
+    expect(firstTurn.querySelector('[data-testid="notes-ai-action-copy"]')).toBeTruthy();
+    // 最后一条是用户消息 —— 整个会话都没有「重新生成」入口。
+    expect(screen.queryByTestId('notes-ai-action-regenerate')).toBeNull();
+  });
+});

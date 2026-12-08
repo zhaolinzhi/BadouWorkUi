@@ -1,0 +1,27 @@
+/* 模型选择器 —— 工具条上的「模型名 ∨」。 */
+.trigger {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  height: 28px !important;
+  padding: 0 2px !important;
+  border-radius: 8px !important;
+  color: var(--notes-heading) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+}
+
+.icon {
+  flex: 0 0 auto;
+}
+
+.label {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: 0 0 auto;
+}

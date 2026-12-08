@@ -1,0 +1,77 @@
+/* 一轮问答 —— 用户气泡靠右，助手回复靠左。 */
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.userBubble {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background-color: var(--notes-search-bg);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--notes-heading);
+  white-space: pre-wrap;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+.identityBrand {
+  flex: 0 0 auto;
+}
+
+.bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bubbleContent {
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--notes-heading);
+}
+
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+.interrupted {
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+/* 结果操作 —— 一排 28px 图标按钮。 */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+
+.action {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  color: var(--notes-muted) !important;
+}
