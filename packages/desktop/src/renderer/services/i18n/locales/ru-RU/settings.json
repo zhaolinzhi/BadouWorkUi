@@ -168,6 +168,7 @@
   "notesAiWriteCopy": "Копировать",
   "notesAiWriteRegenerate": "Сгенерировать заново",
   "notesAiWriteReplace": "Заменить выделенное",
+  "notesAiWriteReplaceUnavailable": "Нет выделения для замены",
   "notesAiWriteInsert": "Вставить ниже",
   "notesAiWritePromptPlaceholder": "Продолжайте описывать, как изменить…",
   "notesAiWriteSend": "Отправить",

@@ -2289,6 +2289,7 @@ export type I18nKey =
   | 'settings.notesAiWriteRegenerate'
   | 'settings.notesAiWriteReplace'
   | 'settings.notesAiWriteReplaceFailed'
+  | 'settings.notesAiWriteReplaceUnavailable'
   | 'settings.notesAiWriteResultActions'
   | 'settings.notesAiWriteSend'
   | 'settings.notesAiWriteStop'

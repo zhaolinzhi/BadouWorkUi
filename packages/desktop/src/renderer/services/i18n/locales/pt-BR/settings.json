@@ -168,6 +168,7 @@
   "notesAiWriteCopy": "Copiar",
   "notesAiWriteRegenerate": "Gerar novamente",
   "notesAiWriteReplace": "Substituir seleção",
+  "notesAiWriteReplaceUnavailable": "Nenhuma seleção para substituir",
   "notesAiWriteInsert": "Inserir abaixo",
   "notesAiWritePromptPlaceholder": "Continue descrevendo como quer mudar…",
   "notesAiWriteSend": "Enviar",

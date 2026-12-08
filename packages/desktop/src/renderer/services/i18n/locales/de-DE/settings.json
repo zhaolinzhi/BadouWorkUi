@@ -193,6 +193,7 @@
   "notesAiWriteCopy": "Kopieren",
   "notesAiWriteRegenerate": "Neu generieren",
   "notesAiWriteReplace": "Auswahl ersetzen",
+  "notesAiWriteReplaceUnavailable": "Keine Auswahl zum Ersetzen",
   "notesAiWriteInsert": "Unten einfügen",
   "notesAiWritePromptPlaceholder": "Beschreibe weiter, wie der Text geändert werden soll…",
   "notesAiWriteSend": "Senden",

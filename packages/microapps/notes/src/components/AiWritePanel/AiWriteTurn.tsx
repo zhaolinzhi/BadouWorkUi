@@ -15,7 +15,7 @@
  */
 
 import { AiMessageText, AiThinkingBlock, AppIcon, IconButton, useTypewriter } from '@aionui/ui';
-import { Spin } from '@arco-design/web-react';
+import { Spin, Tooltip } from '@arco-design/web-react';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -114,40 +114,62 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
                 aria-label={t('settings.notesAiWriteResultActions', { defaultValue: 'Result actions' })}
                 data-testid='notes-ai-actions'
               >
-                <IconButton
-                  icon={<AppIcon name='copy' size={16} />}
-                  label={t('settings.notesAiWriteCopy', { defaultValue: 'Copy' })}
-                  title={t('settings.notesAiWriteCopy', { defaultValue: 'Copy' })}
-                  onClick={() => onCopy(visible)}
-                  data-testid='notes-ai-action-copy'
-                />
+                {/*
+                 * 悬浮提示一律走 Arco Tooltip —— 它渲染在 portal 里，面板的滚动区
+                 * 裁不掉；设计稿那个自定义浮层就是为了绕开裁剪，用 Arco 更省事。
+                 * 所以这些按钮**不带原生 title**（两套提示会重复），提示文案与
+                 * 无障碍名称一致。
+                 */}
+                <Tooltip content={t('settings.notesAiWriteCopy', { defaultValue: 'Copy' })}>
+                  <IconButton
+                    icon={<AppIcon name='copy' size={16} />}
+                    label={t('settings.notesAiWriteCopy', { defaultValue: 'Copy' })}
+                    onClick={() => onCopy(visible)}
+                    data-testid='notes-ai-action-copy'
+                  />
+                </Tooltip>
 
                 {canRegenerate ? (
-                  <IconButton
-                    icon={<AppIcon name='refresh' size={16} />}
-                    label={t('settings.notesAiWriteRegenerate', { defaultValue: 'Regenerate' })}
-                    title={t('settings.notesAiWriteRegenerate', { defaultValue: 'Regenerate' })}
-                    onClick={onRegenerate}
-                    data-testid='notes-ai-action-regenerate'
-                  />
+                  <Tooltip content={t('settings.notesAiWriteRegenerate', { defaultValue: 'Regenerate' })}>
+                    <IconButton
+                      icon={<AppIcon name='refresh' size={16} />}
+                      label={t('settings.notesAiWriteRegenerate', { defaultValue: 'Regenerate' })}
+                      onClick={onRegenerate}
+                      data-testid='notes-ai-action-regenerate'
+                    />
+                  </Tooltip>
                 ) : null}
 
-                <IconButton
-                  icon={<AppIcon name='text-replace' size={16} />}
-                  label={t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })}
-                  title={t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })}
-                  disabled={!selection?.range}
-                  onClick={() => selection && onReplace(selection, visible)}
-                  data-testid='notes-ai-action-replace'
-                />
+                {/*
+                 * 「替换选中内容」没有引用选区时禁用 —— 禁用按钮也要能出提示：
+                 * 共享层 IconButton 打了 Arco 内部约定的 __BYTE_BUTTON 标记，
+                 * Arco 会给禁用态套一层 span，浮层照样弹得出来。文案换成
+                 * 「没有可替换的选区」解释为什么不能替换。
+                 */}
+                <Tooltip
+                  content={
+                    selection?.range
+                      ? t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })
+                      : t('settings.notesAiWriteReplaceUnavailable', { defaultValue: 'No selection to replace' })
+                  }
+                >
+                  <IconButton
+                    icon={<AppIcon name='text-replace' size={16} />}
+                    label={t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })}
+                    disabled={!selection?.range}
+                    onClick={() => selection && onReplace(selection, visible)}
+                    data-testid='notes-ai-action-replace'
+                  />
+                </Tooltip>
 
-                <IconButton
-                  icon={<AppIcon name='insert-below' size={16} />}
-                  label={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}
-                  title={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}
-                  onClick={() => onInsertAfter(selection, visible)}
-                  data-testid='notes-ai-action-insert'
-                />
+                <Tooltip content={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}>
+                  <IconButton
+                    icon={<AppIcon name='insert-below' size={16} />}
+                    label={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}
+                    onClick={() => onInsertAfter(selection, visible)}
+                    data-testid='notes-ai-action-insert'
+                  />
+                </Tooltip>
               </div>
             ) : null
           }

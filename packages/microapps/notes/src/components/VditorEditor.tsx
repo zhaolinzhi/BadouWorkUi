@@ -128,6 +128,31 @@ const estimateTipWidth = (label: string): number => {
   return width;
 };
 
+/**
+ * 「插入下方」要落到**当前块末尾**的块级元素选择器。
+ * 段落（p）/ 各级标题 / 列表项 / 引用 / 代码块 / 表格单元格都算块。
+ */
+const BLOCK_SELECTOR = 'p,div,li,h1,h2,h3,h4,h5,h6,blockquote,pre,td,th';
+
+/**
+ * 把选区折叠到 range 终点所在**块级元素**的末尾。
+ *
+ * 「插入下方」的内容要落在当前块下面 —— 只折叠到选区末尾的话，插入点还在
+ * 段落中间，浏览器会把段落切成两半、内容夹在两段文字中间。找不到块级祖先
+ * （终点直接挂在容器上）时退回「选区末尾」。
+ */
+const collapseToBlockEnd = (range: Range): Range => {
+  let node: Node = range.endContainer;
+  if (node.nodeType === Node.TEXT_NODE && node.parentElement) node = node.parentElement;
+  const block = node instanceof Element ? node.closest(BLOCK_SELECTOR) : null;
+  const collapsed = range.cloneRange();
+  if (block) {
+    collapsed.selectNodeContents(block);
+  }
+  collapsed.collapse(false);
+  return collapsed;
+};
+
 const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((props, ref) => {
   const { value, onChange, onBlur, onLeaveFirstLine, theme, placeholder, onSelectionChange } = props;
   const ctx = useAppContext();
@@ -461,12 +486,27 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
           vditor.focus();
           if (range) {
             selection.removeAllRanges();
-            // 折叠到选区末尾 —— insertValue 插在光标处，于是内容落在选区下面。
-            const collapsed = range.cloneRange();
-            collapsed.collapse(false);
-            selection.addRange(collapsed);
+            // 折叠到当前块末尾 —— 内容落在这一块下面，而不是块中间。
+            selection.addRange(collapseToBlockEnd(range));
           }
-          vditor.insertValue(html, true);
+          /*
+           * 必须走 execCommand('insertHTML')，不能用 vditor.insertValue ——
+           * 后者是裸 DOM 插入（内部是 range.insertNode(content.cloneNode)）：
+           * 插入点是段落内部的文本节点，AI 的块级 HTML（<div><p>…</p></div>）
+           * 被塞进 <p> 里 → 非法嵌套 → Vditor 序列化时把内容丢掉 →
+           * 编辑器只剩一个空段落。
+           *
+           * execCommand 走浏览器的 HTML 解析器，遇到块级标签会先把打开的
+           * <p> 关掉，块内容变成兄弟节点 —— 结构合法，Vditor 能正常序列化。
+           * 与 replaceRange 用的 vditor.updateValue 是同一套机制
+           * （updateValue 内部同样是 execCommand('insertHTML')）。
+           *
+           * 另外 execCommand 会触发 contenteditable 上的原生 input 事件 →
+           * Vditor 自己的监听 → options.input(markdown) → 我们的 onChange →
+           * 笔记内容被保存，不用再手动回写。
+           */
+          const inserted = document.execCommand('insertHTML', false, html);
+          if (!inserted) return false;
           return true;
         } catch (error) {
           console.error('[Vditor] insertAfterRange failed:', error);

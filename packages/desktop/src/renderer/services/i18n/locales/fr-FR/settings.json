@@ -1394,6 +1394,7 @@
   "notesAiWriteCopy": "Copier",
   "notesAiWriteRegenerate": "Régénérer",
   "notesAiWriteReplace": "Remplacer la sélection",
+  "notesAiWriteReplaceUnavailable": "Aucune sélection à remplacer",
   "notesAiWriteInsert": "Insérer en dessous",
   "notesAiWritePromptPlaceholder": "Continuez de décrire la modification souhaitée…",
   "notesAiWriteSend": "Envoyer",

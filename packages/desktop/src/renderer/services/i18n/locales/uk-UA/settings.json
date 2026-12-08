@@ -168,6 +168,7 @@
   "notesAiWriteCopy": "Копіювати",
   "notesAiWriteRegenerate": "Згенерувати заново",
   "notesAiWriteReplace": "Замінити виділене",
+  "notesAiWriteReplaceUnavailable": "Немає виділення для заміни",
   "notesAiWriteInsert": "Вставити нижче",
   "notesAiWritePromptPlaceholder": "Продовжуйте описувати, як змінити…",
   "notesAiWriteSend": "Надіслати",

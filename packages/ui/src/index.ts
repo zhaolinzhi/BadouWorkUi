@@ -132,3 +132,4 @@ export type {
 } from './ai';
 
 export { cx } from './utils/cx';
+export { copyTextToClipboard } from './utils/clipboard';

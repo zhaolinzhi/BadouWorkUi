@@ -415,4 +415,68 @@ describe('AI 帮写面板', () => {
     // 最后一条是用户消息 —— 整个会话都没有「重新生成」入口。
     expect(screen.queryByTestId('notes-ai-action-regenerate')).toBeNull();
   });
+
+  it('结果操作按钮悬浮时弹出 Arco Tooltip，且不再带原生 title', async () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    renderPanel();
+
+    const copyButton = screen.getByRole('button', { name: 'settings.notesAiWriteCopy' }) as HTMLButtonElement;
+    // 设计稿移除原生 title —— 两套提示同时出现会重复，只用浮层。
+    expect(copyButton.hasAttribute('title')).toBe(false);
+
+    fireEvent.mouseOver(copyButton);
+
+    // Arco Tooltip 渲染在 portal 里 —— 面板（含滚动容器）裁不到它。
+    expect(await screen.findByText('settings.notesAiWriteCopy')).toBeTruthy();
+    expect(document.querySelector('.arco-tooltip')).toBeTruthy();
+  });
+
+  it('没有引用选区时「替换选中内容」禁用，悬浮提示为什么不能替换', async () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    // turnSelections 为空 —— 消息没有任何引用选区。
+    renderPanel();
+
+    const replaceButton = screen.getByRole('button', { name: 'settings.notesAiWriteReplace' }) as HTMLButtonElement;
+    expect(replaceButton.disabled).toBe(true);
+
+    // 禁用按钮要能弹出提示 —— IconButton 的 __BYTE_BUTTON 标记让 Arco 给它
+    // 套 span，浮层照常工作；文案必须是「没有可替换的选区」而非「替换选中内容」。
+    fireEvent.mouseOver(replaceButton);
+    expect(await screen.findByText('settings.notesAiWriteReplaceUnavailable')).toBeTruthy();
+  });
+
+  it('有引用选区时「替换选中内容」可用，悬浮提示恢复为操作名', async () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    const range = document.createRange();
+    chatState.turnSelections = [{ text: '被选中的原文', range }];
+    renderPanel();
+
+    const replaceButton = screen.getByRole('button', { name: 'settings.notesAiWriteReplace' }) as HTMLButtonElement;
+    expect(replaceButton.disabled).toBe(false);
+
+    fireEvent.mouseOver(replaceButton);
+    expect(await screen.findByText('settings.notesAiWriteReplace')).toBeTruthy();
+  });
+
+  it('「新会话」按钮悬浮时弹出 Arco Tooltip，且不再带原生 title', async () => {
+    chatState.messages = [{ role: 'user', content: '之前问的' }];
+    renderPanel();
+
+    const newSessionButton = screen.getByRole('button', {
+      name: 'settings.notesAiWriteNewSession',
+    }) as HTMLButtonElement;
+    expect(newSessionButton.hasAttribute('title')).toBe(false);
+
+    fireEvent.mouseOver(newSessionButton);
+    expect(await screen.findByText('settings.notesAiWriteNewSession')).toBeTruthy();
+  });
 });

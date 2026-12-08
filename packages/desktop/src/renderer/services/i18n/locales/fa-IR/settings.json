@@ -168,6 +168,7 @@
   "notesAiWriteCopy": "کپی",
   "notesAiWriteRegenerate": "تولید دوباره",
   "notesAiWriteReplace": "جایگزینی متن انتخاب‌شده",
+  "notesAiWriteReplaceUnavailable": "بدون انتخاب برای جایگزینی",
   "notesAiWriteInsert": "درج در پایین",
   "notesAiWritePromptPlaceholder": "به توضیح تغییرات ادامه دهید…",
   "notesAiWriteSend": "ارسال",

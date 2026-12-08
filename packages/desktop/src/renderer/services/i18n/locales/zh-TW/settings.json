@@ -168,6 +168,7 @@
   "notesAiWriteCopy": "複製",
   "notesAiWriteRegenerate": "重新產生",
   "notesAiWriteReplace": "取代選取內容",
+  "notesAiWriteReplaceUnavailable": "沒有可取代的選區",
   "notesAiWriteInsert": "插入下方",
   "notesAiWritePromptPlaceholder": "繼續描述你想如何修改…",
   "notesAiWriteSend": "傳送",

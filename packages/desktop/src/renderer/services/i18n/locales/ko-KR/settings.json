@@ -168,6 +168,7 @@
   "notesAiWriteCopy": "복사",
   "notesAiWriteRegenerate": "다시 생성",
   "notesAiWriteReplace": "선택 영역 교체",
+  "notesAiWriteReplaceUnavailable": "교체할 선택 영역이 없습니다",
   "notesAiWriteInsert": "아래에 삽입",
   "notesAiWritePromptPlaceholder": "계속 어떻게 바꿀지 설명하세요…",
   "notesAiWriteSend": "보내기",

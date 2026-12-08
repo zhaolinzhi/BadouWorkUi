@@ -14,8 +14,15 @@
  * 由 ctx.baseApi 拼出来」,以及成功后图片确实被插进编辑器。
  */
 import React from 'react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
+
+/**
+ * jsdom 没有实现 document.execCommand —— 连这个属性都不存在
+ * （`vi.spyOn` 会报 "property is not defined"），所以先 defineProperty 挂上
+ * mock 再断言调用。成功路径默认返回 true。
+ */
+const execCommandSpy = vi.hoisted(() => vi.fn().mockReturnValue(true));
 
 /** Vditor 的 upload 配置 —— 只列本组用例关心的字段。 */
 type VditorUploadOptions = {
@@ -177,9 +184,24 @@ describe('VditorEditor 图片上传', () => {
 });
 
 describe('VditorEditor 选区上报与回填句柄', () => {
+  beforeAll(() => {
+    // jsdom 没实现 execCommand —— 挂上 mock，让「插入下方」的成功路径可断言。
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      writable: true,
+      value: execCommandSpy,
+    });
+  });
+
+  afterAll(() => {
+    // 摘掉 stub，别把 mock 留给同文件其它 describe 或后续文件。
+    Reflect.deleteProperty(document, 'execCommand');
+  });
+
   beforeEach(() => {
     captured.length = 0;
     vi.clearAllMocks();
+    execCommandSpy.mockReturnValue(true);
     window.getSelection()?.removeAllRanges();
   });
 
@@ -289,6 +311,7 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     expect(handleRef.current?.insertAfterRange(range, '<p>x</p>')).toBe(false);
     expect(updateValue).not.toHaveBeenCalled();
     expect(insertValue).not.toHaveBeenCalled();
+    expect(execCommandSpy).not.toHaveBeenCalled();
   });
 
   it('孤儿 Range(不在文档里)时句柄返回 false', async () => {
@@ -304,6 +327,7 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     expect(handleRef.current?.insertAfterRange(range, '<p>x</p>')).toBe(false);
     expect(updateValue).not.toHaveBeenCalled();
     expect(insertValue).not.toHaveBeenCalled();
+    expect(execCommandSpy).not.toHaveBeenCalled();
   });
 
   it('就绪后 replaceRange 用 HTML 替换选区内容', async () => {
@@ -315,13 +339,27 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     expect(updateValue).toHaveBeenCalledWith('<p>替换后的内容</p>');
   });
 
-  it('就绪后 insertAfterRange 折叠到选区末尾插入', async () => {
+  it('就绪后 insertAfterRange 用 execCommand insertHTML 插入块级 HTML', async () => {
     const { handleRef, container } = renderEditorWithHandle();
     await flushReadiness();
 
     const range = selectInsideEditor(container, '被选中的文字');
-    expect(handleRef.current?.insertAfterRange(range, '<p>插入的内容</p>')).toBe(true);
-    expect(insertValue).toHaveBeenCalledWith('<p>插入的内容</p>', true);
+    // 块级 HTML —— 正是「裸 DOM 插入会丢内容」的那种形状。
+    const html = '<div><p>插入的内容</p></div>';
+    expect(handleRef.current?.insertAfterRange(range, html)).toBe(true);
+    // 必须走 execCommand('insertHTML') —— 与 replaceRange 用的 updateValue 同一套
+    // 浏览器解析机制；vditor.insertValue 的裸 DOM 插入会把块级内容塞进 <p> 里丢掉。
+    expect(execCommandSpy).toHaveBeenCalledWith('insertHTML', false, html);
+    expect(insertValue).not.toHaveBeenCalled();
+  });
+
+  it('execCommand 返回 false 时 insertAfterRange 返回 false（面板据此弹错误提示）', async () => {
+    const { handleRef, container } = renderEditorWithHandle();
+    await flushReadiness();
+
+    execCommandSpy.mockReturnValue(false);
+    const range = selectInsideEditor(container, '被选中的文字');
+    expect(handleRef.current?.insertAfterRange(range, '<div><p>插入的内容</p></div>')).toBe(false);
   });
 
   it('getSelection 返回最近一次上报的选区', async () => {

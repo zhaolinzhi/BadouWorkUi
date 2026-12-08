@@ -168,6 +168,7 @@
   "notesAiWriteCopy": "Kopyala",
   "notesAiWriteRegenerate": "Yeniden üret",
   "notesAiWriteReplace": "Seçimi değiştir",
+  "notesAiWriteReplaceUnavailable": "Değiştirilecek seçim yok",
   "notesAiWriteInsert": "Altına ekle",
   "notesAiWritePromptPlaceholder": "Nasıl değiştirmek istediğinizi yazmaya devam edin…",
   "notesAiWriteSend": "Gönder",

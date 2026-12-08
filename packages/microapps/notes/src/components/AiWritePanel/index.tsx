@@ -20,8 +20,16 @@
  * 文案一律走 `t('settings.*')`；`defaultValue` 用英文，与同微应用其余组件一致
  * （独立运行模式接管不到 shell 的 i18n 单例时，兜底也是英文，不会中英混排）。
  */
-import { AiMessageList, AiSendBox, AppIcon, IconButton, cx, findAiModelOptionByModelName } from '@aionui/ui';
-import { Button, Message } from '@arco-design/web-react';
+import {
+  AiMessageList,
+  AiSendBox,
+  AppIcon,
+  IconButton,
+  copyTextToClipboard,
+  cx,
+  findAiModelOptionByModelName,
+} from '@aionui/ui';
+import { Button, Message, Tooltip } from '@arco-design/web-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotesAiAssistant } from '../../hooks/useNotesAiAssistant';
@@ -181,7 +189,9 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
   const handleCopy = useCallback(
     async (text: string) => {
       try {
-        await navigator.clipboard.writeText(text);
+        // 共享层实现 —— 非安全上下文（WebUI 用 IP+HTTP）下 navigator.clipboard
+        // 是 undefined，它内部会回退到 document.execCommand('copy')。
+        await copyTextToClipboard(text);
         message.success(t('common.copySuccess', { defaultValue: 'Copied' }));
       } catch {
         message.error(t('common.copyFailed', { defaultValue: 'Copy failed' }));
@@ -276,16 +286,17 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
          * 没有消息时不用出现：空会话本来就没什么可丢的。
          */}
         {messages.length > 0 ? (
-          <IconButton
-            className={styles.newSessionButton}
-            icon={<AppIcon name='new-chat' size={16} />}
-            label={t('settings.notesAiWriteNewSession', { defaultValue: 'New session' })}
-            title={t('settings.notesAiWriteNewSession', { defaultValue: 'New session' })}
-            onClick={handleNewSession}
-            // 32px（default）—— 与旁边 32px 的「收起」文字按钮齐平（small 是 28px）。
-            size='default'
-            data-testid='notes-ai-write-new-session'
-          />
+          <Tooltip content={t('settings.notesAiWriteNewSession', { defaultValue: 'New session' })}>
+            <IconButton
+              className={styles.newSessionButton}
+              icon={<AppIcon name='new-chat' size={16} />}
+              label={t('settings.notesAiWriteNewSession', { defaultValue: 'New session' })}
+              onClick={handleNewSession}
+              // 32px（default）—— 与旁边 32px 的「收起」文字按钮齐平（small 是 28px）。
+              size='default'
+              data-testid='notes-ai-write-new-session'
+            />
+          </Tooltip>
         ) : null}
         <Button
           className={styles.collapseButton}
