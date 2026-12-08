@@ -75,7 +75,12 @@ describe('useNotesAiConversation', () => {
     expect(params.name).toBe('帮我润色这段话');
     expect(params.assistant).toEqual({ id: 'aionrs-0' });
     expect(params.model).toEqual({ id: 'p-1', use_model: 'model-a' });
-    expect(params.extra).toBeUndefined();
+    /*
+     * `extra` 必须存在（后端缺这个键会 400），但不能带 MCP snapshot ——
+     * 帮写是纯 LLM 对话。
+     */
+    expect(params.extra).toEqual({});
+    expect(params.extra).not.toHaveProperty('selected_session_mcp_servers');
   });
 
   it('有选区时把选区拼成隐藏提示 —— 气泡里仍然只有用户问的那句', async () => {

@@ -206,6 +206,12 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
         name: buildConversationName(question),
         ...(model ? { model } : {}),
         assistant: { id: assistantId, ...(locale ? { locale } : {}) },
+        /*
+         * `extra` 必带（可以为空）—— 后端要求建会话请求体里有这个键，
+         * 缺了会 400（"Invalid JSON request body"）。
+         * 帮写不挂任何 MCP snapshot，所以是空的。
+         */
+        extra: {},
       });
       if (!created?.id) {
         throw { code: 'create_failed', message: 'failed to create conversation' };

@@ -111,10 +111,18 @@ export interface ConversationBridge {
 /**
  * Conversation creation params — aligned with the shell-side `ICreateConversationParams`.
  *
- * There is deliberately **no `extra`**: writing help never attaches an MCP
- * snapshot, it is a plain LLM conversation. (The knowledge-base flow does need
- * one — it inlines the knowledge-server MCP snapshot at creation time, the only
- * MCP mount channel the backend honours.)
+ * `extra` is **required**, and writing help sends an empty one.
+ *
+ * Why required: the backend rejects a create request whose body has no `extra`
+ * key at all — `POST /api/conversations` answers `400 BAD_REQUEST`
+ * ("Invalid JSON request body"). Verified against a local AionCore:
+ * the same body without `extra` fails, with `extra: {}` succeeds.
+ *
+ * Why empty: writing help is a plain LLM conversation — it attaches no MCP
+ * snapshot. (The knowledge-base flow does put one in `extra` — it inlines the
+ * knowledge-server MCP snapshot at creation time, the only MCP mount channel
+ * the backend honours.) "No MCP snapshot" means an empty `extra`, **not** a
+ * missing one.
  */
 export type NotesCreateConversationParams = {
   name?: string;
@@ -122,6 +130,8 @@ export type NotesCreateConversationParams = {
   model?: { id: string; use_model: string };
   /** The assistant — decides which runtime (aionrs) the conversation runs on. */
   assistant?: { id: string; locale?: string };
+  /** Required by the backend — pass `{}` when there is nothing to attach. */
+  extra: Record<string, unknown>;
 };
 
 /**

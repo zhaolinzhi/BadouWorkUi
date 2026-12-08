@@ -156,7 +156,7 @@ describe('createStandaloneMockBridge — 假会话桥', () => {
       events.push(event as { type: string; data?: unknown });
     });
 
-    const created = await bridge.conversation.create.invoke({ name: '测试会话' });
+    const created = await bridge.conversation.create.invoke({ name: '测试会话', extra: {} });
     expect(created.id).toBeTruthy();
 
     const sent = await bridge.conversation.sendMessage.invoke({
