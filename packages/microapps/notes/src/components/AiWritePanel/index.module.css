@@ -91,10 +91,31 @@
 }
 
 /* 消息列表 —— 共享层的列表容器自带滚动，这里只给高度约束。 */
+/*
+ * 消息列表 —— 滚动容器是 `AiMessageList` 的**内层** div。
+ *
+ * 共享层 `AiMessageList` 的结构是「外层 wrapper（className 落这里）+ 内层
+ * scroller」，自动滚动的 hook（`useAutoScroll`）盯的是**内层**那个元素。
+ * 滚动能力必须落在内层身上：把 `overflow` 加在外层的话，真正滚动的是外层，
+ * 内层的 `scrollHeight` 恒等于 `clientHeight` —— hook 量到的「离底部距离」
+ * 永远是 0，`scrollToBottom` 什么也滚不动，回复再长也不会自动跟随。
+ *
+ * 与问知识库页（`KnowledgeBaseAskPage/index.module.css`）同一套写法。
+ */
 .scroll {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
+}
+
+.scroll > div {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--notes-panel-border) transparent;
 }
 
 .empty {
