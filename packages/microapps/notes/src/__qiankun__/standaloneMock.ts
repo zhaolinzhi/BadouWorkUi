@@ -367,9 +367,7 @@ export function createStandaloneMockBridge(): {
         const chunks = ['[Mock] ', `这是独立运行模式的假回复。`, `\n\n你问的是：${input}`];
         chunks.forEach((content, index) => {
           setTimeout(() => {
-            streamHandlers.forEach((handler) =>
-              handler({ type: 'content', conversation_id, data: { content } })
-            );
+            streamHandlers.forEach((handler) => handler({ type: 'content', conversation_id, data: { content } }));
             if (index === chunks.length - 1) {
               streamHandlers.forEach((handler) => handler({ type: 'finish', conversation_id }));
             }
@@ -415,9 +413,7 @@ export function createStandaloneMockBridge(): {
   const mode: ModeBridge = {
     listProviders: {
       invoke: async () =>
-        [
-          { id: 'mock_provider', name: '[Mock] 演示服务商', models: ['mock-model'] },
-        ] satisfies NotesProvider[],
+        [{ id: 'mock_provider', name: '[Mock] 演示服务商', models: ['mock-model'] }] satisfies NotesProvider[],
     },
   };
 

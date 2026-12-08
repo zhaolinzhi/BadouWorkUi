@@ -21,7 +21,7 @@
 | [IconButton](icon-button.md)       | 图标按钮的尺寸、圆角、禁用态各写各的                  | 可用 · notes/KB/MR 已接入              |
 | [MoreMenu](more-menu.md)           | notes 两处 + KB 一处各写一份的「⋮」下拉菜单           | 可用 · 三处已接入                      |
 | [AppHeader](app-header.md)         | notes 工具条与各页顶部条结构各不相同                  | 可用 · notes/KB 已接入                 |
-| [AI 交互层](ai-chat.md)            | 取回复的契约 + 打字机 / 贴底滚动 / 思考面板           | 可用 · KB 已接入（desktop 滚动已接入） |
+| [AI 交互层](ai-chat.md)            | 取回复的契约 + 打字机 / 贴底滚动 / 思考面板           | 可用 · KB/notes 已接入（desktop 滚动已接入） |
 | [cx](cx.md)                        | 拼接 className                                        | 可用                                   |
 
 要**新增图标**（在现有图标之外加一个）走的是另一条流程：icon-park 里有的走 [路径 A](app-icon.md#路径-aicon-park-里就有)，
@@ -300,8 +300,8 @@ FeedbackButton     ButlerDiagnoseButton  TalkToButlerButton
 
 **样式归各自的应用**：主应用的会话消息流与知识库的问答面板长得不一样，共享层只统一行为与结构，不统一外观 —— 所以共享组件只给语义 class，视觉样式由调用方的 CSS Module 覆写。
 
-**两端共用对照**：哪些组件已被「AI 会话」与「问知识库」共用、哪些刻意没共用，
-见 [ai-chat.md 的「两端共用对照」](ai-chat.md#两端共用对照ai-会话--问知识库)。
+**三端共用对照**：哪些组件已被「AI 会话」「问知识库」与「笔记 AI 帮写」共用、哪些刻意没共用，
+见 [ai-chat.md 的「三端共用对照」](ai-chat.md#三端共用对照ai-会话--问知识库--笔记-ai-帮写)。
 
 ---
 
