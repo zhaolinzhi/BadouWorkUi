@@ -9,6 +9,8 @@ import { ipcBridge } from '@/common';
 import { resetWsForBackendRestart, setBackendPort } from '@/common/adapter/httpBridge';
 import { resetAccountState } from '@/renderer/services/account/resetAccountState';
 import { EXTERNAL_AUTH_STORAGE_KEY } from '@/renderer/services/account/accountStorageKeys';
+import { startSessionKeepAlive, type SessionKeepAlive } from '@/renderer/services/account/sessionKeepAlive';
+import { decodeTokenExpiry } from '@/renderer/services/account/tokenExpiry';
 import { setConversationListSwitching } from '@/renderer/pages/conversation/GroupedHistory/hooks/useConversationListSync';
 
 const LOGOUT_ENDPOINT = `${AIPAAS_BASE_URL}/system/security/logout/logout`;
@@ -162,6 +164,18 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   // twice in a row.
   const accountSwitchQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
+  /**
+   * The session keep-alive, kept so a forced sign-out can say how long the
+   * session had actually been idle.
+   *
+   * AIPaaS renews its server-side token cache only when a request passes
+   * authentication, and that cache entry expires after an hour by default —
+   * nothing in the renderer keeps it alive, so an idle session used to be
+   * revoked by the server and the user was bounced to the login page even
+   * though their JWT still had days left on it.
+   */
+  const keepAliveRef = useRef<SessionKeepAlive | null>(null);
+
   // The latest `completeExternalLogin`, so the deep-link subscription below
   // can stay mounted for the app's lifetime without re-subscribing on every
   // render.
@@ -229,6 +243,29 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     void refresh();
   }, [refresh]);
 
+  /**
+   * Keep the AIPaaS session alive while the app is open.
+   *
+   * The server renews its token cache on every authenticated request, and
+   * that cache entry expires after an hour by default. Without a request of
+   * its own the renderer never renewed it, so an idle session was revoked
+   * server-side and the next AIPaaS-backed feature bounced the user to the
+   * login page — days before their JWT actually expired.
+   *
+   * The keep-alive is restarted whenever the token changes, and stopped when
+   * the session ends.
+   */
+  useEffect(() => {
+    const token = user?.token;
+    if (!token) return;
+    const keepAlive = startSessionKeepAlive({ getToken: () => token });
+    keepAliveRef.current = keepAlive;
+    return () => {
+      keepAlive.stop();
+      keepAliveRef.current = null;
+    };
+  }, [user?.token]);
+
   const performExternalLogin = useCallback(
     async (token: string, payload: { id: string; username: string }) => {
       const record: ExternalAuthPayload = {
@@ -244,6 +281,16 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       setUser({ id: payload.id, username: payload.username, token });
       setStatus('authenticated');
       setReady(true);
+
+      // Log when the token itself expires. The token is valid for seven days,
+      // but the server stops honouring it much sooner — this line is what
+      // tells the two apart when a session is refused.
+      const tokenExpiry = decodeTokenExpiry(token);
+      console.info('[aipaas-auth] signed in', {
+        userId: payload.id,
+        tokenExpiresAt: tokenExpiry === null ? null : new Date(tokenExpiry).toISOString(),
+        tokenExpiresInMs: tokenExpiry === null ? null : tokenExpiry - Date.now(),
+      });
 
       // Switch the backend to this account's data directory before anything
       // talks to it — the backend may have been serving another account's
@@ -403,7 +450,7 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, []);
 
   const notifyTokenExpired = useCallback(
-    (_source: TokenExpiredSource) => {
+    (source: TokenExpiredSource) => {
       // Already signed out: nothing to expire.
       //
       // Signing out invalidates the token, so a request that was already in
@@ -414,6 +461,24 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       if (!signedInRef.current) return;
       if (tokenExpiredFiredRef.current) return;
       tokenExpiredFiredRef.current = true;
+
+      // Record how long the session had been idle before the server refused
+      // it. A stale session is not the same thing as an expired token: the
+      // token lives for seven days, but the server stops honouring it after
+      // an hour without a request. This line is what tells the two apart.
+      const keepAlive = keepAliveRef.current;
+      const lastSuccessAt = keepAlive?.getLastSuccessAt() ?? null;
+      // Read the token back from storage rather than from `user`: this
+      // callback is captured by effects with an empty dependency list, so it
+      // must not depend on the render state to stay stable.
+      const tokenExpiry = decodeTokenExpiry(readExternalAuth()?.token ?? '');
+      console.warn('[aipaas-auth] session refused by the server', {
+        source,
+        lastKeepAlive: keepAlive?.getLastResult() ?? null,
+        idleMinutes: lastSuccessAt === null ? null : Math.round((Date.now() - lastSuccessAt) / 60_000),
+        tokenExpiresAt: tokenExpiry === null ? null : new Date(tokenExpiry).toISOString(),
+      });
+
       Message.warning(t('common.sessionExpired'));
       setTimeout(() => {
         void logout();
