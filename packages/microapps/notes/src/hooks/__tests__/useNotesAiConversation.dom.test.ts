@@ -168,6 +168,83 @@ describe('useNotesAiConversation', () => {
     expect(result.current.messages[1]).toMatchObject({ role: 'assistant', content: '上次的回答' });
   });
 
+  it('刷新后点「重新生成」会重发最后一问 —— 恢复的历史也能重来', async () => {
+    sessionStorage.setItem('notes-ai:note-1', 'conv-1');
+    getConversationMessages.mockResolvedValue({
+      items: [
+        { type: 'text', position: 'right', content: { content: '上次问的' } },
+        { type: 'text', position: 'left', content: { content: '上次的回答' } },
+      ],
+    });
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(2);
+    });
+    // 恢复出来的历史也有「最后一问」→ 「重新生成」不是死按钮。
+    expect(result.current.canRegenerate).toBe(true);
+
+    // 不 await —— 这一轮要等后端的 finish 帧才结束（测试里不发帧）。
+    act(() => {
+      void result.current.regenerate();
+    });
+
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalled();
+    });
+    const params = sendMessage.mock.calls[0][0] as { input: string };
+    expect(params.input).toContain('上次问的');
+  });
+
+  it('重新生成会替换最后一轮 —— 单轮会话时旧回答整条消失', async () => {
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+    await waitFor(() => {
+      expect(result.current.restoring).toBe(false);
+    });
+
+    act(() => {
+      void result.current.send('第一问');
+    });
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(2);
+    });
+
+    // 重新生成 —— 截断到「最后一条 user 之前」，再重发那一问。
+    act(() => {
+      void result.current.regenerate();
+    });
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(2);
+    });
+    expect(result.current.messages[0]).toMatchObject({ role: 'user', content: '第一问' });
+  });
+
+  it('没有可重发的问题时不算「可以重新生成」', async () => {
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    await waitFor(() => {
+      expect(result.current.restoring).toBe(false);
+    });
+    expect(result.current.canRegenerate).toBe(false);
+  });
+
+  it('助手还没加载出来时不发问 —— 不建空助手的会话', async () => {
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: '' }));
+
+    await waitFor(() => {
+      expect(result.current.restoring).toBe(false);
+    });
+
+    await act(async () => {
+      await result.current.send('你好');
+    });
+
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(createConversation).not.toHaveBeenCalled();
+  });
+
   it('流帧按 conversation 过滤 —— 只收本会话的帧，收到 finish 才算完成', async () => {
     const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
 

@@ -27,6 +27,13 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ipcBridge, type NotesConversationStreamEvent } from '../__qiankun__/ipc';
+import { notesAiTurnCount } from './notesAiTurns';
+
+/**
+ * 轮次契约的公开出口 —— 实现只有一份（`notesAiTurns.ts`），这里转出去，
+ * 调用方不必知道它住在哪个文件。
+ */
+export { notesAiTurnCount, notesAiTurnIndex } from './notesAiTurns';
 
 /**
  * 选区载荷 —— 面板传自己的类型，hook 只要求它带 `text`（拼提示用）。
@@ -62,7 +69,16 @@ export type UseNotesAiConversationResult<TSelection extends NotesAiSelectionLike
    */
   send: (question: string, selection?: TSelection | null) => Promise<void>;
   abort: () => void;
+  /**
+   * 重新生成最后一轮 —— 重发**最后一问**（沿用那一轮的选区）。
+   *
+   * 共享层的 `regenerate` 依赖它内部的 `lastQuestionRef`，而那个 ref 只在
+   * 发送时赋值 —— 刷新后历史是恢复出来的，ref 仍是空的，点「重新生成」会是
+   * 死按钮。所以这里自己记住最后一问，自己实现重发。
+   */
   regenerate: () => Promise<void>;
+  /** 有没有可重发的最后一问 —— 没有就别显示「重新生成」。 */
+  canRegenerate: boolean;
   reset: () => void;
   lastError?: AiReplyError;
 };
@@ -115,6 +131,26 @@ export const buildNoteSelectionHint = (selection: { text: string } | null | unde
   ].join('\n');
 };
 
+/**
+ * 「AI 帮写」的会话 hook。
+ *
+ * **泛型约定（M-7）**：`TSelection` 是「本轮引用选区」的形状，面板传的是
+ * `{ text, range }`（`range` 只有面板自己用得到）。这个泛型**推不出来** ——
+ * options 里没有它的位置，TypeScript 只能落到约束 `NotesAiSelectionLike`，
+ * 于是 `turnSelections` 的类型会退化成「只有 text」，面板侧就拿不到 `range`
+ * （回填编辑器要用）。所以**调用方必须显式写**：
+ *
+ * ```ts
+ * const { messages, turnSelections } = useNotesAiConversation<NoteSelection>({
+ *   noteId,
+ *   assistantId,
+ * });
+ * ```
+ *
+ * 之所以不把泛型参数塞进 options（`{ selection?: { type: TSelection } }` 这类
+ * 「phantom type」写法）：那会让 options 的形状随泛型变化，调用处还得额外
+ * 造一个值才能推断出来 —— 比直接写泛型参数更绕。
+ */
 export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>({
   noteId,
   assistantId,
@@ -130,6 +166,15 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
   const turnSelectionsRef = useRef<Array<TSelection | null>>([]);
   const [restoring, setRestoring] = useState(true);
   const restoringRef = useRef(true);
+  /**
+   * 最后一问 —— 自己记，不依赖共享层内部的 `lastQuestionRef`（那个 ref 只在
+   * 发送时赋值，恢复历史不碰它 → 刷新后「重新生成」会是死按钮）。
+   */
+  const lastQuestionRef = useRef<string | null>(null);
+  /** 有没有可重发的最后一问 —— 面板据此决定要不要显示「重新生成」。 */
+  const [canRegenerate, setCanRegenerate] = useState(false);
+  /** 最新消息列表 —— 「重新生成」要按它截断。 */
+  const messagesRef = useRef<AiReplyMessage[]>([]);
 
   const setTurnSelectionsBoth = useCallback((next: Array<TSelection | null>) => {
     turnSelectionsRef.current = next;
@@ -199,7 +244,18 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
   const replaceMessages = session.replaceMessages;
   const sessionReset = session.reset;
   const sessionSend = session.send;
-  const sessionRegenerate = session.regenerate;
+
+  /**
+   * 最新消息列表 —— 「重新生成」要按它算截断点。
+   *
+   * 在 **effect** 里同步（不在 render 期间写 ref）：render 期间写 ref 是副作用，
+   * 严格模式下会被挑出来。代价是比渲染晚一帧 —— 但「重新生成」是用户点击
+   * 触发的，那时消息列表早已稳定（按钮出现在回答之后），不存在读到过期
+   * 列表的窗口。
+   */
+  useEffect(() => {
+    messagesRef.current = session.messages;
+  }, [session.messages]);
 
   /**
    * 换笔记 —— 换会话、清轮次、并作废旧笔记的会话状态。
@@ -213,6 +269,8 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
   useEffect(() => {
     conversationIdRef.current = null;
     pendingSelectionRef.current = null;
+    lastQuestionRef.current = null;
+    setCanRegenerate(false);
     setTurnSelectionsBoth([]);
     sessionReset();
   }, [noteId, sessionReset, setTurnSelectionsBoth]);
@@ -241,9 +299,19 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
         const messages = readHistoryMessages(page);
         if (messages.length > 0) {
           replaceMessages(messages);
-          // 历史里的轮次没有选区快照 —— 按 user 消息条数补等长空位（后端可能
-          // 只持久化了半截轮），轮次才对得上。
-          setTurnSelectionsBoth(Array.from({ length: messages.filter((m) => m.role === 'user').length }, () => null));
+          /*
+           * 历史里的轮次没有选区快照 —— 按**轮次数**补等长空位（后端可能只
+           * 持久化了半截轮），轮次才对得上。轮次数 = user 消息数
+           * （`notesAiTurnCount` —— 与适配层同一份实现，见上面的契约说明）。
+           */
+          setTurnSelectionsBoth(Array.from({ length: notesAiTurnCount(messages) }, () => null));
+          /*
+           * 记住最后一问 —— 共享层的 `lastQuestionRef` 只在发送时赋值，恢复历史
+           * 不碰它。没有这一步，刷新后点「重新生成」是死按钮。
+           */
+          const lastUser = messages.toReversed().find((m) => m.role === 'user');
+          lastQuestionRef.current = lastUser?.content ?? null;
+          setCanRegenerate(Boolean(lastQuestionRef.current));
         }
       } catch (err) {
         // 拉不到历史不算错 —— 用户照样能接着问。
@@ -271,28 +339,68 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
       if (!question.trim()) return;
       // 恢复历史还在进行 —— 发出去会被 restore 的 replaceMessages 冲掉。
       if (restoringRef.current) return;
+      /*
+       * 助手还没加载出来 —— 绝不能建会话。建出来的会话会带着空的 assistant id，
+       * 后端拿不到助手，这条会话就废了。面板那边也拦了一道（发送键禁用），
+       * 这里再挡一道 —— 任何入口都建不出空助手的会话。
+       */
+      if (!assistantId) return;
       const snapshot = selection ?? null;
       pendingSelectionRef.current = snapshot;
       setTurnSelectionsBoth([...turnSelectionsRef.current, snapshot]);
+      // 记住最后一问 —— 「重新生成」要靠它重发。
+      lastQuestionRef.current = question.trim();
+      setCanRegenerate(true);
       await sessionSend(question);
     },
-    [sessionSend, setTurnSelectionsBoth]
+    [assistantId, sessionSend, setTurnSelectionsBoth]
   );
 
-  /** 重新生成 —— 复用上一轮的选区（模型看到的上下文要一致）。 */
+  /**
+   * 重新生成 —— 自己实现，不依赖共享层的 `regenerate`。
+   *
+   * 共享层那份靠它内部的 `lastQuestionRef`，而那个 ref 只在发送时赋值；
+   * 刷新后历史是恢复出来的 → ref 为空 → 点「重新生成」直接 return（死按钮）。
+   *
+   * 这里自己记着最后一问（`lastQuestionRef`），重发时：
+   *   1. 把消息截到最后一条 user 之前（删掉上一轮的回答）；
+   *   2. `turnSelections` 同步截断到保留的轮数；
+   *   3. 当轮的选区沿用（模型看到的上下文要一致）；
+   *   4. 重新发问。
+   *
+   * **语义：重新生成 = 替换最后一轮** —— 与共享层同语义（不是保留旧消息再发）。
+   * 所以单轮会话重新生成时，界面上旧的那一轮会整条消失（后端那条还在，
+   * 刷新后又出现）。这是有意接受的：新一轮就该是上一轮的位置，不留两条
+   * 并排的答案让人分不清哪条是新的。
+   */
   const regenerate = useCallback(async () => {
     // 恢复期间不重发 —— 等消息列表稳定了再说。
     if (restoringRef.current) return;
-    const last = turnSelectionsRef.current[turnSelectionsRef.current.length - 1] ?? null;
-    pendingSelectionRef.current = last;
-    await sessionRegenerate();
-  }, [sessionRegenerate]);
+    const question = lastQuestionRef.current;
+    if (!question) return;
+    const current = messagesRef.current;
+    const lastUserIndex = current.map((m) => m.role).lastIndexOf('user');
+    if (lastUserIndex === -1) return;
+    const kept = current.slice(0, lastUserIndex);
+    // 保留的轮数 = 保留消息里的 user 消息数（轮次 = user 消息数）。
+    const keptTurns = kept.filter((m) => m.role === 'user').length;
+    // 当轮的选区 —— 重新生成沿用同一轮的引用。
+    const selection = turnSelectionsRef.current[turnSelectionsRef.current.length - 1] ?? null;
+    replaceMessages(kept);
+    setTurnSelectionsBoth(turnSelectionsRef.current.slice(0, keptTurns));
+    pendingSelectionRef.current = selection;
+    lastQuestionRef.current = question;
+    await sessionSend(question);
+    setTurnSelectionsBoth([...turnSelectionsRef.current, selection]);
+  }, [replaceMessages, sessionSend, setTurnSelectionsBoth]);
 
   /** 新会话 —— 丢掉当前 conversation，下次发问时另建。 */
   const reset = useCallback(() => {
     clearStoredConversationId(noteId);
     conversationIdRef.current = null;
     pendingSelectionRef.current = null;
+    lastQuestionRef.current = null;
+    setCanRegenerate(false);
     setTurnSelectionsBoth([]);
     sessionReset();
   }, [noteId, sessionReset, setTurnSelectionsBoth]);
@@ -305,6 +413,7 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
     send,
     abort: session.abort,
     regenerate,
+    canRegenerate,
     reset,
     lastError: session.error,
   };

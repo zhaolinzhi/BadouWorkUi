@@ -35,6 +35,8 @@ const chatState = {
   messages: [] as Array<{ role: 'user' | 'assistant'; content: string }>,
   turnSelections: [] as Array<{ text: string; range: Range | null } | null>,
   lastError: null as { code: string; message: string } | null,
+  /** 有没有可重发的最后一问 —— 没有就不显示「重新生成」。 */
+  canRegenerate: true,
 };
 
 const send = vi.fn();
@@ -54,30 +56,39 @@ vi.mock('../../../hooks/useNotesAiConversation', () => ({
 
 const assistantState = {
   error: null as string | null,
+  /** 助手列表还在加载 —— 这段时间不能发问（建会话要带 assistant id）。 */
+  loading: false,
 };
 
 vi.mock('../../../hooks/useNotesAiAssistant', () => ({
   useNotesAiAssistant: () => ({
     assistantId: 'aionrs-0',
     defaultModelName: 'model-a',
-    loading: false,
+    loading: assistantState.loading,
     error: assistantState.error,
     reload: vi.fn(),
   }),
 }));
 
+const modelState = {
+  groups: [
+    {
+      key: 'p-1',
+      title: '厂商一',
+      models: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
+    },
+  ],
+  options: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
+  loading: false,
+  error: null as string | null,
+};
+
 vi.mock('../../../hooks/useNotesAiModelOptions', () => ({
   useNotesAiModelOptions: () => ({
-    groups: [
-      {
-        key: 'p-1',
-        title: '厂商一',
-        models: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
-      },
-    ],
-    options: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
-    loading: false,
-    error: null,
+    groups: modelState.groups,
+    options: modelState.options,
+    loading: modelState.loading,
+    error: modelState.error,
     reload: vi.fn(),
   }),
 }));
@@ -112,7 +123,19 @@ describe('AI 帮写面板', () => {
     chatState.messages = [];
     chatState.turnSelections = [];
     chatState.lastError = null;
+    chatState.canRegenerate = true;
     assistantState.error = null;
+    assistantState.loading = false;
+    modelState.groups = [
+      {
+        key: 'p-1',
+        title: '厂商一',
+        models: [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }],
+      },
+    ];
+    modelState.options = [{ id: 'p-1::model-a', providerId: 'p-1', providerName: '厂商一', modelName: 'model-a' }];
+    modelState.loading = false;
+    modelState.error = null;
   });
 
   it('渲染头部与三个能力 tab', () => {
@@ -300,6 +323,68 @@ describe('AI 帮写面板', () => {
 
     expect(screen.queryByTestId('notes-ai-actions')).toBeNull();
     expect(screen.getByTestId('ai-send-box-stop')).toBeTruthy();
+  });
+
+  it('助手还在加载时不能发问 —— 建会话要带 assistant id', () => {
+    assistantState.loading = true;
+    renderPanel();
+    // 先输入内容 —— 否则发送键本来就会因为「问题为空」而禁用，测不到助手加载这道关。
+    typeQuestion('你好');
+
+    const sendButton = screen.getByTestId('ai-send-box-send') as HTMLButtonElement;
+    expect(sendButton.disabled).toBe(true);
+  });
+
+  it('助手加载完成后可以发问（对照组）', () => {
+    renderPanel();
+    typeQuestion('你好');
+
+    const sendButton = screen.getByTestId('ai-send-box-send') as HTMLButtonElement;
+    expect(sendButton.disabled).toBe(false);
+  });
+
+  it('没有可重发的问题时不显示「重新生成」', () => {
+    chatState.canRegenerate = false;
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    renderPanel();
+
+    expect(screen.queryByTestId('notes-ai-action-regenerate')).toBeNull();
+    // 其余三个操作照旧。
+    expect(screen.getByTestId('notes-ai-action-copy')).toBeTruthy();
+  });
+
+  it('结果操作是无障碍名称齐全的图标按钮', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    renderPanel();
+
+    expect(screen.getByRole('button', { name: 'settings.notesAiWriteCopy' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'settings.notesAiWriteRegenerate' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'settings.notesAiWriteReplace' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'settings.notesAiWriteInsert' })).toBeTruthy();
+  });
+
+  it('会话已存在时模型下拉锁住 —— title 说明原因', () => {
+    chatState.messages = [{ role: 'user', content: '之前问的' }];
+    renderPanel();
+
+    const select = screen.getByTestId('notes-ai-model-select') as HTMLButtonElement;
+    expect(select.disabled).toBe(true);
+    expect(select.getAttribute('title')).toBe('settings.notesAiWriteModelLocked');
+  });
+
+  it('模型列表加载失败时显示专门的失败文案', () => {
+    modelState.groups = [];
+    modelState.options = [];
+    modelState.error = 'boom';
+    renderPanel();
+
+    expect(screen.getByTestId('notes-ai-model-select-label').textContent).toBe('settings.notesAiWriteModelFailed');
   });
 
   it('生成完的最后一条 AI 回复带四个结果操作（含「重新生成」）', () => {

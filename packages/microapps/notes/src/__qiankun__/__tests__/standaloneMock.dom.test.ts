@@ -12,6 +12,8 @@
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { __clearIpcResolverCacheForTests } from '@aionui/microapp-shared';
+import { getAvailableModels } from '@common/utils/modelCapabilities';
+import { buildAiModelGroups } from '@aionui/ui';
 import { createStandaloneMockBridge, installStandaloneMockBridge } from '../standaloneMock';
 import { ipcBridge } from '../ipc';
 
@@ -218,5 +220,51 @@ describe('installStandaloneMockBridge', () => {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((window as any).ipcBridge.notebooks).toBe(first);
+  });
+});
+
+describe('standalone 假会话桥 —— AI 帮写', () => {
+  it('假回复不复述隐藏的选区提示（那段是给模型看的）', async () => {
+    const { conversation } = createStandaloneMockBridge();
+    const chunks: string[] = [];
+    conversation.responseStream.on((event) => {
+      if (event.type === 'content') {
+        chunks.push((event.data as { content: string }).content);
+      }
+    });
+
+    await conversation.sendMessage.invoke({
+      conversation_id: 'conv-1',
+      input:
+        '润色一下\n\n以下是用户在笔记中选中的内容（本次任务的处理对象）：\n<note_selection>\n被选中的原文\n</note_selection>\n请基于这段选中的内容完成任务。',
+    });
+
+    // 假回复是分几段推的（每段 60ms）—— 等它推完。
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const text = chunks.join('');
+    expect(text).toContain('润色一下');
+    expect(text).not.toContain('<note_selection>');
+    expect(text).not.toContain('被选中的原文');
+  });
+
+  it('模型下拉拿得到分组与模型 —— provider → 模型 id 的契约锁死', async () => {
+    const { mode } = createStandaloneMockBridge();
+    const providers = await mode.listProviders.invoke();
+
+    expect(providers.length).toBeGreaterThan(0);
+    const groups = buildAiModelGroups(providers, getAvailableModels);
+
+    // 分组键 = provider id，标题 = provider 名。
+    expect(groups.map((group) => group.key)).toEqual(providers.map((provider) => provider.id));
+    expect(groups[0].title).toBe(providers[0].name);
+
+    // 模型项：id = `providerId::modelName`，模型名就是 provider.models 里那个。
+    const expectedModels = getAvailableModels(providers[0]);
+    expect(expectedModels.length).toBeGreaterThan(0);
+    expect(groups[0].models.map((model) => model.id)).toEqual(
+      expectedModels.map((modelName) => `${providers[0].id}::${modelName}`)
+    );
+    expect(groups[0].models.map((model) => model.modelName)).toEqual(expectedModels);
+    expect(groups[0].models.every((model) => model.providerId === providers[0].id)).toBe(true);
   });
 });

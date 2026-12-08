@@ -58,7 +58,7 @@
   color: var(--notes-muted);
 }
 
-/* 结果操作 —— 一排 28px 图标按钮。 */
+/* 结果操作 —— 一排图标按钮（尺寸/圆角由共享层 `IconButton` 统一，这里只管排布）。 */
 .actions {
   display: flex;
   align-items: center;
@@ -66,12 +66,7 @@
   min-height: 28px;
 }
 
-.action {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 28px !important;
-  height: 28px !important;
-  padding: 0 !important;
+/* 颜色跟设计稿走灰（尺寸不碰 —— 那是共享层的契约）。 */
+.actions :global(.arco-btn) {
   color: var(--notes-muted) !important;
 }

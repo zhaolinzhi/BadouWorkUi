@@ -177,14 +177,9 @@
 }
 
 /* 「新会话」—— 只有图标，挨着「收起」。
+   尺寸/圆角交给共享层 `IconButton`，这里只调颜色。
    不设 margin-left:auto —— 「收起」上的 auto 外边距会把这两个按钮一起推到右边。 */
 .newSessionButton {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 32px !important;
-  height: 32px !important;
-  padding: 0 !important;
   color: var(--notes-muted) !important;
 }
 

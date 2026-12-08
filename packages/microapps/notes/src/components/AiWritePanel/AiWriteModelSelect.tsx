@@ -28,6 +28,11 @@ export type AiWriteModelSelectProps = {
   loading?: boolean;
   /** 加载失败。 */
   error?: string | null;
+  /**
+   * 会话已存在 —— 模型在建会话那一刻就定下了，换不掉。
+   * 置 true 时下拉禁用，title 说明原因。
+   */
+  locked?: boolean;
 };
 
 const AiWriteModelSelect: React.FC<AiWriteModelSelectProps> = ({
@@ -36,6 +41,7 @@ const AiWriteModelSelect: React.FC<AiWriteModelSelectProps> = ({
   onChange,
   loading = false,
   error = null,
+  locked = false,
 }) => {
   const { t } = useTranslation();
 
@@ -47,10 +53,16 @@ const AiWriteModelSelect: React.FC<AiWriteModelSelectProps> = ({
     : loading
       ? t('settings.notesAiWriteModelLoading', { defaultValue: '模型加载中…' })
       : error
-        ? t('settings.notesAiWriteModelUnavailable', { defaultValue: '暂无可用模型' })
+        ? t('settings.notesAiWriteModelFailed', { defaultValue: '模型列表加载失败' })
         : t('settings.notesAiWriteModelUnavailable', { defaultValue: '暂无可用模型' });
 
-  const disabled = loading || options.length === 0;
+  const disabled = locked || loading || options.length === 0;
+
+  /* 锁定时的说明优先 —— 用户要知道「为什么点不动」。 */
+  const lockHint = t('settings.notesAiWriteModelLocked', {
+    defaultValue: '模型在会话创建后不可切换，新建会话后可改',
+  });
+  const triggerTitle = locked ? lockHint : label;
 
   return (
     <Dropdown
@@ -73,8 +85,12 @@ const AiWriteModelSelect: React.FC<AiWriteModelSelectProps> = ({
         type='text'
         className={styles.trigger}
         disabled={disabled}
-        aria-label={t('settings.notesAiWriteModelSelect', { defaultValue: '选择模型' })}
-        title={label}
+        /*
+         * 锁定时把无障碍名称也换成原因 —— 读屏软件多半不播报 `title`，
+         * 只播报 `aria-label`。
+         */
+        aria-label={locked ? lockHint : t('settings.notesAiWriteModelSelect', { defaultValue: '选择模型' })}
+        title={triggerTitle}
         data-testid='notes-ai-model-select'
       >
         <AppIcon name='model-selector' size={14} className={styles.icon} />

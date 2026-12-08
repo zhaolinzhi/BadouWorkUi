@@ -14,8 +14,8 @@
  * 打字机用共享层的 `useTypewriter` —— 与问知识库同一份实现。
  */
 
-import { AiMessageText, AiThinkingBlock, AppIcon, useTypewriter } from '@aionui/ui';
-import { Button, Spin } from '@arco-design/web-react';
+import { AiMessageText, AiThinkingBlock, AppIcon, IconButton, useTypewriter } from '@aionui/ui';
+import { Spin } from '@arco-design/web-react';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -114,52 +114,40 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
                 aria-label={t('settings.notesAiWriteResultActions', { defaultValue: 'Result actions' })}
                 data-testid='notes-ai-actions'
               >
-                <Button
-                  type='text'
-                  className={styles.action}
+                <IconButton
+                  icon={<AppIcon name='copy' size={16} />}
+                  label={t('settings.notesAiWriteCopy', { defaultValue: 'Copy' })}
+                  title={t('settings.notesAiWriteCopy', { defaultValue: 'Copy' })}
                   onClick={() => onCopy(visible)}
-                  aria-label={t('common.copy', { defaultValue: 'Copy' })}
-                  title={t('common.copy', { defaultValue: 'Copy' })}
                   data-testid='notes-ai-action-copy'
-                >
-                  <AppIcon name='copy' size={16} />
-                </Button>
+                />
 
                 {canRegenerate ? (
-                  <Button
-                    type='text'
-                    className={styles.action}
-                    onClick={onRegenerate}
-                    aria-label={t('settings.notesAiWriteRegenerate', { defaultValue: 'Regenerate' })}
+                  <IconButton
+                    icon={<AppIcon name='refresh' size={16} />}
+                    label={t('settings.notesAiWriteRegenerate', { defaultValue: 'Regenerate' })}
                     title={t('settings.notesAiWriteRegenerate', { defaultValue: 'Regenerate' })}
+                    onClick={onRegenerate}
                     data-testid='notes-ai-action-regenerate'
-                  >
-                    <AppIcon name='refresh' size={16} />
-                  </Button>
+                  />
                 ) : null}
 
-                <Button
-                  type='text'
-                  className={styles.action}
+                <IconButton
+                  icon={<AppIcon name='text-replace' size={16} />}
+                  label={t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })}
+                  title={t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })}
                   disabled={!selection?.range}
                   onClick={() => selection && onReplace(selection, visible)}
-                  aria-label={t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })}
-                  title={t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })}
                   data-testid='notes-ai-action-replace'
-                >
-                  <AppIcon name='text-replace' size={16} />
-                </Button>
+                />
 
-                <Button
-                  type='text'
-                  className={styles.action}
-                  onClick={() => onInsertAfter(selection, visible)}
-                  aria-label={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}
+                <IconButton
+                  icon={<AppIcon name='insert-below' size={16} />}
+                  label={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}
                   title={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}
+                  onClick={() => onInsertAfter(selection, visible)}
                   data-testid='notes-ai-action-insert'
-                >
-                  <AppIcon name='insert-below' size={16} />
-                </Button>
+                />
               </div>
             ) : null
           }

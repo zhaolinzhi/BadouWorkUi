@@ -20,7 +20,7 @@
  * 文案一律走 `t('settings.*')`；`defaultValue` 用英文，与同微应用其余组件一致
  * （独立运行模式接管不到 shell 的 i18n 单例时，兜底也是英文，不会中英混排）。
  */
-import { AiMessageList, AiSendBox, AppIcon, cx, findAiModelOptionByModelName } from '@aionui/ui';
+import { AiMessageList, AiSendBox, AppIcon, IconButton, cx, findAiModelOptionByModelName } from '@aionui/ui';
 import { Button, Message } from '@arco-design/web-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -93,7 +93,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
   const [messageApi, messageContext] = Message.useMessage({ maxCount: 3 });
   const message = messageApi as Required<typeof messageApi>;
 
-  const { assistantId, defaultModelName, error: assistantError } = useNotesAiAssistant();
+  const { assistantId, defaultModelName, loading: assistantLoading, error: assistantError } = useNotesAiAssistant();
   const {
     groups: modelGroups,
     options: modelOptions,
@@ -116,7 +116,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
     setSelectedModel({ id: picked.providerId, use_model: picked.modelName });
   }, [modelOptions, defaultModelName, selectedModelKey]);
 
-  const { status, messages, turnSelections, restoring, send, abort, regenerate, reset, lastError } =
+  const { status, messages, turnSelections, restoring, send, abort, regenerate, canRegenerate, reset, lastError } =
     useNotesAiConversation<NoteSelection>({
       noteId,
       assistantId: assistantId ?? '',
@@ -258,7 +258,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
           onRegenerate={handleRegenerate}
           onReplace={handleReplace}
           onInsertAfter={handleInsertAfter}
-          canRegenerate={Boolean((msg as NotesAiListMessage).isLast)}
+          canRegenerate={canRegenerate && Boolean((msg as NotesAiListMessage).isLast)}
         />
       ),
     }),
@@ -276,16 +276,16 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
          * 没有消息时不用出现：空会话本来就没什么可丢的。
          */}
         {messages.length > 0 ? (
-          <Button
-            type='text'
+          <IconButton
             className={styles.newSessionButton}
-            onClick={handleNewSession}
-            aria-label={t('settings.notesAiWriteNewSession', { defaultValue: 'New session' })}
+            icon={<AppIcon name='new-chat' size={16} />}
+            label={t('settings.notesAiWriteNewSession', { defaultValue: 'New session' })}
             title={t('settings.notesAiWriteNewSession', { defaultValue: 'New session' })}
+            onClick={handleNewSession}
+            // 32px（default）—— 与旁边 32px 的「收起」文字按钮齐平（small 是 28px）。
+            size='default'
             data-testid='notes-ai-write-new-session'
-          >
-            <AppIcon name='new-chat' size={16} />
-          </Button>
+          />
         ) : null}
         <Button
           className={styles.collapseButton}
@@ -386,7 +386,11 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
         onSend={handleSend}
         onStop={abort}
         streaming={isStreaming}
-        sendDisabled={Boolean(assistantError) || restoring}
+        /*
+         * 助手还在加载时不能发 —— 建会话要带 assistant id，这时助手列表还没
+         * 回来，发出去会建出一条「空助手」的废会话。
+         */
+        sendDisabled={Boolean(assistantError) || assistantLoading || restoring}
         sendAriaLabel={t('settings.notesAiWriteSend', { defaultValue: 'Send' })}
         stopAriaLabel={t('settings.notesAiWriteStop', { defaultValue: 'Stop generating' })}
         placeholder={t('settings.notesAiWritePromptPlaceholder', {
@@ -405,6 +409,12 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
             }}
             loading={modelLoading}
             error={modelError}
+            /*
+             * 模型只在**建会话那一刻**生效（`conversation.create` 的 model 参数）——
+             * 会话建好之后换选择器里的模型不会改到已有会话。所以有消息之后把
+             * 下拉锁掉，并用 title 说明原因。
+             */
+            locked={messages.length > 0}
           />
         }
       />

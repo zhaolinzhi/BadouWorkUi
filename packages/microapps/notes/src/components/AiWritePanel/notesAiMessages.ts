@@ -12,6 +12,7 @@
 
 import type { AiReplyMessage, AiTextMessage } from '@aionui/ui';
 
+import { notesAiTurnIndex } from '../../hooks/notesAiTurns';
 import type { NoteSelection } from '../VditorEditor';
 
 export type NotesAiListMessage = AiTextMessage & {
@@ -92,14 +93,11 @@ export const toNotesAiListMessages = (
   turnSelections: Array<NoteSelection | null>
 ): NotesAiListMessage[] => {
   const lastIndex = messages.length - 1;
+  // 轮次序号按 user 消息计 —— 实现只有一份，在 hook 里（notesAiTurnIndex）。
+  const turnIndexes = notesAiTurnIndex(messages);
   return messages.map((message, index) => {
     const isLast = index === lastIndex;
-    /*
-     * 轮次序号 —— 消息是「用户 / 助手」交替的，助手消息在奇数位，
-     * 第 k 轮对应下标 2k+1。
-     */
-    const turnIndex = Math.floor(index / 2);
-    const selection = turnSelections[turnIndex] ?? null;
+    const selection = turnSelections[turnIndexes[index]] ?? null;
     // 最后一条：状态位每帧都变 —— 必须重建，不进缓存。
     if (isLast) return buildListMessage(message, index, true, isStreaming, selection);
     const cached = listMessageCache.get(message);

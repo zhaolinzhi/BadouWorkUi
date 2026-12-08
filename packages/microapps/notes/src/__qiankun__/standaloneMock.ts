@@ -171,6 +171,18 @@ export function mockUploadDocumentToKnowledgeBase(params: {
 const now = (): string => new Date().toISOString();
 
 /**
+ * 剥掉传输层拼在用户原文后面的**隐藏选区提示**。
+ *
+ * 提示是给模型看的（`以下是用户在笔记中选中的内容…<note_selection>…`），
+ * 假回复复述原文时必须先剥掉 —— 否则隐藏提示会原样出现在聊天气泡里。
+ */
+export const stripSelectionHint = (input: string): string => {
+  const marker = '以下是用户在笔记中选中的内容';
+  const index = input.indexOf(marker);
+  return (index === -1 ? input : input.slice(0, index)).trim();
+};
+
+/**
  * 造一份内存 bridge。方法签名与 `__qiankun__/ipc.ts` 声明的
  * `NotebooksBridge` / `NotesBridge` 严格对齐(宿主那侧由
  * `withResponseMap(fromApi*)` 完成的反序列化,这里直接产出业务对象)。
@@ -363,8 +375,11 @@ export function createStandaloneMockBridge(): {
         /*
          * 假回复：把用户问的话复述一遍，并明确标出是假数据。
          * 分两段推 —— 顺便让打字机效果在独立运行模式下也能看到。
+         *
+         * 复述前先剥掉隐藏的选区提示 —— 那是给模型看的（`<note_selection>` 那段
+         * 是传输层拼在原文后面的），复述到气泡里就是 bug。
          */
-        const chunks = ['[Mock] ', `这是独立运行模式的假回复。`, `\n\n你问的是：${input}`];
+        const chunks = ['[Mock] ', `这是独立运行模式的假回复。`, `\n\n你问的是：${stripSelectionHint(input)}`];
         chunks.forEach((content, index) => {
           setTimeout(() => {
             streamHandlers.forEach((handler) => handler({ type: 'content', conversation_id, data: { content } }));
@@ -406,14 +421,14 @@ export function createStandaloneMockBridge(): {
         ] satisfies NotesAssistant[],
     },
     get: {
-      invoke: async () => ({ defaults: { model: { mode: 'fixed', value: 'mock-model' } } }),
+      invoke: async () => ({ defaults: { model: { mode: 'fixed', value: 'gpt-4o-mini' } } }),
     },
   };
 
   const mode: ModeBridge = {
     listProviders: {
       invoke: async () =>
-        [{ id: 'mock_provider', name: '[Mock] 演示服务商', models: ['mock-model'] }] satisfies NotesProvider[],
+        [{ id: 'mock_provider', name: '[Mock] 演示服务商', models: ['gpt-4o-mini'] }] satisfies NotesProvider[],
     },
   };
 

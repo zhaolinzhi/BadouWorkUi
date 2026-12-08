@@ -428,9 +428,13 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
         try {
           const selection = window.getSelection();
           if (!selection) return false;
+          /*
+           * 先 focus 再设选区 —— 聚焦会把选区挪走（光标落到编辑器里），
+           * 反过来（先设选区后 focus）在部分浏览器里会把刚设好的选区冲掉。
+           */
+          vditor.focus();
           selection.removeAllRanges();
           selection.addRange(range);
-          vditor.focus();
           // updateValue 走 execCommand('insertHTML') —— 替换掉当前选区。
           vditor.updateValue(html);
           return true;
@@ -453,6 +457,8 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
         try {
           const selection = window.getSelection();
           if (!selection) return false;
+          // 先 focus —— 聚焦会挪动选区，得排在设选区之前（见 replaceRange）。
+          vditor.focus();
           if (range) {
             selection.removeAllRanges();
             // 折叠到选区末尾 —— insertValue 插在光标处，于是内容落在选区下面。
@@ -460,7 +466,6 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
             collapsed.collapse(false);
             selection.addRange(collapsed);
           }
-          vditor.focus();
           vditor.insertValue(html, true);
           return true;
         } catch (error) {

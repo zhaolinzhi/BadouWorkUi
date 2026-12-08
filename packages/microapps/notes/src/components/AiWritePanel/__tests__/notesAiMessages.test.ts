@@ -73,4 +73,29 @@ describe('toNotesAiListMessages 适配缓存', () => {
     expect(second[1].selection).toBe(selection);
     expect(second[1].selection).toBe(first[1].selection);
   });
+
+  it('恢复历史（thinking 与正文是两条 assistant）后，新一轮仍拿到当轮选区', () => {
+    /*
+     * 共享层 `readHistoryMessages` 会把 thinking 与正文分成两条 assistant 消息
+     * —— 历史变成 [user, assistant(thinking), assistant(text)]，3 条消息只对应
+     * 1 轮。按「下标 ÷ 2」算轮次会把第 2 轮算成第 3 轮 → 选区错位/丢失。
+     */
+    const history: Array<{ role: 'user' | 'assistant'; content: string; thinking?: string }> = [
+      { role: 'user', content: '上次问的' },
+      { role: 'assistant', content: '', thinking: '思考过程' },
+      { role: 'assistant', content: '上次的回答' },
+    ];
+    const round1: NoteSelection = { text: '第一轮选区', range: null };
+    const round2: NoteSelection = { text: '第二轮选区', range: null };
+
+    // 恢复历史后用户又问了一轮 —— 消息列表变成 5 条、2 轮。
+    const messages = [...history, { role: 'user' as const, content: '这次问的' }];
+    const list = toNotesAiListMessages(messages, true, [round1, round2]);
+
+    // 历史那轮拿第一轮的选区，新一轮拿第二轮的选区。
+    expect(list[0].selection).toBe(round1);
+    expect(list[1].selection).toBe(round1);
+    expect(list[2].selection).toBe(round1);
+    expect(list[3].selection).toBe(round2);
+  });
 });
