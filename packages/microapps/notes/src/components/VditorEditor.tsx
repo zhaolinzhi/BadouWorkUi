@@ -6,11 +6,40 @@
 
 import Vditor from 'vditor';
 import 'vditor/dist/index.css';
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useImperativeHandle, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../AppContext';
 
 type VditorTheme = 'light' | 'dark';
+
+/** 编辑器里的一段选区 —— 「AI 帮写」引用它、回填时用它。 */
+export type NoteSelection = {
+  /** 选中的纯文本。 */
+  text: string;
+  /** DOM Range —— 回填时要恢复它（AI 请求往返期间选区会丢）。 */
+  range: Range | null;
+};
+
+/**
+ * 编辑器对外的命令句柄 —— 面板通过 ref 调它做回填。
+ *
+ * 三个方法都返回 `false` 表示「做不了」（编辑器没就绪 / Range 已失效），
+ * 调用方据此提示用户，而不是静默失败。
+ */
+export type VditorEditorHandle = {
+  /**
+   * 最近一次上报的选区。
+   *
+   * 注意生命周期陷阱：用户点击面板按钮的瞬间，焦点离开编辑器，
+   * selectionchange 会把当前选区冲成 null —— 消费方必须在
+   * `onSelectionChange` 回调时快照选区，不能在提交时才调 `getSelection()`。
+   */
+  getSelection: () => NoteSelection | null;
+  /** 用 HTML 替换 Range 覆盖的内容 —— Range 已失效时返回 false。 */
+  replaceRange: (range: Range, html: string) => boolean;
+  /** 在 Range 之后插入 HTML；range 为 null 时插到当前光标处。 */
+  insertAfterRange: (range: Range | null, html: string) => boolean;
+};
 
 interface VditorEditorProps {
   value: string;
@@ -19,6 +48,8 @@ interface VditorEditorProps {
   onLeaveFirstLine?: (content: string) => void;
   theme: VditorTheme;
   placeholder?: string;
+  /** 选区变化时上报 —— 「AI 帮写」用它做「引用选区」。 */
+  onSelectionChange?: (selection: NoteSelection | null) => void;
 }
 
 /**
@@ -97,14 +128,8 @@ const estimateTipWidth = (label: string): number => {
   return width;
 };
 
-const VditorEditor: React.FC<VditorEditorProps> = ({
-  value,
-  onChange,
-  onBlur,
-  onLeaveFirstLine,
-  theme,
-  placeholder,
-}) => {
+const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((props, ref) => {
+  const { value, onChange, onBlur, onLeaveFirstLine, theme, placeholder, onSelectionChange } = props;
   const ctx = useAppContext();
   const { t } = useTranslation();
   const baseApi = ctx.baseApi;
@@ -121,6 +146,10 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
   onBlurRef.current = onBlur;
   const onLeaveFirstLineRef = useRef(onLeaveFirstLine);
   onLeaveFirstLineRef.current = onLeaveFirstLine;
+  const onSelectionChangeRef = useRef(onSelectionChange);
+  onSelectionChangeRef.current = onSelectionChange;
+  /** 最近一次选区 —— 句柄的 getSelection 读它。 */
+  const selectionRef = useRef<NoteSelection | null>(null);
   // Track whether the cursor was previously inside the first block so
   // we only fire onLeaveFirstLine on the *transition* out, not on every
   // selection change while already outside.
@@ -270,11 +299,36 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
     const handler = () => {
       const editorEl = document.getElementById(containerId);
       if (!editorEl) return;
+      const selection = window.getSelection();
+      const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+      /*
+       * 选区上报 —— 只有落在编辑器里的选区才算数（用户在别处划的选词与
+       * 帮写无关）。Range 要 clone：活的 Range 会跟着用户的输入变化，
+       * 存快照才能在回填时恢复原位置。
+       */
+      const reported =
+        range && editorEl.contains(range.startContainer) ? { text: range.toString(), range: range.cloneRange() } : null;
+      /*
+       * 去重 —— 用户每敲一键 selectionchange 都会以折叠空选区触发，不筛
+       * 的话面板会跟着逐键重渲染。首报（null ↔ 非 null 互换）必须回调。
+       */
+      const prev = selectionRef.current;
+      const same =
+        prev && reported && prev.range && reported.range
+          ? prev.text === reported.text &&
+            prev.range.startContainer === reported.range.startContainer &&
+            prev.range.endContainer === reported.range.endContainer &&
+            prev.range.startOffset === reported.range.startOffset &&
+            prev.range.endOffset === reported.range.endOffset
+          : prev === reported;
+      if (!same) {
+        selectionRef.current = reported;
+        onSelectionChangeRef.current?.(reported);
+      }
+
+      if (!range) return;
       const firstBlock = editorEl.querySelector<HTMLElement>('.vditor-reset > :first-child');
       if (!firstBlock) return;
-      const selection = window.getSelection();
-      if (!selection || selection.rangeCount === 0) return;
-      const range = selection.getRangeAt(0);
       const isInFirst = firstBlock.contains(range.startContainer);
 
       if (wasInFirstBlockRef.current && !isInFirst) {
@@ -351,7 +405,70 @@ const VditorEditor: React.FC<VditorEditorProps> = ({
     }
   }, [theme]);
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      getSelection: () => selectionRef.current,
+      replaceRange: (range: Range, html: string) => {
+        const vditor = vditorRef.current;
+        // lute 没加载完时 setValue/updateValue 会抛 —— 守门（与 readyRef 同源）。
+        if (!vditor?.vditor || !readyRef.current) return false;
+        // Range 必须属于本编辑器 —— 孤儿 Range（内容被删）或别的容器的
+        // Range 都会让替换落错位置，直接拒绝。
+        const container = document.getElementById(containerId);
+        if (!container || !container.contains(range.startContainer) || !container.contains(range.endContainer)) {
+          return false;
+        }
+        try {
+          const selection = window.getSelection();
+          if (!selection) return false;
+          selection.removeAllRanges();
+          selection.addRange(range);
+          vditor.focus();
+          // updateValue 走 execCommand('insertHTML') —— 替换掉当前选区。
+          vditor.updateValue(html);
+          return true;
+        } catch (error) {
+          console.error('[Vditor] replaceRange failed:', error);
+          return false;
+        }
+      },
+      insertAfterRange: (range: Range | null, html: string) => {
+        const vditor = vditorRef.current;
+        if (!vditor?.vditor || !readyRef.current) return false;
+        // range 为 null 时插到当前光标处，无需校验归属；否则同样要求
+        // Range 活在本编辑器里。
+        if (range) {
+          const container = document.getElementById(containerId);
+          if (!container || !container.contains(range.startContainer) || !container.contains(range.endContainer)) {
+            return false;
+          }
+        }
+        try {
+          const selection = window.getSelection();
+          if (!selection) return false;
+          if (range) {
+            selection.removeAllRanges();
+            // 折叠到选区末尾 —— insertValue 插在光标处，于是内容落在选区下面。
+            const collapsed = range.cloneRange();
+            collapsed.collapse(false);
+            selection.addRange(collapsed);
+          }
+          vditor.focus();
+          vditor.insertValue(html, true);
+          return true;
+        } catch (error) {
+          console.error('[Vditor] insertAfterRange failed:', error);
+          return false;
+        }
+      },
+    }),
+    [containerId]
+  );
+
   return <div id={containerId} className='h-full w-full' />;
-};
+});
+
+VditorEditor.displayName = 'VditorEditor';
 
 export default VditorEditor;

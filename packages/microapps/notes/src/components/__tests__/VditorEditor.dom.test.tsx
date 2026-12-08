@@ -15,7 +15,7 @@
  */
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { render, waitFor, act } from '@testing-library/react';
 
 /** Vditor 的 upload 配置 —— 只列本组用例关心的字段。 */
 type VditorUploadOptions = {
@@ -26,13 +26,15 @@ type VditorUploadOptions = {
   error: (responseText: string) => void;
 };
 
-type CapturedOptions = { upload: VditorUploadOptions };
+type CapturedOptions = { upload: VditorUploadOptions; after?: () => void };
 
-const { captured, tipShow, tipHide, insertValue } = vi.hoisted(() => ({
+const { captured, tipShow, tipHide, insertValue, updateValue, focus } = vi.hoisted(() => ({
   captured: [] as CapturedOptions[],
   tipShow: vi.fn(),
   tipHide: vi.fn(),
   insertValue: vi.fn(),
+  updateValue: vi.fn(),
+  focus: vi.fn(),
 }));
 
 vi.mock('vditor', () => {
@@ -40,12 +42,18 @@ vi.mock('vditor', () => {
     options: CapturedOptions;
     vditor = { tip: { show: tipShow, hide: tipHide }, upload: {} as Record<string, unknown> };
     insertValue = insertValue;
+    updateValue = updateValue;
+    focus = focus;
     setTheme = vi.fn();
     getValue = () => '';
     setValue = vi.fn();
     constructor(_id: string, options: CapturedOptions) {
       this.options = options;
       captured.push(options);
+      // 真实的 Vditor 在 lute 加载完后才调 `after`(异步) —— 组件靠它把
+      // readyRef 置真。这里用微任务模拟异步,否则组件的 `after` 回调还在
+      // 引用尚未初始化的 `vditor` 常量(TDZ)。
+      queueMicrotask(() => options.after?.());
     }
     destroy() {
       /* noop */
@@ -60,7 +68,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-import VditorEditor from '../VditorEditor';
+import VditorEditor, { type VditorEditorHandle } from '../VditorEditor';
 import { AppContext } from '../../AppContext';
 import type { MicroAppProps } from '@renderer/micro-app/types';
 
@@ -87,6 +95,38 @@ const renderEditor = () =>
       <VditorEditor value='' onChange={() => {}} theme='light' />
     </AppContext.Provider>
   );
+
+/** 渲染带 ref 的编辑器,返回句柄与 RTL 管理的容器(卸载时自动清理)。 */
+const renderEditorWithHandle = () => {
+  const handleRef = React.createRef<VditorEditorHandle>();
+  const view = render(
+    <AppContext.Provider value={context}>
+      <VditorEditor ref={handleRef} value='' onChange={() => {}} theme='light' />
+    </AppContext.Provider>
+  );
+  return { handleRef, container: view.container };
+};
+
+/** 在编辑器容器里造一个 <p>,把当前选区对准它并派发 selectionchange。 */
+const selectInsideEditor = (container: HTMLElement, text: string) => {
+  // 组件只渲染一个根 div,选区必须落在它里面才算数。
+  const editorEl = container.firstElementChild as HTMLElement;
+  const paragraph = document.createElement('p');
+  paragraph.textContent = text;
+  editorEl.appendChild(paragraph);
+  const range = document.createRange();
+  range.selectNodeContents(paragraph);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  document.dispatchEvent(new Event('selectionchange'));
+  return range;
+};
+
+/** 冲一次微任务,让 mock 的 after(queueMicrotask 异步调)把 readyRef 置真。 */
+const flushReadiness = async () => {
+  await act(async () => {});
+};
 
 describe('VditorEditor 图片上传', () => {
   beforeEach(() => {
@@ -133,5 +173,140 @@ describe('VditorEditor 图片上传', () => {
 
     expect(tipHide).toHaveBeenCalled();
     expect(tipShow).toHaveBeenCalledWith('404 Not Found');
+  });
+});
+
+describe('VditorEditor 选区上报与回填句柄', () => {
+  beforeEach(() => {
+    captured.length = 0;
+    vi.clearAllMocks();
+    window.getSelection()?.removeAllRanges();
+  });
+
+  it('选区变化时上报选中的文字与 Range', async () => {
+    const onSelectionChange = vi.fn();
+    const { container } = render(
+      <AppContext.Provider value={context}>
+        <VditorEditor value='' onChange={vi.fn()} theme='light' onSelectionChange={onSelectionChange} />
+      </AppContext.Provider>
+    );
+
+    selectInsideEditor(container, '被选中的文字');
+
+    await waitFor(() => {
+      expect(onSelectionChange).toHaveBeenCalled();
+    });
+    const payload = onSelectionChange.mock.calls.at(-1)?.[0] as { text: string; range: Range | null } | null;
+    expect(payload?.text).toContain('被选中的文字');
+    expect(payload?.range).toBeTruthy();
+  });
+
+  it('选区从编辑器里移出去时上报 null(首报 null 不回调)', async () => {
+    const onSelectionChange = vi.fn();
+    const { container } = render(
+      <AppContext.Provider value={context}>
+        <VditorEditor value='' onChange={vi.fn()} theme='light' onSelectionChange={onSelectionChange} />
+      </AppContext.Provider>
+    );
+
+    // 初始 selectionRef 就是 null,编辑器外的选区等于「无变化」——去重后
+    // 不该回调;面板本来就知道现在没有选区。
+    const outside = document.createElement('p');
+    outside.textContent = '编辑器之外的文字';
+    // 挂在 render 返回的 container 里(编辑器根之外) —— RTL 卸载时自动清理,
+    // 不会污染 document.body。
+    container.appendChild(outside);
+    const outsideRange = document.createRange();
+    outsideRange.selectNodeContents(outside);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(outsideRange);
+    document.dispatchEvent(new Event('selectionchange'));
+    expect(onSelectionChange).not.toHaveBeenCalled();
+
+    // 先在编辑器里选中,再移出去 —— null ↔ 非 null 互换必须上报。
+    selectInsideEditor(container, '被选中的文字');
+    await waitFor(() => expect(onSelectionChange).toHaveBeenCalledTimes(1));
+
+    selection?.removeAllRanges();
+    selection?.addRange(outsideRange);
+    document.dispatchEvent(new Event('selectionchange'));
+    expect(onSelectionChange).toHaveBeenCalledTimes(2);
+    expect(onSelectionChange.mock.calls[1]?.[0]).toBeNull();
+  });
+
+  it('同一选区重复触发不重复上报', async () => {
+    const onSelectionChange = vi.fn();
+    const { container } = render(
+      <AppContext.Provider value={context}>
+        <VditorEditor value='' onChange={vi.fn()} theme='light' onSelectionChange={onSelectionChange} />
+      </AppContext.Provider>
+    );
+
+    selectInsideEditor(container, '被选中的文字');
+    await waitFor(() => expect(onSelectionChange).toHaveBeenCalledTimes(1));
+
+    // 边界完全相同的选区再触发两次 —— 面板不该跟着逐次重渲染。
+    document.dispatchEvent(new Event('selectionchange'));
+    document.dispatchEvent(new Event('selectionchange'));
+    expect(onSelectionChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('编辑器未就绪时句柄方法直接返回 false', () => {
+    const { handleRef, container } = renderEditorWithHandle();
+    // ref 在 commit 阶段就已挂上,但 mock 的 after 走 queueMicrotask,
+    // 此刻同步代码里 readyRef 还是 false。
+    expect(handleRef.current).toBeTruthy();
+    // Range 必须是编辑器容器内的合法 Range —— 这样唯一能拒绝它的就是
+    // readyRef 守卫(用 detached Range 的话 contains 校验也会拒,测不出守卫)。
+    const range = document.createRange();
+    range.selectNodeContents(container.firstElementChild as HTMLElement);
+    expect(handleRef.current?.replaceRange(range, '<p>x</p>')).toBe(false);
+    expect(handleRef.current?.insertAfterRange(range, '<p>x</p>')).toBe(false);
+    expect(updateValue).not.toHaveBeenCalled();
+    expect(insertValue).not.toHaveBeenCalled();
+  });
+
+  it('孤儿 Range(不在文档里)时句柄返回 false', async () => {
+    const { handleRef } = renderEditorWithHandle();
+    await flushReadiness();
+
+    // detached div 没挂进 DOM —— Range 是孤儿,必须被拒绝。
+    const detached = document.createElement('div');
+    detached.textContent = '已脱离文档';
+    const range = document.createRange();
+    range.selectNodeContents(detached);
+    expect(handleRef.current?.replaceRange(range, '<p>x</p>')).toBe(false);
+    expect(handleRef.current?.insertAfterRange(range, '<p>x</p>')).toBe(false);
+    expect(updateValue).not.toHaveBeenCalled();
+    expect(insertValue).not.toHaveBeenCalled();
+  });
+
+  it('就绪后 replaceRange 用 HTML 替换选区内容', async () => {
+    const { handleRef, container } = renderEditorWithHandle();
+    await flushReadiness();
+
+    const range = selectInsideEditor(container, '被选中的文字');
+    expect(handleRef.current?.replaceRange(range, '<p>替换后的内容</p>')).toBe(true);
+    expect(updateValue).toHaveBeenCalledWith('<p>替换后的内容</p>');
+  });
+
+  it('就绪后 insertAfterRange 折叠到选区末尾插入', async () => {
+    const { handleRef, container } = renderEditorWithHandle();
+    await flushReadiness();
+
+    const range = selectInsideEditor(container, '被选中的文字');
+    expect(handleRef.current?.insertAfterRange(range, '<p>插入的内容</p>')).toBe(true);
+    expect(insertValue).toHaveBeenCalledWith('<p>插入的内容</p>', true);
+  });
+
+  it('getSelection 返回最近一次上报的选区', async () => {
+    const { handleRef, container } = renderEditorWithHandle();
+    await flushReadiness();
+
+    selectInsideEditor(container, '被选中的文字');
+    const selection = handleRef.current?.getSelection();
+    expect(selection?.text).toContain('被选中的文字');
+    expect(selection?.range).toBeTruthy();
   });
 });
