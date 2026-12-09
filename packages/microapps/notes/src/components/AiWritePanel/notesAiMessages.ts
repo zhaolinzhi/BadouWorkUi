@@ -12,8 +12,8 @@
 
 import type { AiReplyMessage, AiTextMessage } from '@aionui/ui';
 
+import type { NotesAiTurnSelection } from '../../hooks/notesAiSelection';
 import { notesAiTurnIndex } from '../../hooks/notesAiTurns';
-import type { NoteSelection } from '../VditorEditor';
 
 export type NotesAiListMessage = AiTextMessage & {
   /** 列表容器的分发类型 —— 帮写只有「正文 + 思考」这一种。 */
@@ -34,8 +34,11 @@ export type NotesAiListMessage = AiTextMessage & {
   streaming: boolean;
   /** 正在生成、但一个字都还没收到 —— 显示「正在生成回答…」。 */
   loading: boolean;
-  /** 这一轮发问时引用的选区 —— 「替换选中内容 / 插入下方」要用。 */
-  selection: NoteSelection | null;
+  /**
+   * 这一轮引用的选区 —— 消息流里要显示「引用了哪一段」，
+   * 「替换选中内容 / 插入下方」也要用它（`range` 只有会话内才有）。
+   */
+  selection: NotesAiTurnSelection | null;
   /** 是否最后一条消息 —— 「重新生成」只在这里出现。 */
   isLast: boolean;
 };
@@ -62,7 +65,7 @@ const buildListMessage = (
   index: number,
   isLast: boolean,
   isStreaming: boolean,
-  selection: NoteSelection | null
+  selection: NotesAiTurnSelection | null
 ): NotesAiListMessage => ({
   id: `notes-ai-${index}`,
   type: 'text',
@@ -90,7 +93,7 @@ const buildListMessage = (
 export const toNotesAiListMessages = (
   messages: AiReplyMessage[],
   isStreaming: boolean,
-  turnSelections: Array<NoteSelection | null>
+  turnSelections: Array<NotesAiTurnSelection | null>
 ): NotesAiListMessage[] => {
   const lastIndex = messages.length - 1;
   // 轮次序号按 user 消息计 —— 实现只有一份，在 hook 里（notesAiTurnIndex）。

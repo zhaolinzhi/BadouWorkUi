@@ -94,6 +94,7 @@ vi.mock('../../../hooks/useNotesAiModelOptions', () => ({
 }));
 
 import AiWritePanel from '../index';
+import styles from '../AiWriteTurn.module.css';
 
 const renderPanel = (props: Partial<React.ComponentProps<typeof AiWritePanel>> = {}) => {
   const onQuoteConsumed = props.onQuoteConsumed ?? vi.fn();
@@ -113,6 +114,43 @@ const renderPanel = (props: Partial<React.ComponentProps<typeof AiWritePanel>> =
 
 const typeQuestion = (text: string) => {
   fireEvent.change(screen.getByTestId('ai-send-box-input'), { target: { value: text } });
+};
+
+/**
+ * 把引用块的「几何」stub 成指定值。
+ *
+ * jsdom 没有布局 —— `scrollHeight` / `clientHeight` 恒为 0，量不出「装不装得下
+ * 三行」。这里只对引用原文那个元素（`notes-ai-quote-text`）改这两个属性，其余元素
+ * 不受影响。
+ *
+ * @param geometry 内容高度（scrollHeight）与三行高度（clientHeight）
+ * @returns 还原函数
+ */
+const isQuoteText = (target: unknown): boolean =>
+  target instanceof Element && target.getAttribute('data-testid') === 'notes-ai-quote-text';
+
+const stubQuoteGeometry = (geometry: { scrollHeight: number; clientHeight: number }): (() => void) => {
+  const proto = Element.prototype as unknown as Record<string, PropertyDescriptor | undefined>;
+  const originalScroll = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
+  const originalClient = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
+  Object.defineProperty(Element.prototype, 'scrollHeight', {
+    configurable: true,
+    get(this: Element) {
+      return isQuoteText(this) ? geometry.scrollHeight : ((originalScroll?.get?.call(this) as number) ?? 0);
+    },
+  });
+  Object.defineProperty(Element.prototype, 'clientHeight', {
+    configurable: true,
+    get(this: Element) {
+      return isQuoteText(this) ? geometry.clientHeight : ((originalClient?.get?.call(this) as number) ?? 0);
+    },
+  });
+  return () => {
+    if (originalScroll) Object.defineProperty(Element.prototype, 'scrollHeight', originalScroll);
+    else delete (Element.prototype as unknown as Record<string, unknown>).scrollHeight;
+    if (originalClient) Object.defineProperty(Element.prototype, 'clientHeight', originalClient);
+    else delete (Element.prototype as unknown as Record<string, unknown>).clientHeight;
+  };
 };
 
 describe('AI 帮写面板', () => {
@@ -341,6 +379,131 @@ describe('AI 帮写面板', () => {
 
     const sendButton = screen.getByTestId('ai-send-box-send') as HTMLButtonElement;
     expect(sendButton.disabled).toBe(false);
+  });
+
+  it('用户这一轮引用了哪一段 —— 显示在气泡下方的引用块里', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    chatState.turnSelections = [{ text: '让资料沉淀与内容创作形成闭环', range: null }];
+    renderPanel();
+
+    const quote = screen.getByTestId('notes-ai-quote');
+    expect(quote).toBeTruthy();
+    expect(screen.getByTestId('notes-ai-quote-text').textContent).toBe('让资料沉淀与内容创作形成闭环');
+    // 标签也在（设计稿的「已引用所选文字」）。
+    expect(screen.getByText('settings.notesAiWriteQuotedLabel')).toBeTruthy();
+  });
+
+  it('没有引用的轮次不显示引用块', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    chatState.turnSelections = [null];
+    renderPanel();
+
+    expect(screen.queryByTestId('notes-ai-quote')).toBeNull();
+  });
+
+  it('长引用折叠显示，可以展开', () => {
+    /*
+     * jsdom 没有布局 —— 引用块「装不装得下三行」量不出来。
+     * 这里把几何量 stub 成「内容 200px、三行 60px」，模拟真的溢出。
+     */
+    const restore = stubQuoteGeometry({ scrollHeight: 200, clientHeight: 60 });
+    try {
+      const longQuote = '长'.repeat(80);
+      chatState.messages = [
+        { role: 'user', content: '帮我润色' },
+        { role: 'assistant', content: '润色好的内容' },
+      ];
+      chatState.turnSelections = [{ text: longQuote, range: null }];
+      renderPanel();
+
+      const toggle = screen.getByTestId('notes-ai-quote-toggle');
+      expect(toggle.textContent).toBe('settings.notesAiWriteQuotedExpand');
+      // 折叠态是叠加：基础排版（quoteText）与 clamp 同时在 —— 不是二选一。
+      const classes = screen.getByTestId('notes-ai-quote-text').className.split(' ');
+      expect(classes).toContain(styles.quoteText);
+      expect(classes).toContain(styles.quoteTextClamped);
+
+      fireEvent.click(toggle);
+      expect(screen.getByTestId('notes-ai-quote-toggle').textContent).toBe('settings.notesAiWriteQuotedCollapse');
+      const expanded = screen.getByTestId('notes-ai-quote-text').className.split(' ');
+      expect(expanded).not.toContain(styles.quoteTextClamped);
+      expect(expanded).toContain(styles.quoteText);
+    } finally {
+      restore();
+    }
+  });
+
+  it('引用没溢出三行时不显示「展开」按钮', () => {
+    /*
+     * 文字**够长**（按字符数启发式会判「长」），但量出来装得下三行 ——
+     * 这时不该给一个点了没反应的「展开」。
+     */
+    const restore = stubQuoteGeometry({ scrollHeight: 40, clientHeight: 60 });
+    try {
+      chatState.messages = [
+        { role: 'user', content: '帮我润色' },
+        { role: 'assistant', content: '润色好的内容' },
+      ];
+      chatState.turnSelections = [{ text: '长'.repeat(80), range: null }];
+      renderPanel();
+
+      expect(screen.getByTestId('notes-ai-quote-text')).toBeTruthy();
+      expect(screen.queryByTestId('notes-ai-quote-toggle')).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('引用块只出现在用户轮次 —— AI 回复轮次里没有', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    chatState.turnSelections = [{ text: '被选中的原文', range: null }];
+    renderPanel();
+
+    // 整条消息流只有一个引用块。
+    expect(screen.getAllByTestId('notes-ai-quote')).toHaveLength(1);
+    // AI 回复那一轮里没有。
+    const aiTurn = screen.getByTestId('notes-ai-turn-1');
+    expect(aiTurn.querySelector('[data-testid="notes-ai-quote"]')).toBeNull();
+  });
+
+  it('没有 Range 时「插入下方」禁用，悬浮提示没有可插入的位置', async () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    // 历史轮次拿不回 Range（后端不存）—— 没有可插入的位置。
+    chatState.turnSelections = [{ text: '被选中的原文', range: null }];
+    renderPanel();
+
+    const insertButton = screen.getByTestId('notes-ai-action-insert') as HTMLButtonElement;
+    expect(insertButton.disabled).toBe(true);
+
+    fireEvent.mouseOver(insertButton);
+    expect(await screen.findByText('settings.notesAiWriteInsertUnavailable')).toBeTruthy();
+  });
+
+  it('有 Range 时「插入下方」可用，悬浮提示恢复为操作名', async () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    chatState.turnSelections = [{ text: '被选中的原文', range: document.createRange() }];
+    renderPanel();
+
+    const insertButton = screen.getByTestId('notes-ai-action-insert') as HTMLButtonElement;
+    expect(insertButton.disabled).toBe(false);
+
+    fireEvent.mouseOver(insertButton);
+    expect(await screen.findByText('settings.notesAiWriteInsert')).toBeTruthy();
   });
 
   it('没有可重发的问题时不显示「重新生成」', () => {

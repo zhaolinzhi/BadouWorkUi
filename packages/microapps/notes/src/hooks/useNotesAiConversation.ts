@@ -27,6 +27,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ipcBridge, type NotesConversationStreamEvent } from '../__qiankun__/ipc';
+import { buildNoteSelectionHint, parseNoteSelectionHint, type NotesAiTurnSelection } from './notesAiSelection';
 import { notesAiTurnCount } from './notesAiTurns';
 
 /**
@@ -36,12 +37,11 @@ import { notesAiTurnCount } from './notesAiTurns';
 export { notesAiTurnCount, notesAiTurnIndex } from './notesAiTurns';
 
 /**
- * 选区载荷 —— 面板传自己的类型，hook 只要求它带 `text`（拼提示用）。
- *
- * 面板传的是 `{ text, range }`：`range` 只有面板自己用得到（回填编辑器），
- * hook 不解释它，只是原样存下来、按轮次对齐返回。
+ * 引用契约的公开出口 —— 实现只有一份（`notesAiSelection.ts`），这里转出去，
+ * 调用方不必知道它住在哪个文件。
  */
-export type NotesAiSelectionLike = { text: string };
+export { buildNoteSelectionHint, parseNoteSelectionHint } from './notesAiSelection';
+export type { NotesAiTurnSelection } from './notesAiSelection';
 
 export type UseNotesAiConversationOptions = {
   /** 笔记 id —— 每条笔记一条会话。 */
@@ -54,11 +54,16 @@ export type UseNotesAiConversationOptions = {
   locale?: string;
 };
 
-export type UseNotesAiConversationResult<TSelection extends NotesAiSelectionLike> = {
+export type UseNotesAiConversationResult = {
   status: AiReplyStatus;
   messages: AiReplyMessage[];
-  /** 每一轮发问时用的选区 —— 与消息列表里的轮次一一对应。 */
-  turnSelections: Array<TSelection | null>;
+  /**
+   * 每一轮引用的选区 —— 与消息列表里的轮次一一对应。
+   *
+   * `text` 一定有（恢复历史时从后端存的原文里剥出来）；`range` 只有会话内
+   * 才有（后端不存 Range），界面据此禁用「替换选中内容」这类回填操作。
+   */
+  turnSelections: Array<NotesAiTurnSelection | null>;
   /** 历史恢复是否还在进行 —— 恢复期间不能发问（否则会被恢复覆盖）。 */
   restoring: boolean;
   /**
@@ -67,7 +72,7 @@ export type UseNotesAiConversationResult<TSelection extends NotesAiSelectionLike
    * 返回的 Promise 要等这一轮的 `finish` 帧到了才 resolve（传输层里是
    * `await finished`），不是「请求已发出」就回来 —— 面板别拿它当「已送达」。
    */
-  send: (question: string, selection?: TSelection | null) => Promise<void>;
+  send: (question: string, selection?: NotesAiTurnSelection | null) => Promise<void>;
   abort: () => void;
   /**
    * 重新生成最后一轮 —— 重发**最后一问**（沿用那一轮的选区）。
@@ -111,59 +116,25 @@ const clearStoredConversationId = (noteId: string): void => {
 };
 
 /**
- * 拼出「引用选区」的隐藏提示。
- *
- * 给模型看的，不是给用户看的 —— 它被追加到用户消息正文末尾，气泡里显示的
- * 仍是用户原话（与问知识库的 `buildKbTailHint` 同一套路）。
- *
- * 选区为空时返回 `null` —— 调用方据此不改用户原文。
- */
-export const buildNoteSelectionHint = (selection: { text: string } | null | undefined): string | null => {
-  const text = selection?.text?.trim();
-  if (!text) return null;
-  return [
-    '',
-    '以下是用户在笔记中选中的内容（本次任务的处理对象）：',
-    '<note_selection>',
-    text,
-    '</note_selection>',
-    '请基于这段选中的内容完成任务；用户的问题与选区无关时，以用户的问题为准。',
-  ].join('\n');
-};
-
-/**
  * 「AI 帮写」的会话 hook。
  *
- * **泛型约定（M-7）**：`TSelection` 是「本轮引用选区」的形状，面板传的是
- * `{ text, range }`（`range` 只有面板自己用得到）。这个泛型**推不出来** ——
- * options 里没有它的位置，TypeScript 只能落到约束 `NotesAiSelectionLike`，
- * 于是 `turnSelections` 的类型会退化成「只有 text」，面板侧就拿不到 `range`
- * （回填编辑器要用）。所以**调用方必须显式写**：
- *
- * ```ts
- * const { messages, turnSelections } = useNotesAiConversation<NoteSelection>({
- *   noteId,
- *   assistantId,
- * });
- * ```
- *
- * 之所以不把泛型参数塞进 options（`{ selection?: { type: TSelection } }` 这类
- * 「phantom type」写法）：那会让 options 的形状随泛型变化，调用处还得额外
- * 造一个值才能推断出来 —— 比直接写泛型参数更绕。
+ * **引用选区的形状**统一为 {@link NotesAiTurnSelection}（`{ text, range? }`）：
+ * 会话内由面板传 `{ text, range }`，恢复历史时从后端存的原文里剥出 `{ text }`
+ * —— 后端不存 Range，历史轮次的回填操作因此不可用（界面据此禁用）。
  */
-export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>({
+export const useNotesAiConversation = ({
   noteId,
   assistantId,
   model,
   locale,
-}: UseNotesAiConversationOptions): UseNotesAiConversationResult<TSelection> => {
+}: UseNotesAiConversationOptions): UseNotesAiConversationResult => {
   /** 当前会话 id —— 没有就现建。 */
   const conversationIdRef = useRef<string | null>(null);
   /** 本轮要发给模型的选区 —— 发问时写入，传输层拼提示时读。 */
-  const pendingSelectionRef = useRef<TSelection | null>(null);
+  const pendingSelectionRef = useRef<NotesAiTurnSelection | null>(null);
   /** 每一轮的选区 —— 与消息列表的轮次对齐（回填编辑器时要用）。 */
-  const [turnSelections, setTurnSelections] = useState<Array<TSelection | null>>([]);
-  const turnSelectionsRef = useRef<Array<TSelection | null>>([]);
+  const [turnSelections, setTurnSelections] = useState<Array<NotesAiTurnSelection | null>>([]);
+  const turnSelectionsRef = useRef<Array<NotesAiTurnSelection | null>>([]);
   const [restoring, setRestoring] = useState(true);
   const restoringRef = useRef(true);
   /**
@@ -176,7 +147,7 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
   /** 最新消息列表 —— 「重新生成」要按它截断。 */
   const messagesRef = useRef<AiReplyMessage[]>([]);
 
-  const setTurnSelectionsBoth = useCallback((next: Array<TSelection | null>) => {
+  const setTurnSelectionsBoth = useCallback((next: Array<NotesAiTurnSelection | null>) => {
     turnSelectionsRef.current = next;
     setTurnSelections(next);
   }, []);
@@ -304,18 +275,43 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
         if (cancelled) return;
         const messages = readHistoryMessages(page);
         if (messages.length > 0) {
-          replaceMessages(messages);
           /*
-           * 历史里的轮次没有选区快照 —— 按**轮次数**补等长空位（后端可能只
-           * 持久化了半截轮），轮次才对得上。轮次数 = user 消息数
-           * （`notesAiTurnCount` —— 与适配层同一份实现，见上面的契约说明）。
+           * 后端持久化的是**发出去的完整原文** —— 里面夹着给模型看的隐藏提示
+           * （`<note_selection>…</note_selection>`）。直接显示会把内部提示露到
+           * 界面上，所以这里剥掉它；同时那段提示里正好带着这一轮引用的原文，
+           * 剥出来就得到「这一轮引用了哪一段」（刷新后也能显示）。
+           *
+           * 注意：**重新生成**重发的是剥掉提示后的问题，引用原文由传输层重新
+           * 拼上（见下面的 `pendingSelectionRef`）—— 模型看到的上下文与原来一致。
            */
-          setTurnSelectionsBoth(Array.from({ length: notesAiTurnCount(messages) }, () => null));
+          const restoredSelections: Array<NotesAiTurnSelection | null> = [];
+          const restored: AiReplyMessage[] = [];
+          for (const message of messages) {
+            if (message.role !== 'user') {
+              restored.push(message);
+              continue;
+            }
+            const { question, selection } = parseNoteSelectionHint(message.content);
+            restoredSelections.push(selection ? { text: selection } : null);
+            restored.push({ ...message, content: question });
+          }
+          replaceMessages(restored);
+          /*
+           * 每一轮补一个选区位 —— 轮次数 = user 消息数（`notesAiTurnCount` ——
+           * 与适配层同一份实现，见上面的契约说明）。后端可能只持久化了半截轮，
+           * 所以按 user 消息数补位，而不是按消息总数。
+           */
+          setTurnSelectionsBoth(
+            Array.from({ length: notesAiTurnCount(restored) }, (_, index) => restoredSelections[index] ?? null)
+          );
           /*
            * 记住最后一问 —— 共享层的 `lastQuestionRef` 只在发送时赋值，恢复历史
            * 不碰它。没有这一步，刷新后点「重新生成」是死按钮。
+           *
+           * 存的是**剥掉提示后的问题** —— 引用原文在「重新生成」时由传输层重新
+           * 拼上去（那一轮的选区位里有它）。
            */
-          const lastUser = messages.toReversed().find((m) => m.role === 'user');
+          const lastUser = restored.toReversed().find((m) => m.role === 'user');
           lastQuestionRef.current = lastUser?.content ?? null;
           setCanRegenerate(Boolean(lastQuestionRef.current));
         }
@@ -339,7 +335,7 @@ export const useNotesAiConversation = <TSelection extends NotesAiSelectionLike>(
    * `await finished`），不是「请求已发出」就回来 —— 面板跟进完成时别只看它。
    */
   const send = useCallback(
-    async (question: string, selection?: TSelection | null) => {
+    async (question: string, selection?: NotesAiTurnSelection | null) => {
       // 空白问题直接 return —— 与共享层 `useAiReply` 的准入条件对齐，
       // 否则选区会先推进 turnSelections 而消息轮次没变，回填错位。
       if (!question.trim()) return;

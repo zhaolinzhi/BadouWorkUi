@@ -18,6 +18,59 @@
   white-space: pre-wrap;
 }
 
+/*
+ * 引用块 —— 用户这一轮引用了哪一段文字，显示在气泡下方。
+ *
+ * 形态对齐设计稿的「已引用所选文字 + 引用卡片」：标签是次要文字，引用原文
+ * 放在浅灰底里。靠右对齐 —— 跟用户气泡同一侧。
+ */
+.quote {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--notes-search-bg);
+}
+
+.quoteLabel {
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+.quoteText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--notes-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/*
+ * 长引用只留三行 —— 「展开」按钮把它放回原样。
+ *
+ * 这条规则是**叠加**在 `.quoteText` 上的（不是二选一）：字体、行高、颜色、
+ * 换行都还在 `.quoteText` 里，这里只管截断。
+ */
+.quoteTextClamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.quoteToggle {
+  align-self: flex-start !important;
+  height: 20px !important;
+  padding: 0 !important;
+  font-size: 12px !important;
+  color: var(--notes-muted) !important;
+}
+
 .identity {
   display: flex;
   align-items: center;

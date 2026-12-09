@@ -34,6 +34,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotesAiAssistant } from '../../hooks/useNotesAiAssistant';
 import { useNotesAiConversation } from '../../hooks/useNotesAiConversation';
+import type { NotesAiTurnSelection } from '../../hooks/notesAiSelection';
 import { useNotesAiModelOptions } from '../../hooks/useNotesAiModelOptions';
 import type { NoteSelection, VditorEditorHandle } from '../VditorEditor';
 import AiWriteModelSelect from './AiWriteModelSelect';
@@ -125,7 +126,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
   }, [modelOptions, defaultModelName, selectedModelKey]);
 
   const { status, messages, turnSelections, restoring, send, abort, regenerate, canRegenerate, reset, lastError } =
-    useNotesAiConversation<NoteSelection>({
+    useNotesAiConversation({
       noteId,
       assistantId: assistantId ?? '',
       model: selectedModel ?? undefined,
@@ -202,7 +203,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
 
   /** 用 AI 的正文替换选中的内容。 */
   const handleReplace = useCallback(
-    (selectionToReplace: NoteSelection, text: string) => {
+    (selectionToReplace: NotesAiTurnSelection, text: string) => {
       const range = selectionToReplace.range;
       if (!range) return;
       let html: string;
@@ -224,7 +225,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
 
   /** 把 AI 的正文插到选区下面。 */
   const handleInsertAfter = useCallback(
-    (selectionToInsert: NoteSelection | null, text: string) => {
+    (selectionToInsert: NotesAiTurnSelection | null, text: string) => {
       let html: string;
       try {
         html = renderMarkdownHtml(text);

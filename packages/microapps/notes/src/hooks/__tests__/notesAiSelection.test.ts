@@ -1,0 +1,72 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * 「AI 帮写」的引用提示契约 —— build 与 parse 必须对得上。
+ *
+ * 这份提示是**给模型看的**：发问时它被追加到用户消息正文末尾，界面上不能露出。
+ * 后端持久化的是发出去的完整原文，所以刷新恢复历史时必须能把它**剥回来** ——
+ * 剥出来的原文正好让历史轮次也能显示「引用了哪一段」。
+ */
+import { describe, expect, it } from 'vitest';
+
+import { buildNoteSelectionHint, parseNoteSelectionHint } from '../notesAiSelection';
+
+describe('引用提示', () => {
+  it('没有选区时不拼提示', () => {
+    expect(buildNoteSelectionHint(null)).toBeNull();
+    expect(buildNoteSelectionHint({ text: '   ' })).toBeNull();
+  });
+
+  it('拼出的提示里带着选区原文', () => {
+    const hint = buildNoteSelectionHint({ text: '被选中的原文' });
+    expect(hint).toContain('<note_selection>');
+    expect(hint).toContain('被选中的原文');
+    expect(hint).toContain('</note_selection>');
+  });
+
+  it('解析回来：问题与引用原文各自归位', () => {
+    const hint = buildNoteSelectionHint({ text: '被选中的原文' }) ?? '';
+    const parsed = parseNoteSelectionHint(`帮我润色这段话${hint}`);
+
+    expect(parsed.question).toBe('帮我润色这段话');
+    expect(parsed.selection).toBe('被选中的原文');
+  });
+
+  it('没有提示的普通消息原样返回', () => {
+    const parsed = parseNoteSelectionHint('帮我润色这段话');
+
+    expect(parsed.question).toBe('帮我润色这段话');
+    expect(parsed.selection).toBeNull();
+  });
+
+  it('多行选区也能原样解析回来', () => {
+    const selection = '第一行\n第二行\n第三行';
+    const hint = buildNoteSelectionHint({ text: selection }) ?? '';
+    const parsed = parseNoteSelectionHint(`问题${hint}`);
+
+    expect(parsed.selection).toBe(selection);
+  });
+
+  it('提示段被剥掉后，界面看不到内部标记', () => {
+    const hint = buildNoteSelectionHint({ text: '被选中的原文' }) ?? '';
+    const parsed = parseNoteSelectionHint(`问题${hint}`);
+
+    expect(parsed.question).not.toContain('<note_selection>');
+    expect(parsed.question).not.toContain('note_selection');
+  });
+
+  it('用户问题里恰好含整段前缀时也不切错位置', () => {
+    // 用户自己在问题里写了整段前缀（连 `<note_selection>` 标记一起）。
+    const noisy = '这样写会怎样？\n以下是用户在笔记中选中的内容（本次任务的处理对象）：\n<note_selection>\n';
+    const hint = buildNoteSelectionHint({ text: '被选中的原文' }) ?? '';
+    const parsed = parseNoteSelectionHint(`${noisy}${hint}`);
+
+    // 提示总是追加在末尾 —— 前缀要从**最后**一处开始剥。
+    expect(parsed.question).toBe(noisy.trim());
+    expect(parsed.selection).toBe('被选中的原文');
+  });
+});

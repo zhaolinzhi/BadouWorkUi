@@ -14,12 +14,12 @@
  * 打字机用共享层的 `useTypewriter` —— 与问知识库同一份实现。
  */
 
-import { AiMessageText, AiThinkingBlock, AppIcon, IconButton, useTypewriter } from '@aionui/ui';
-import { Spin, Tooltip } from '@arco-design/web-react';
-import React from 'react';
+import { AiMessageText, AiThinkingBlock, AppIcon, IconButton, cx, useTypewriter } from '@aionui/ui';
+import { Button, Spin, Tooltip } from '@arco-design/web-react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { NoteSelection } from '../VditorEditor';
+import type { NotesAiTurnSelection } from '../../hooks/notesAiSelection';
 import type { NotesAiListMessage } from './notesAiMessages';
 import styles from './AiWriteTurn.module.css';
 
@@ -31,11 +31,48 @@ export type AiWriteTurnProps = {
   /** 重新生成这一轮。 */
   onRegenerate: () => void;
   /** 用正文替换选中的内容。 */
-  onReplace: (selection: NoteSelection, text: string) => void;
+  onReplace: (selection: NotesAiTurnSelection, text: string) => void;
   /** 把正文插到选区下面。 */
-  onInsertAfter: (selection: NoteSelection | null, text: string) => void;
+  onInsertAfter: (selection: NotesAiTurnSelection | null, text: string) => void;
   /** 是否允许重新生成（只有最后一条 AI 回复可以）。 */
   canRegenerate: boolean;
+};
+
+/**
+ * 量「折叠三行后放不放得下」。
+ *
+ * 引用块是不是该折叠，**按真实几何判断**，不靠字符数猜 ——
+ * 拉丁文 60 字只占一两行，中文 60 字却能塞满三行，按字符数判会一边多出无意义的
+ * 「展开」，一边该藏的没藏。
+ *
+ * 量法分两步，两步各摆成一种**真实渲染形态**：
+ *   1. 摆成**展开态**（普通块级），读 `scrollHeight` —— 内容本来有多高；
+ *   2. 摆成**折叠态**（`-webkit-box` + 三行 clamp），读 `clientHeight`
+ *      —— 三行有多高。
+ *   前者比后者高，就是装不下。
+ *
+ * 两步量的是各自的真实形态：展开态是块级、折叠态是 `-webkit-box`，换行结果
+ * 可能略有差别 —— 这正是「用户看到的那个高度」，拿来比才对。
+ *
+ * 临时形态走**行内 style 属性**（不是 class 也不是 `style.xxx` 赋值）：
+ * - 不碰 class —— React 管着 className，量完还得跟它对齐，容易打架；
+ * - 不用 `style.xxx` —— jsdom 的 CSS 解析器不认 `-webkit-box` 这类值，
+ *   用 `setAttribute` 整段替换最稳，量完把原样属性写回去即可。
+ */
+const measureQuoteOverflow = (element: HTMLElement): boolean => {
+  const previousStyle = element.getAttribute('style');
+  // ① 自然高度（展开态）—— 跟「收起」后看到的排版一样。
+  element.setAttribute('style', 'display:block;-webkit-line-clamp:none;overflow:visible;');
+  const naturalHeight = element.scrollHeight;
+  // ② 折叠三行后的高度。
+  element.setAttribute(
+    'style',
+    'display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;'
+  );
+  const clampedHeight = element.clientHeight;
+  if (previousStyle === null) element.removeAttribute('style');
+  else element.setAttribute('style', previousStyle);
+  return naturalHeight > clampedHeight + 1;
 };
 
 const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
@@ -48,6 +85,12 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
 }) => {
   const { t } = useTranslation();
   const isUser = message.role === 'user';
+  /** 引用块是否展开 —— 装不下三行时默认折叠。 */
+  const [quoteExpanded, setQuoteExpanded] = useState(false);
+  /** 引用原文是不是真的装不下三行 —— 量出来的，不是按字数猜的。 */
+  const [quoteOverflows, setQuoteOverflows] = useState(false);
+  /** 引用原文的 DOM —— 量溢出、盯宽度变化都要用。 */
+  const quoteRef = useRef<HTMLParagraphElement>(null);
 
   /* 打字机只在助手正文上工作 —— 用户消息是一次性出现的。 */
   const visible = useTypewriter(message.rawContent, !isUser && message.streaming);
@@ -58,17 +101,90 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
     content: { content: visible },
   };
 
+  const selection = message.selection;
+  const quoteText = selection?.text ?? '';
+
+  /*
+   * 换了一条消息 / 引用文本变了就收起 —— 列表的 React key 是下标
+   * （`notes-ai-${index}`），下标复用时组件实例会被换一条消息复用，
+   * 展开态会残留在别的引用上。
+   *
+   * 放在 layout effect 里：复位与绘制之间不留一帧，用户看不到「新消息带着旧展开态」。
+   */
+  useLayoutEffect(() => {
+    // 只有用户这一轮有展开态 —— AI 轮不碰（它的 rawContent 每帧都在变）。
+    if (isUser) setQuoteExpanded(false);
+  }, [isUser, message.rawContent, quoteText]);
+
+  /*
+   * 量引用是不是真的溢出三行。
+   *
+   * - `useLayoutEffect` 在绘制前跑 —— 首帧按「未折叠」渲染，量完再决定要不要
+   *   clamp，用户看不到那一下抖动；
+   * - `ResizeObserver` 盯宽度 —— 面板宽度变了要重量，否则宽了就该收起窄了就该展开。
+   */
+  useLayoutEffect(() => {
+    const element = quoteRef.current;
+    if (!element) return;
+    const measure = (): void => {
+      const overflows = measureQuoteOverflow(element);
+      setQuoteOverflows((prev) => (prev === overflows ? prev : overflows));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [isUser, quoteText]);
+
   if (isUser) {
+    /*
+     * 用户这一轮引用了哪段文字 —— 显示在气泡下方。
+     *
+     * 会话内来自内存里的选区快照；刷新恢复的历史来自后端存的原文里剥出来的
+     * 引用段（见 `notesAiSelection.ts`）。两边的显示形态一致。
+     *
+     * 只有用户这一轮显示引用块 —— AI 回复轮次不带引用块（它引用的是同一轮
+     * 选区，显示两遍会让人以为答的是另一段）。
+     */
     return (
       <article className={styles.turn} data-testid={`notes-ai-turn-${message.index}`}>
         <div className={styles.userBubble} data-testid='notes-ai-user'>
           <AiMessageText message={textMessage} />
         </div>
+        {quoteText ? (
+          <div className={styles.quote} data-testid='notes-ai-quote'>
+            <span className={styles.quoteLabel}>
+              {t('settings.notesAiWriteQuotedLabel', { defaultValue: '已引用所选文字' })}
+            </span>
+            {/*
+             * 折叠态是**叠加**在基础排版上的，不是替换 —— `.quoteTextClamped`
+             * 只管 line-clamp，字体/行高/颜色/换行都还在 `.quoteText` 里。
+             */}
+            <p
+              ref={quoteRef}
+              className={cx(styles.quoteText, quoteOverflows && !quoteExpanded && styles.quoteTextClamped)}
+              data-testid='notes-ai-quote-text'
+            >
+              {quoteText}
+            </p>
+            {quoteOverflows ? (
+              <Button
+                type='text'
+                className={styles.quoteToggle}
+                onClick={() => setQuoteExpanded((prev) => !prev)}
+                data-testid='notes-ai-quote-toggle'
+              >
+                {quoteExpanded
+                  ? t('settings.notesAiWriteQuotedCollapse', { defaultValue: '收起' })
+                  : t('settings.notesAiWriteQuotedExpand', { defaultValue: '展开' })}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </article>
     );
   }
-
-  const selection = message.selection;
 
   return (
     <article className={styles.turn} data-testid={`notes-ai-turn-${message.index}`}>
@@ -162,10 +278,22 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
                   />
                 </Tooltip>
 
-                <Tooltip content={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}>
+                {/*
+                 * 「插入下方」没有 Range 时禁用 —— 恢复的历史轮次拿不回 Range
+                 * （后端不存），硬插会插到当前光标处，而不是引用那段文字下面。
+                 * 与「替换选中内容」同一判据：没有可用的 Range 就没有可插入的位置。
+                 */}
+                <Tooltip
+                  content={
+                    selection?.range
+                      ? t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })
+                      : t('settings.notesAiWriteInsertUnavailable', { defaultValue: 'No position to insert at' })
+                  }
+                >
                   <IconButton
                     icon={<AppIcon name='insert-below' size={16} />}
                     label={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}
+                    disabled={!selection?.range}
                     onClick={() => onInsertAfter(selection, visible)}
                     data-testid='notes-ai-action-insert'
                   />

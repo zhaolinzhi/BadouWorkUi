@@ -40,6 +40,7 @@ vi.mock('../../__qiankun__/ipc', () => ({
 }));
 
 import { useNotesAiConversation } from '../useNotesAiConversation';
+import { buildNoteSelectionHint } from '../notesAiSelection';
 
 /** 把一帧流事件推给所有订阅者。 */
 const emit = (event: Record<string, unknown>): void => {
@@ -171,6 +172,54 @@ describe('useNotesAiConversation', () => {
       expect(result.current.messages).toHaveLength(2);
     });
     expect(result.current.messages[1]).toMatchObject({ role: 'assistant', content: '上次的回答' });
+  });
+
+  it('刷新后恢复历史 —— 剥掉内部的引用提示，并把引用的原文还原出来', async () => {
+    sessionStorage.setItem('notes-ai:note-1', 'conv-1');
+    // 后端存的是**发出去的完整原文** —— 含给模型看的 `<note_selection>` 提示段。
+    const hint = buildNoteSelectionHint({ text: '被选中的原文' }) ?? '';
+    getConversationMessages.mockResolvedValue({
+      items: [
+        { type: 'text', position: 'right', content: { content: `上次问的${hint}` } },
+        { type: 'text', position: 'left', content: { content: '上次的回答' } },
+      ],
+    });
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(2);
+    });
+    // 用户气泡里不能露出内部提示。
+    expect(result.current.messages[0]).toMatchObject({ role: 'user', content: '上次问的' });
+    // 但引用的原文要还原出来 —— 历史轮次也能显示「引用了哪一段」。
+    expect(result.current.turnSelections[0]).toEqual({ text: '被选中的原文' });
+  });
+
+  it('刷新后恢复多轮历史 —— 每一轮的引用按轮次对齐', async () => {
+    sessionStorage.setItem('notes-ai:note-1', 'conv-1');
+    // 两轮：第一轮没引用，第二轮带了引用提示。
+    const hint = buildNoteSelectionHint({ text: '第二轮引用的原文' }) ?? '';
+    getConversationMessages.mockResolvedValue({
+      items: [
+        { type: 'text', position: 'right', content: { content: '第一轮问的' } },
+        { type: 'text', position: 'left', content: { content: '第一轮的回答' } },
+        { type: 'text', position: 'right', content: { content: `第二轮问的${hint}` } },
+        { type: 'text', position: 'left', content: { content: '第二轮的回答' } },
+      ],
+    });
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(4);
+    });
+    // 两轮 → 两个选区位，且按轮次对齐（第一轮无引用，第二轮有）。
+    expect(result.current.turnSelections).toHaveLength(2);
+    expect(result.current.turnSelections[0]).toBeNull();
+    expect(result.current.turnSelections[1]).toEqual({ text: '第二轮引用的原文' });
+    // 用户气泡里不能露出内部提示。
+    expect(result.current.messages[2]).toMatchObject({ role: 'user', content: '第二轮问的' });
   });
 
   it('刷新后点「重新生成」会重发最后一问 —— 恢复的历史也能重来', async () => {
