@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { buildNoteSelectionHint, parseNoteSelectionHint } from '../notesAiSelection';
+import { buildNoteSelectionHint, collapseSelectionWhitespace, parseNoteSelectionHint } from '../notesAiSelection';
 
 describe('引用提示', () => {
   it('没有选区时不拼提示', () => {
@@ -68,5 +68,27 @@ describe('引用提示', () => {
     // 提示总是追加在末尾 —— 前缀要从**最后**一处开始剥。
     expect(parsed.question).toBe(noisy.trim());
     expect(parsed.selection).toBe('被选中的原文');
+  });
+});
+
+describe('选区文本的空白压缩', () => {
+  it('压掉行尾空白', () => {
+    expect(collapseSelectionWhitespace('第一行   \n第二行')).toBe('第一行\n第二行');
+  });
+
+  it('连续空行最多留一个空行', () => {
+    expect(collapseSelectionWhitespace('第一行\n\n\n\n\n第二行')).toBe('第一行\n\n第二行');
+  });
+
+  it('连续空格压成一个', () => {
+    expect(collapseSelectionWhitespace('指标    目标')).toBe('指标 目标');
+  });
+
+  it('全是空白时压成空串 —— 调用方据此不显示引用框', () => {
+    expect(collapseSelectionWhitespace('\n\n \t \n')).toBe('');
+  });
+
+  it('普通文本原样保留', () => {
+    expect(collapseSelectionWhitespace('让资料沉淀与内容创作形成闭环')).toBe('让资料沉淀与内容创作形成闭环');
   });
 });

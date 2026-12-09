@@ -169,8 +169,9 @@
 /* 引用 chip —— 显示当前这一轮会带上的选区。 */
 .quote {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px;
+  gap: 4px 8px;
   padding: 8px 12px;
   border-radius: 8px;
   background-color: var(--notes-search-bg);
@@ -178,6 +179,14 @@
   line-height: 19px;
   color: var(--notes-muted);
   flex-shrink: 0;
+}
+
+/* 「已引用所选文字」标签 —— 让这个框一眼看出是什么。 */
+.quoteLabel {
+  flex: 0 0 100%;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
 }
 
 .quoteText {

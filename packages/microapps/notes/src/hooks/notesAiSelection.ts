@@ -41,6 +41,26 @@ const HINT_SUFFIX = '\n</note_selection>\n请基于这段选中的内容完成�
  *   刷新后拿不回原来的选区，于是「替换选中内容」这类回填操作对历史轮次
  *   不可用（界面据此禁用）。
  */
+/**
+ * 把选区原文里的冗余空白压掉 —— **只用于显示**（发给模型的仍是原文）。
+ *
+ * 为什么需要：选区可能横跨一整块表格或大段空行，`range.toString()` 会带回
+ * 一堆换行与缩进。引用框用 `white-space: pre-wrap` 渲染、又有 `max-height`
+ * 裁切，于是那些空白行把正文顶出可视区 —— 看起来就是一个**空框**。
+ *
+ * 压完还为空 → 说明这段选区其实没有可见内容，不该显示引用框。
+ */
+export const collapseSelectionWhitespace = (text: string): string =>
+  text
+    .replace(/\r\n/g, '\n')
+    // 行尾空白
+    .replace(/[ \t]+\n/g, '\n')
+    // 连续空行 → 最多留一个空行
+    .replace(/\n{3,}/g, '\n\n')
+    // 连续空格 / 制表符
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+
 export type NotesAiTurnSelection = {
   text: string;
   range?: Range | null;

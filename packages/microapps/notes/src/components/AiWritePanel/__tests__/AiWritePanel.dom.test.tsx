@@ -239,6 +239,9 @@ describe('AI 帮写面板', () => {
     renderPanel({ selection: { text: '被选中的原文', range: null } });
 
     expect(screen.getByTestId('notes-ai-write-quote')).toBeTruthy();
+    // chip 要标出「这是什么」—— 不然用户只看到一个框。
+    expect(screen.getByText('settings.notesAiWriteQuotedLabel')).toBeTruthy();
+    expect(screen.getByTestId('notes-ai-write-quote').textContent).toContain('被选中的原文');
     fireEvent.click(screen.getByRole('button', { name: 'settings.notesAiWriteQuoteRemove' }));
     expect(screen.queryByTestId('notes-ai-write-quote')).toBeNull();
   });
@@ -247,6 +250,19 @@ describe('AI 帮写面板', () => {
     renderPanel({ selection: { text: '   ', range: null } });
 
     expect(screen.queryByTestId('notes-ai-write-quote')).toBeNull();
+  });
+
+  it('选区全是换行时不显示引用 chip —— 不给用户一个空框', () => {
+    // 选区横跨表格或大段空行时，原始文本里一堆换行；压掉后没有可见内容。
+    renderPanel({ selection: { text: '\n\n\n\n  \n', range: null } });
+
+    expect(screen.queryByTestId('notes-ai-write-quote')).toBeNull();
+  });
+
+  it('引用 chip 里的文本压掉了冗余空行', () => {
+    renderPanel({ selection: { text: '指标\n\n\n\n目标', range: null } });
+
+    expect(screen.getByTestId('notes-ai-write-quote').textContent).toContain('指标\n\n目标');
   });
 
   it('发问时把选区一起交给会话 hook', async () => {

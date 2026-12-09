@@ -34,6 +34,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotesAiAssistant } from '../../hooks/useNotesAiAssistant';
 import { useNotesAiConversation } from '../../hooks/useNotesAiConversation';
+import { collapseSelectionWhitespace } from '../../hooks/notesAiSelection';
 import type { NotesAiTurnSelection } from '../../hooks/notesAiSelection';
 import { useNotesAiModelOptions } from '../../hooks/useNotesAiModelOptions';
 import type { NoteSelection, VditorEditorHandle } from '../VditorEditor';
@@ -146,6 +147,14 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
    * 空文本守卫：编辑器上报的空字符串选区（旧版本编辑器）或折叠光标都不算引用。
    */
   const quote = quoteRemoved || !selection?.text?.trim() ? null : selection;
+
+  /**
+   * chip 上**显示**的引用文本 —— 压掉冗余空白后的原文。
+   *
+   * 选区横跨表格或大段空行时，原始文本里一堆换行会把正文顶出可视区，
+   * 引用框看着像个空框。压完还为空 → 没有可见内容 → 不显示这个框。
+   */
+  const quoteText = collapseSelectionWhitespace(quote?.text ?? '');
 
   /*
    * 引用消费后把 chip 收起来（发送 / 新会话）；用户**新划**了一段文字时
@@ -371,10 +380,19 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
         </div>
       ) : null}
 
-      {/* 引用 chip —— 选区在，提示用户这一轮会带上它。 */}
-      {quote ? (
+      {/*
+       * 引用 chip —— 选区在，提示用户这一轮会带上它。
+       *
+       * 显示的是**压掉冗余空白后**的原文：选区横跨表格或大段空行时，原始文本
+       * 里一堆换行会把正文顶出可视区，看着像个空框。压完还为空 → 这段选区
+       * 没有可见内容 → 干脆不显示这个框。
+       */}
+      {quoteText ? (
         <div className={styles.quote} data-testid='notes-ai-write-quote'>
-          <span className={styles.quoteText}>{quote.text}</span>
+          <span className={styles.quoteLabel}>
+            {t('settings.notesAiWriteQuotedLabel', { defaultValue: '已引用所选文字' })}
+          </span>
+          <span className={styles.quoteText}>{quoteText}</span>
           <Button
             type='text'
             className={styles.quoteRemove}

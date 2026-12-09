@@ -19,7 +19,7 @@ import { Button, Spin, Tooltip } from '@arco-design/web-react';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { NotesAiTurnSelection } from '../../hooks/notesAiSelection';
+import { collapseSelectionWhitespace, type NotesAiTurnSelection } from '../../hooks/notesAiSelection';
 import type { NotesAiListMessage } from './notesAiMessages';
 import styles from './AiWriteTurn.module.css';
 
@@ -102,7 +102,12 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
   };
 
   const selection = message.selection;
-  const quoteText = selection?.text ?? '';
+  /*
+   * 引用原文（显示用）—— 压掉冗余空白：选区横跨表格或大段空行时，原始文本
+   * 里一堆换行会把正文顶出可视区，引用块看着像个空框。压完还为空 →
+   * 没有可见内容 → 不渲染引用块。
+   */
+  const quoteText = collapseSelectionWhitespace(selection?.text ?? '');
 
   /*
    * 换了一条消息 / 引用文本变了就收起 —— 列表的 React key 是下标
