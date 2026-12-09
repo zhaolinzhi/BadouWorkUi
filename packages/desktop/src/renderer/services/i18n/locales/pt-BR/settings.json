@@ -188,6 +188,7 @@
   "notesAiWriteFailed": "A geração falhou, tente novamente",
   "notesAiWriteStopped": "Geração interrompida",
   "notesAiWriteThinking": "Gerando a resposta…",
+  "notesAiWriteThinkingDone": "Pensamento concluído",
   "notesAiWriteInterrupted": "Conexão interrompida",
   "notesAiWriteAgent": "Assistente BadouWork",
   "notesAiWriteReplaceFailed": "O texto selecionado mudou, não foi possível substituí-lo",

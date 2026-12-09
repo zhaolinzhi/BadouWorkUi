@@ -188,6 +188,7 @@
   "notesAiWriteFailed": "تولید ناموفق بود، دوباره تلاش کنید",
   "notesAiWriteStopped": "تولید متوقف شد",
   "notesAiWriteThinking": "در حال تولید پاسخ…",
+  "notesAiWriteThinkingDone": "تفکر به پایان رسید",
   "notesAiWriteInterrupted": "اتصال قطع شد",
   "notesAiWriteAgent": "دستیار BadouWork",
   "notesAiWriteReplaceFailed": "متن انتخاب‌شده تغییر کرده و قابل جایگزینی نیست",

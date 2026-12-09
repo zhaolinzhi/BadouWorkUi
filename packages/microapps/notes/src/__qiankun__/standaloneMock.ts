@@ -380,13 +380,29 @@ export function createStandaloneMockBridge(): {
          * 是传输层拼在原文后面的），复述到气泡里就是 bug。
          */
         const chunks = ['[Mock] ', `这是独立运行模式的假回复。`, `\n\n你问的是：${stripSelectionHint(input)}`];
+        /*
+         * 先推一段「思考」—— 真实后端（aionrs）会先推 thought 帧，面板里
+         * 会出现可折叠的思考块。独立运行模式也推一段，才能验到折叠交互。
+         */
+        setTimeout(() => {
+          streamHandlers.forEach((handler) =>
+            handler({
+              type: 'thought',
+              conversation_id,
+              data: { description: '[Mock] 思考中：先看看这段文字讲了什么，再决定怎么改。' },
+            })
+          );
+        }, 20);
         chunks.forEach((content, index) => {
-          setTimeout(() => {
-            streamHandlers.forEach((handler) => handler({ type: 'content', conversation_id, data: { content } }));
-            if (index === chunks.length - 1) {
-              streamHandlers.forEach((handler) => handler({ type: 'finish', conversation_id }));
-            }
-          }, index * 60);
+          setTimeout(
+            () => {
+              streamHandlers.forEach((handler) => handler({ type: 'content', conversation_id, data: { content } }));
+              if (index === chunks.length - 1) {
+                streamHandlers.forEach((handler) => handler({ type: 'finish', conversation_id }));
+              }
+            },
+            120 + index * 60
+          );
         });
         return { msg_id: msgId, turn_id: turnId };
       },

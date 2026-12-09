@@ -1414,6 +1414,7 @@
   "notesAiWriteFailed": "La génération a échoué, veuillez réessayer",
   "notesAiWriteStopped": "Génération arrêtée",
   "notesAiWriteThinking": "Génération de la réponse…",
+  "notesAiWriteThinkingDone": "Réflexion terminée",
   "notesAiWriteInterrupted": "Connexion interrompue",
   "notesAiWriteAgent": "Assistant BadouWork",
   "notesAiWriteReplaceFailed": "Le texte sélectionné a changé, remplacement impossible",

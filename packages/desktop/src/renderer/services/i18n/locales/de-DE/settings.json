@@ -213,6 +213,7 @@
   "notesAiWriteFailed": "Generierung fehlgeschlagen, bitte erneut versuchen",
   "notesAiWriteStopped": "Generierung gestoppt",
   "notesAiWriteThinking": "Antwort wird erzeugt…",
+  "notesAiWriteThinkingDone": "Denken abgeschlossen",
   "notesAiWriteInterrupted": "Verbindung unterbrochen",
   "notesAiWriteAgent": "BadouWork-Assistent",
   "notesAiWriteReplaceFailed": "Der ausgewählte Text hat sich geändert und kann nicht ersetzt werden",

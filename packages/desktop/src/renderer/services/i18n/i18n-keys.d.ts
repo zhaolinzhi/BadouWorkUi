@@ -2302,6 +2302,7 @@ export type I18nKey =
   | 'settings.notesAiWriteTabPolish'
   | 'settings.notesAiWriteTabSummarize'
   | 'settings.notesAiWriteThinking'
+  | 'settings.notesAiWriteThinkingDone'
   | 'settings.notesClear'
   | 'settings.notesClearConfirm'
   | 'settings.notesClearNotebookFilter'

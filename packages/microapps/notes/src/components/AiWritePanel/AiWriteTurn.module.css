@@ -71,6 +71,65 @@
   color: var(--notes-muted) !important;
 }
 
+/*
+ * 思考折叠面板 —— 共享层的 `AiThinkingBlock` 同样只给语义 class，
+ * 折叠的显隐由**调用方**的样式实现（共享层不带任何视觉样式）。
+ *
+ * 少了这几条规则，折叠按钮点了没反应：组件切了 `data-expanded`，
+ * 但正文既没有 `max-height: 0` 收起、也没有展开态的高度 —— 一直全开着。
+ * （问知识库页与主应用会话消息流各有一份自己的，这里对齐它们的写法。）
+ */
+.bubble :global(.ai-thinking-header) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--notes-muted);
+  text-align: left;
+}
+
+.bubble :global(.ai-thinking-header:hover) {
+  background: transparent;
+  color: var(--notes-heading);
+}
+
+.bubble :global(.ai-thinking-summary) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 折叠态收起正文，展开态给回一块浅底正文区。 */
+.bubble :global(.ai-thinking-body) {
+  max-height: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--notes-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubble :global(.ai-thinking-body[data-expanded='true']) {
+  max-height: 240px;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--notes-search-bg);
+}
+
 .identity {
   display: flex;
   align-items: center;

@@ -188,6 +188,7 @@
   "notesAiWriteFailed": "Не вдалося створити відповідь, спробуйте ще раз",
   "notesAiWriteStopped": "Генерацію зупинено",
   "notesAiWriteThinking": "Формується відповідь…",
+  "notesAiWriteThinkingDone": "Роздуми завершено",
   "notesAiWriteInterrupted": "З'єднання перервано",
   "notesAiWriteAgent": "Асистент BadouWork",
   "notesAiWriteReplaceFailed": "Виділений текст змінився, заміна неможлива",

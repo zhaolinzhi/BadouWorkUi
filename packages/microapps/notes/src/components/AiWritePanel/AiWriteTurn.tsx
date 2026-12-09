@@ -206,7 +206,7 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
             text={message.thinking}
             active={Boolean(message.thinkingActive)}
             activeLabel={t('settings.notesAiWriteThinking', { defaultValue: '正在生成回答…' })}
-            doneLabel={t('settings.notesAiWriteThinking', { defaultValue: '正在生成回答…' })}
+            doneLabel={t('settings.notesAiWriteThinkingDone', { defaultValue: '思考完成' })}
           />
         ) : null}
 

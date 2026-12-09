@@ -32,7 +32,7 @@ vi.mock('react-i18next', () => ({
 
 const chatState = {
   status: 'idle' as 'idle' | 'streaming' | 'done' | 'aborted' | 'error',
-  messages: [] as Array<{ role: 'user' | 'assistant'; content: string }>,
+  messages: [] as Array<{ role: 'user' | 'assistant'; content: string; thinking?: string }>,
   turnSelections: [] as Array<{ text: string; range: Range | null } | null>,
   lastError: null as { code: string; message: string } | null,
   /** 有没有可重发的最后一问 —— 没有就不显示「重新生成」。 */
@@ -505,6 +505,24 @@ describe('AI 帮写面板', () => {
 
     fireEvent.mouseOver(insertButton);
     expect(await screen.findByText('settings.notesAiWriteInsert')).toBeTruthy();
+  });
+
+  it('思考块可折叠 —— 点标题切换展开/收起', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容', thinking: '先看看这段文字讲了什么' },
+    ];
+    renderPanel();
+
+    const toggle = screen.getByTestId('ai-thinking-toggle');
+    const body = screen.getByTestId('ai-thinking-body');
+    // 思考已结束 → 默认收起。
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(body.getAttribute('data-expanded')).toBe('false');
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(body.getAttribute('data-expanded')).toBe('true');
   });
 
   it('没有可重发的问题时不显示「重新生成」', () => {
