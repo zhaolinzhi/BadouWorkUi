@@ -14,7 +14,7 @@
  * 打字机用共享层的 `useTypewriter` —— 与问知识库同一份实现。
  */
 
-import { AiMessageText, AiThinkingBlock, AppIcon, IconButton, cx, useTypewriter } from '@aionui/ui';
+import { AiMessageText, AppIcon, IconButton, cx, useThinkingPanel, useTypewriter } from '@aionui/ui';
 import { Button, Spin, Tooltip } from '@arco-design/web-react';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -91,6 +91,20 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
   const [quoteOverflows, setQuoteOverflows] = useState(false);
   /** 引用原文的 DOM —— 量溢出、盯宽度变化都要用。 */
   const quoteRef = useRef<HTMLParagraphElement>(null);
+
+  /*
+   * 思考折叠面板 —— 用共享层的 `useThinkingPanel`（展开/折叠 + 计时的行为
+   * 只有这一份），自己渲染是为了加折叠箭头。
+   */
+  const {
+    expanded: thinkingExpanded,
+    toggle: toggleThinking,
+    elapsedSeconds: thinkingElapsedSeconds,
+    bodyRef: thinkingBodyRef,
+  } = useThinkingPanel({
+    active: Boolean(message.thinkingActive),
+    content: message.thinking,
+  });
 
   /* 打字机只在助手正文上工作 —— 用户消息是一次性出现的。 */
   const visible = useTypewriter(message.rawContent, !isUser && message.streaming);
@@ -207,12 +221,45 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
 
       <div className={styles.bubble} data-testid='notes-ai-reply'>
         {message.thinking ? (
-          <AiThinkingBlock
-            text={message.thinking}
-            active={Boolean(message.thinkingActive)}
-            activeLabel={t('settings.notesAiWriteThinking', { defaultValue: '正在生成回答…' })}
-            doneLabel={t('settings.notesAiWriteThinkingDone', { defaultValue: '思考完成' })}
-          />
+          /*
+           * 思考折叠面板 —— 自己渲染，而不是直接用共享层的 `AiThinkingBlock`。
+           *
+           * 为什么不用共享组件：它只给「思考完成 · Ns」一段文字和一个可点的标题，
+           * **没有展开/收起的视觉标识** —— 用户看不出那行字能点。共享层导出了
+           * `useThinkingPanel`（展开/折叠 + 计时的行为一份），这里用同一份 hook
+           * 自己渲染，好加折叠箭头。
+           *
+           * 箭头：折叠 ▸ / 展开 ▾ —— 状态直接来自 hook 的 `expanded`。
+           */
+          <div className={styles.thinkingBlock}>
+            <button
+              type='button'
+              className={styles.thinkingHeader}
+              onClick={toggleThinking}
+              aria-expanded={thinkingExpanded}
+              data-testid='notes-ai-thinking-toggle'
+            >
+              <AppIcon
+                name='right'
+                size={12}
+                className={cx(styles.thinkingCaret, thinkingExpanded && styles.thinkingCaretExpanded)}
+              />
+              <span className={styles.thinkingSummary}>
+                {thinkingExpanded
+                  ? t('settings.notesAiWriteThinking', { defaultValue: '正在生成回答…' })
+                  : t('settings.notesAiWriteThinkingDone', { defaultValue: '思考完成' })}
+                {` · ${thinkingElapsedSeconds}s`}
+              </span>
+            </button>
+            <div
+              ref={thinkingBodyRef}
+              className={styles.thinkingBody}
+              data-expanded={thinkingExpanded ? 'true' : 'false'}
+              data-testid='notes-ai-thinking-body'
+            >
+              {message.thinking}
+            </div>
+          </div>
         ) : null}
 
         {/*

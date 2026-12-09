@@ -530,8 +530,8 @@ describe('AI 帮写面板', () => {
     ];
     renderPanel();
 
-    const toggle = screen.getByTestId('ai-thinking-toggle');
-    const body = screen.getByTestId('ai-thinking-body');
+    const toggle = screen.getByTestId('notes-ai-thinking-toggle');
+    const body = screen.getByTestId('notes-ai-thinking-body');
     // 思考已结束 → 默认收起。
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(body.getAttribute('data-expanded')).toBe('false');
@@ -539,6 +539,27 @@ describe('AI 帮写面板', () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(body.getAttribute('data-expanded')).toBe('true');
+  });
+
+  it('思考标题带折叠箭头 —— 否则用户不知道那行字能点', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容', thinking: '先看看这段文字讲了什么' },
+    ];
+    renderPanel();
+
+    // 箭头是共享层的 `AppIcon`（`right` 图标）—— class 落在它的包裹 span 上。
+    const toggle = screen.getByTestId('notes-ai-thinking-toggle');
+    const caret = toggle.querySelector('[class*="thinkingCaret"]');
+    expect(caret).toBeTruthy();
+    // 折叠时朝右；展开后多一个旋转的 class。
+    expect(caret?.getAttribute('class')).not.toContain('thinkingCaretExpanded');
+
+    fireEvent.click(toggle);
+    const expandedCaret = screen
+      .getByTestId('notes-ai-thinking-toggle')
+      .querySelector('[class*="thinkingCaretExpanded"]');
+    expect(expandedCaret).toBeTruthy();
   });
 
   it('没有可重发的问题时不显示「重新生成」', () => {

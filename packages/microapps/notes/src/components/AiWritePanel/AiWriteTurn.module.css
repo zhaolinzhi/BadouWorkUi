@@ -72,37 +72,39 @@
 }
 
 /*
- * 思考折叠面板 —— 共享层的 `AiThinkingBlock` 同样只给语义 class，
- * 折叠的显隐由**调用方**的样式实现（共享层不带任何视觉样式）。
+ * 思考折叠面板 —— 自己渲染（共享层的 `AiThinkingBlock` 只给一行文字，没有
+ * 展开/收起的视觉标识，用户看不出那行字能点）。
  *
- * 少了这几条规则，折叠按钮点了没反应：组件切了 `data-expanded`，
- * 但正文既没有 `max-height: 0` 收起、也没有展开态的高度 —— 一直全开着。
- * （问知识库页与主应用会话消息流各有一份自己的，这里对齐它们的写法。）
+ * 折叠的显隐由 `data-expanded` 驱动，箭头的朝向由 React 状态驱动：
+ * 折叠 ▸ / 展开 ▾。
  */
-.bubble :global(.ai-thinking-header) {
+.thinkingBlock {
+  display: flex;
+  flex-direction: column;
+}
+
+.thinkingHeader {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   height: auto;
-  min-width: 0;
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 0;
   background: transparent;
   font-size: 12px;
   line-height: 20px;
   color: var(--notes-muted);
   text-align: left;
+  cursor: pointer;
 }
 
-.bubble :global(.ai-thinking-header:hover) {
-  background: transparent;
+.thinkingHeader:hover {
   color: var(--notes-heading);
 }
 
-.bubble :global(.ai-thinking-summary) {
+.thinkingSummary {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -110,8 +112,19 @@
   white-space: nowrap;
 }
 
+/* 折叠箭头：朝右（▸）；展开时转 90° 朝下（▾）。 */
+.thinkingCaret {
+  flex: 0 0 auto;
+  color: var(--notes-muted);
+  transition: transform 120ms ease;
+}
+
+.thinkingCaretExpanded {
+  transform: rotate(90deg);
+}
+
 /* 折叠态收起正文，展开态给回一块浅底正文区。 */
-.bubble :global(.ai-thinking-body) {
+.thinkingBody {
   max-height: 0;
   overflow: hidden;
   font-size: 12px;
@@ -121,7 +134,7 @@
   word-break: break-word;
 }
 
-.bubble :global(.ai-thinking-body[data-expanded='true']) {
+.thinkingBody[data-expanded='true'] {
   max-height: 240px;
   overflow: auto;
   margin-top: 6px;

@@ -7,14 +7,19 @@
 /**
  * 「AI 帮写」面板里思考折叠面板的样式 —— 回归锁。
  *
- * 症状：思考内容**展开/收不起来** —— 点标题没反应。
+ * 症状一：思考内容**展开/收不起来** —— 点标题没反应。
  *
- * 成因：共享层的 `AiThinkingBlock` 只给语义 class（`ai-thinking-header` /
- * `ai-thinking-body`），**折叠的显隐由调用方的样式实现**。少了这几条规则，
- * 组件虽然切了 `data-expanded`，正文却既没有 `max-height: 0` 收起、也没有
- * 展开态的高度 —— 一直全开着。
+ * 症状二：标题只是一行灰字，**看不出能点**（没有展开/收起的图标标识）。
  *
- * （问知识库页与主应用会话消息流各有一份自己的，这里对齐它们的写法。）
+ * 这里的折叠面板是**自己渲染**的（没用共享层的 `AiThinkingBlock` —— 它只给
+ * 一行文字，没有可折叠的视觉线索）。行为用共享层导出的 `useThinkingPanel`
+ * （展开/折叠 + 计时只有这一份实现），外观归这里。
+ *
+ * 锁住的不变量：
+ * 1. 折叠态把正文收起来（`max-height: 0` + 裁掉溢出）；
+ * 2. 展开态给回正文区高度；
+ * 3. 标题条是整行可点的（不换行、超长省略）；
+ * 4. **有折叠箭头**，且展开时旋转（▸ → ▾）—— 缺了箭头用户就不知道能点。
  */
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
@@ -40,24 +45,31 @@ const decl = (body: string, property: string): string | undefined => {
 
 describe('思考折叠面板的样式', () => {
   it('折叠态把正文收起来（高度 0 + 裁掉溢出）', () => {
-    const body = ruleBody('.bubble :global(.ai-thinking-body)');
+    const body = ruleBody('.thinkingBody');
     expect(decl(body, 'max-height')).toBe('0');
     expect(decl(body, 'overflow')).toBe('hidden');
   });
 
   it('展开态给回正文区高度', () => {
-    const body = ruleBody(".bubble :global(.ai-thinking-body[data-expanded='true'])");
+    const body = ruleBody(".thinkingBody[data-expanded='true']");
     expect(decl(body, 'max-height')).not.toBe('0');
     expect(decl(body, 'overflow')).toBe('auto');
   });
 
   it('标题条是整行可点的（不换行、超长省略）', () => {
-    const header = ruleBody('.bubble :global(.ai-thinking-header)');
+    const header = ruleBody('.thinkingHeader');
     expect(decl(header, 'display')).toBe('flex');
     expect(decl(header, 'width')).toBe('100%');
+    expect(decl(header, 'cursor')).toBe('pointer');
 
-    const summary = ruleBody('.bubble :global(.ai-thinking-summary)');
+    const summary = ruleBody('.thinkingSummary');
     expect(decl(summary, 'text-overflow')).toBe('ellipsis');
     expect(decl(summary, 'white-space')).toBe('nowrap');
+  });
+
+  it('有折叠箭头，展开时旋转', () => {
+    // 折叠态朝右（▸），展开态转 90° 朝下（▾）。
+    expect(ruleBody('.thinkingCaret')).toBeTruthy();
+    expect(decl(ruleBody('.thinkingCaretExpanded'), 'transform')).toBe('rotate(90deg)');
   });
 });
