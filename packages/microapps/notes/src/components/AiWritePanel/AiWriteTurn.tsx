@@ -279,21 +279,16 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
                 </Tooltip>
 
                 {/*
-                 * 「插入下方」没有 Range 时禁用 —— 恢复的历史轮次拿不回 Range
-                 * （后端不存），硬插会插到当前光标处，而不是引用那段文字下面。
-                 * 与「替换选中内容」同一判据：没有可用的 Range 就没有可插入的位置。
+                 * 「插入下方」永远可用 —— 首选引用选区下面，没有就插在当前光标处。
+                 *
+                 * 恢复的历史轮次拿不回 Range（后端不存），但这不是「没有可插入的位置」
+                 * —— 光标处就是位置。hook 的 `insertAfterRange(null, html)` 会先 focus
+                 * 编辑器、再在光标处插入。
                  */}
-                <Tooltip
-                  content={
-                    selection?.range
-                      ? t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })
-                      : t('settings.notesAiWriteInsertUnavailable', { defaultValue: 'No position to insert at' })
-                  }
-                >
+                <Tooltip content={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}>
                   <IconButton
                     icon={<AppIcon name='insert-below' size={16} />}
                     label={t('settings.notesAiWriteInsert', { defaultValue: 'Insert below' })}
-                    disabled={!selection?.range}
                     onClick={() => onInsertAfter(selection, visible)}
                     data-testid='notes-ai-action-insert'
                   />

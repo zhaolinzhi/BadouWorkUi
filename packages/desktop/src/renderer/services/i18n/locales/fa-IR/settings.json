@@ -170,7 +170,6 @@
   "notesAiWriteReplace": "جایگزینی متن انتخاب‌شده",
   "notesAiWriteReplaceUnavailable": "بدون انتخاب برای جایگزینی",
   "notesAiWriteInsert": "درج در پایین",
-  "notesAiWriteInsertUnavailable": "محلی برای درج وجود ندارد",
   "notesAiWritePromptPlaceholder": "به توضیح تغییرات ادامه دهید…",
   "notesAiWriteSend": "ارسال",
   "notesAiWriteCapabilities": "قابلیت‌های نوشتن",

@@ -195,7 +195,6 @@
   "notesAiWriteReplace": "Auswahl ersetzen",
   "notesAiWriteReplaceUnavailable": "Keine Auswahl zum Ersetzen",
   "notesAiWriteInsert": "Unten einfügen",
-  "notesAiWriteInsertUnavailable": "Kein Einfügeort",
   "notesAiWritePromptPlaceholder": "Beschreibe weiter, wie der Text geändert werden soll…",
   "notesAiWriteSend": "Senden",
   "notesAiWriteCapabilities": "Schreibfähigkeiten",

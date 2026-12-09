@@ -170,7 +170,6 @@
   "notesAiWriteReplace": "替换选中内容",
   "notesAiWriteReplaceUnavailable": "没有可替换的选区",
   "notesAiWriteInsert": "插入下方",
-  "notesAiWriteInsertUnavailable": "没有可插入的位置",
   "notesAiWritePromptPlaceholder": "继续描述你想如何修改…",
   "notesAiWriteSend": "发送",
   "notesAiWriteCapabilities": "写作能力",

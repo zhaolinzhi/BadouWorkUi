@@ -170,7 +170,6 @@
   "notesAiWriteReplace": "選択範囲を置き換え",
   "notesAiWriteReplaceUnavailable": "置換できる選択範囲がありません",
   "notesAiWriteInsert": "下に挿入",
-  "notesAiWriteInsertUnavailable": "挿入できる位置がありません",
   "notesAiWritePromptPlaceholder": "続けてどのように変更したいか入力…",
   "notesAiWriteSend": "送信",
   "notesAiWriteCapabilities": "ライティング機能",

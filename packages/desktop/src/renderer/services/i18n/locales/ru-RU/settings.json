@@ -170,7 +170,6 @@
   "notesAiWriteReplace": "Заменить выделенное",
   "notesAiWriteReplaceUnavailable": "Нет выделения для замены",
   "notesAiWriteInsert": "Вставить ниже",
-  "notesAiWriteInsertUnavailable": "Некуда вставить",
   "notesAiWritePromptPlaceholder": "Продолжайте описывать, как изменить…",
   "notesAiWriteSend": "Отправить",
   "notesAiWriteCapabilities": "Возможности письма",

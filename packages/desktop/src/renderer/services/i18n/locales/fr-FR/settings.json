@@ -1396,7 +1396,6 @@
   "notesAiWriteReplace": "Remplacer la sélection",
   "notesAiWriteReplaceUnavailable": "Aucune sélection à remplacer",
   "notesAiWriteInsert": "Insérer en dessous",
-  "notesAiWriteInsertUnavailable": "Aucun emplacement pour l'insertion",
   "notesAiWritePromptPlaceholder": "Continuez de décrire la modification souhaitée…",
   "notesAiWriteSend": "Envoyer",
   "notesAiWriteCapabilities": "Capacités d'écriture",

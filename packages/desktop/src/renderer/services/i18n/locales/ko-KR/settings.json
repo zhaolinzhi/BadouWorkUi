@@ -170,7 +170,6 @@
   "notesAiWriteReplace": "선택 영역 교체",
   "notesAiWriteReplaceUnavailable": "교체할 선택 영역이 없습니다",
   "notesAiWriteInsert": "아래에 삽입",
-  "notesAiWriteInsertUnavailable": "삽입할 위치가 없습니다",
   "notesAiWritePromptPlaceholder": "계속 어떻게 바꿀지 설명하세요…",
   "notesAiWriteSend": "보내기",
   "notesAiWriteCapabilities": "글쓰기 기능",

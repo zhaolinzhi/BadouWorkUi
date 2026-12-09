@@ -170,7 +170,6 @@
   "notesAiWriteReplace": "Reemplazar la selección",
   "notesAiWriteReplaceUnavailable": "No hay selección para reemplazar",
   "notesAiWriteInsert": "Insertar debajo",
-  "notesAiWriteInsertUnavailable": "No hay dónde insertar",
   "notesAiWritePromptPlaceholder": "Sigue describiendo cómo quieres cambiarlo…",
   "notesAiWriteSend": "Enviar",
   "notesAiWriteCapabilities": "Capacidades de escritura",

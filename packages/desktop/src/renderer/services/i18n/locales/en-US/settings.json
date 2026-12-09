@@ -170,7 +170,6 @@
   "notesAiWriteReplace": "Replace selection",
   "notesAiWriteReplaceUnavailable": "No selection to replace",
   "notesAiWriteInsert": "Insert below",
-  "notesAiWriteInsertUnavailable": "No position to insert at",
   "notesAiWritePromptPlaceholder": "Keep describing how you want it changed…",
   "notesAiWriteSend": "Send",
   "notesAiWriteCapabilities": "Writing capabilities",

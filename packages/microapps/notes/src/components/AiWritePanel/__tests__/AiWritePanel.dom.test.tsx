@@ -475,23 +475,24 @@ describe('AI 帮写面板', () => {
     expect(aiTurn.querySelector('[data-testid="notes-ai-quote"]')).toBeNull();
   });
 
-  it('没有 Range 时「插入下方」禁用，悬浮提示没有可插入的位置', async () => {
+  it('「插入下方」永远可用 —— 没有 Range 时退到光标处', async () => {
     chatState.messages = [
       { role: 'user', content: '帮我润色' },
       { role: 'assistant', content: '润色好的内容' },
     ];
-    // 历史轮次拿不回 Range（后端不存）—— 没有可插入的位置。
+    // 历史轮次拿不回 Range（后端不存）—— 不是「没有可插入的位置」，
+    // 光标处就是位置。
     chatState.turnSelections = [{ text: '被选中的原文', range: null }];
     renderPanel();
 
     const insertButton = screen.getByTestId('notes-ai-action-insert') as HTMLButtonElement;
-    expect(insertButton.disabled).toBe(true);
+    expect(insertButton.disabled).toBe(false);
 
     fireEvent.mouseOver(insertButton);
-    expect(await screen.findByText('settings.notesAiWriteInsertUnavailable')).toBeTruthy();
+    expect(await screen.findByText('settings.notesAiWriteInsert')).toBeTruthy();
   });
 
-  it('有 Range 时「插入下方」可用，悬浮提示恢复为操作名', async () => {
+  it('有 Range 时「插入下方」可用', async () => {
     chatState.messages = [
       { role: 'user', content: '帮我润色' },
       { role: 'assistant', content: '润色好的内容' },

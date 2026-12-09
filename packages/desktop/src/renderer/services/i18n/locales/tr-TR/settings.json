@@ -170,7 +170,6 @@
   "notesAiWriteReplace": "Seçimi değiştir",
   "notesAiWriteReplaceUnavailable": "Değiştirilecek seçim yok",
   "notesAiWriteInsert": "Altına ekle",
-  "notesAiWriteInsertUnavailable": "Eklenecek konum yok",
   "notesAiWritePromptPlaceholder": "Nasıl değiştirmek istediğinizi yazmaya devam edin…",
   "notesAiWriteSend": "Gönder",
   "notesAiWriteCapabilities": "Yazma yetenekleri",

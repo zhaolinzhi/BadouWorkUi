@@ -2275,7 +2275,6 @@ export type I18nKey =
   | 'settings.notesAiWriteFailed'
   | 'settings.notesAiWriteInsert'
   | 'settings.notesAiWriteInsertFailed'
-  | 'settings.notesAiWriteInsertUnavailable'
   | 'settings.notesAiWriteInstruction'
   | 'settings.notesAiWriteInterrupted'
   | 'settings.notesAiWriteModelFailed'
