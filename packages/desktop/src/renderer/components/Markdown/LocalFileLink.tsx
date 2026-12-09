@@ -68,7 +68,7 @@ const LocalFileLink: React.FC<LocalFileLinkProps> = ({ reference, children, onOp
 
   return (
     <span
-      className='inline-flex items-center gap-2px max-w-full align-baseline'
+      className='markdown-local-file-link-host inline-flex items-center gap-2px max-w-full align-baseline'
       data-local-file-path={filePath}
       data-local-file-line={line}
       title={rawReference}
@@ -78,13 +78,13 @@ const LocalFileLink: React.FC<LocalFileLinkProps> = ({ reference, children, onOp
           type='text'
           size='mini'
           aria-label={locationLabel ? `${textLabel} ${locationLabel}` : textLabel}
-          className='markdown-local-file-link !px-6px !py-2px !h-auto !leading-normal !align-baseline max-w-full !rd-6px'
+          className='markdown-local-file-link !h-auto !leading-normal !align-baseline max-w-full'
           onClick={handleOpen}
         >
           {content}
         </Button>
       ) : (
-        <span className='markdown-local-file-link inline-flex items-center gap-4px max-w-full'>{content}</span>
+        <span className='markdown-local-file-link inline-flex items-baseline gap-4px max-w-full'>{content}</span>
       )}
       <Tooltip content={t('common.copy', { defaultValue: 'Copy' })}>
         <Button

@@ -14,6 +14,9 @@ import { vs, vs2015 } from 'react-syntax-highlighter/dist/esm/styles/hljs';
 import { copyText } from '@/renderer/utils/ui/clipboard';
 import MermaidBlock from './MermaidBlock';
 import { formatCode, getDiffLineStyle } from './markdownUtils';
+import { detectFilePaths, resolveKnownFilePath, resolveWorkspaceFilePath, toLocalFileHref } from './filePathDetection';
+import LocalFileLink from './LocalFileLink';
+import { resolveLocalFileLinkReference, type LocalFileLinkReference } from './markdownUtils';
 
 const PREVIEW_LINES = 3;
 // code span: font-size 13px, line-height 20px (per ShadowView injection)
@@ -28,6 +31,15 @@ type CodeBlockProps = {
   node?: unknown;
   hiddenCodeCopyButton?: boolean;
   codeStyle?: React.CSSProperties;
+  /**
+   * Open a local file referenced by the block. The block renders the paths it
+   * contains as clickable links below the code.
+   */
+  onLocalFileLink?: (path: string, reference?: LocalFileLinkReference) => void | Promise<void>;
+  /** Workspace root, used to resolve paths that are not absolute. */
+  workspace?: string;
+  /** Files the assistant wrote in the conversation, keyed by base name. */
+  knownFiles?: Map<string, string>;
   [key: string]: unknown;
 };
 
@@ -58,7 +70,17 @@ function CodeBlock(props: CodeBlockProps) {
     }
   };
 
-  const { children, className, node: _node, hiddenCodeCopyButton: _h, codeStyle: _c, ...rest } = props;
+  const {
+    children,
+    className,
+    node: _node,
+    hiddenCodeCopyButton: _h,
+    codeStyle: _c,
+    onLocalFileLink,
+    workspace,
+    knownFiles,
+    ...rest
+  } = props;
   const match = /language-(\w+)/.exec(className || '');
   const language = match?.[1] || 'text';
 
@@ -95,6 +117,34 @@ function CodeBlock(props: CodeBlockProps) {
   const canCollapse = totalLines > PREVIEW_LINES;
   const codeTheme = currentTheme === 'dark' ? vs2015 : vs;
   const diffLines = isDiff ? formattedContent.split('\n') : [];
+
+  /**
+   * Paths the block mentions, rendered as clickable links below it.
+   *
+   * The assistant reports the file it wrote inside a fenced block (often a
+   * shell command quoting the path). Syntax highlighting owns the block's
+   * content, so the path cannot become a link in place — the links are listed
+   * underneath instead, where they are clickable without disturbing the code.
+   *
+   * A path that cannot be resolved to an absolute one (a relative path with
+   * no workspace to anchor it to) is left out rather than turned into a dead
+   * link.
+   */
+  const fileLinks = React.useMemo(() => {
+    if (!onLocalFileLink) return [];
+    const seen = new Set<string>();
+    const links: Array<{ path: string; reference: LocalFileLinkReference }> = [];
+    for (const detected of detectFilePaths(formattedContent)) {
+      const absolutePath =
+        resolveWorkspaceFilePath(detected.path, workspace) ?? resolveKnownFilePath(detected.path, knownFiles);
+      if (!absolutePath || seen.has(absolutePath)) continue;
+      const reference = resolveLocalFileLinkReference(toLocalFileHref(absolutePath));
+      if (!reference) continue;
+      seen.add(absolutePath);
+      links.push({ path: detected.path, reference });
+    }
+    return links;
+  }, [formattedContent, onLocalFileLink, workspace, knownFiles]);
   const isDark = currentTheme === 'dark';
 
   const handleCopy = () => {
@@ -245,6 +295,27 @@ function CodeBlock(props: CodeBlockProps) {
           </div>
         )}
       </div>
+
+      {/* Files referenced by the block, as clickable links. The code itself
+          keeps its plain syntax-highlighted text — the links sit below it. */}
+      {fileLinks.length > 0 && (
+        <div
+          data-testid='code-block-file-links'
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '8px',
+            marginTop: '6px',
+            padding: '0 4px',
+          }}
+        >
+          {fileLinks.map((link) => (
+            <LocalFileLink key={link.path} reference={link.reference} onOpen={onLocalFileLink}>
+              {link.path.split('/').pop() || link.path}
+            </LocalFileLink>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
