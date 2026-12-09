@@ -46,6 +46,22 @@ const MessageFileChanges: React.FC<MessageFileChangesProps> = ({
 
       const { contentType, editable, language } = getFileTypeInfo(fileInfo.file_name);
 
+      // A card entry with no diff is a freshly created file (the aionrs
+      // `Write` tool carries no result_display/diff). Its fullPath is an
+      // absolute path, so it must not go through the relativePath branch —
+      // launchPreview would prepend the workspace to it. Open the file
+      // itself; its content is on disk.
+      if (!fileInfo.diff) {
+        void launchPreview({
+          originalPath: fileInfo.fullPath,
+          file_name: fileInfo.file_name,
+          contentType,
+          editable,
+          language,
+        });
+        return;
+      }
+
       void launchPreview({
         relativePath: fileInfo.fullPath,
         file_name: fileInfo.file_name,
@@ -63,6 +79,20 @@ const MessageFileChanges: React.FC<MessageFileChangesProps> = ({
     (file: FileChangeItem) => {
       const fileInfo = fileChanges.find((candidate) => candidate.fullPath === file.fullPath);
       if (!fileInfo) return;
+
+      // No diff to show (freshly created file) — a diff view would be blank,
+      // so open the file itself instead.
+      if (!fileInfo.diff) {
+        const { contentType, editable, language } = getFileTypeInfo(fileInfo.file_name);
+        void launchPreview({
+          originalPath: fileInfo.fullPath,
+          file_name: fileInfo.file_name,
+          contentType,
+          editable,
+          language,
+        });
+        return;
+      }
 
       void launchPreview({
         file_name: fileInfo.file_name,
