@@ -146,7 +146,13 @@ const commit = (): void => {
 // ── reconcile (the only subscription primitive) ─────────────────────────────
 
 const runReconcile = (): void => {
-  if (!port) return;
+  if (!port) {
+    // Silence here hides a whole class of "tree never populates" reports: the
+    // store thinks it opened a project, no subscription ever goes out, and
+    // nothing else logs. Say so loudly.
+    console.warn('[explorer] reconcile skipped: monitor port not wired (initExplorerRuntime not called?)');
+    return;
+  }
   const want = deriveWant(expanded);
   const { toAdd, toRemove } = reconcileDiff(want, current);
   current = want;
@@ -169,7 +175,7 @@ const runReconcile = (): void => {
         }
         if (changed) commit();
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         // Subscribe failed (offline, or the socket not yet ready right after a
         // reconnect). Roll the just-declared keys back out of `current`: leaving
         // them there would strand them as permanently-but-falsely declared, so
@@ -181,6 +187,7 @@ const runReconcile = (): void => {
         // We deliberately do NOT reschedule here: retrying immediately against a
         // still-dead socket would hammer it every round-trip; the next reconcile
         // trigger is the retry.
+        console.warn('[explorer] subscribe failed; rolling keys back for the next reconcile', error);
         for (const key of toAdd) current.delete(key);
       });
   }

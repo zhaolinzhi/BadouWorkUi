@@ -495,7 +495,11 @@ function ensureWs(): void {
     // Queued frames died with the socket. Their requests will never be
     // answered, so the consumers have to reject them and re-declare their
     // state — otherwise the caller waits forever on a response that cannot
-    // arrive.
+    // arrive. The rejection itself is NOT done here on close: in-flight
+    // requests are rejected and state re-declared when the NEXT socket opens
+    // (isReconnect above), which is the first moment re-declared subscriptions
+    // can actually be delivered. Broadcasting on close would only trigger a
+    // reconcile against a dead socket.
     if (wsOutboundQueue.length > 0) {
       wsOutboundQueue = [];
       dispatchWsEvent(REALTIME_RECONNECTED_EVENT, { timestamp: Date.now() });

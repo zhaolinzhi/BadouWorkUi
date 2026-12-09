@@ -136,12 +136,25 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
   const { t } = useTranslation();
   const { openPreview } = usePreviewContext();
   const activeConversationId = useCurrentConversation();
-  const { data, isLoading, mutate } = useSWR(projectId ? `explorer-project/${projectId}` : null, (key: string) => {
-    // Derive the project id from the SWR key, not the captured `projectId`
-    // closure, so a fetch's result can never be filed under a different key.
-    const id = key.slice('explorer-project/'.length);
-    return ipcBridge.project.get.invoke({ project_id: id });
-  });
+  const { data, isLoading, mutate } = useSWR(
+    projectId ? `explorer-project/${projectId}` : null,
+    (key: string) => {
+      // Derive the project id from the SWR key, not the captured `projectId`
+      // closure, so a fetch's result can never be filed under a different key.
+      const id = key.slice('explorer-project/'.length);
+      return ipcBridge.project.get.invoke({ project_id: id });
+    },
+    {
+      // A brand-new (esp. temp) project can briefly report zero explorer
+      // entries: the workspace row lands in the backend a beat after the
+      // conversation is created, and the explorer tree builds its roots (and
+      // its WS subscriptions) from those entries. Without a re-fetch the empty
+      // response would stick forever and the tree would stay blank until the
+      // user re-entered the conversation. Poll while entries are missing;
+      // stop as soon as any entry arrives.
+      refreshInterval: (latestData) => (latestData?.explorer?.entries?.length ? 0 : 1000),
+    }
+  );
   // Apply-time guard: only feed the store roots whose detail actually belongs to
   // the current project. Combined with the per-project remount (this component is
   // keyed by `projectId` in ProjectPanelHost), a stale/other-project detail can

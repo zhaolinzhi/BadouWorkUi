@@ -26,10 +26,14 @@ import LocalImageView from '@renderer/components/media/LocalImageView';
 import CodeBlock from './CodeBlock';
 import LocalFileLink from './LocalFileLink';
 import ShadowView from './ShadowView';
+import { createRemarkFilePaths } from './remarkFilePaths';
 import { resolveLocalFileLinkPath, resolveLocalFileLinkReference } from './markdownUtils';
 import type { LocalFileLinkReference } from './markdownUtils';
 
-const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkBreaks];
+// `remarkFilePaths` is an attacher (it returns the transformer), so it is
+// passed as-is: unified calls the attacher and uses what it returns. The
+// workspace is threaded in per render, so the plugin list is built in a memo.
+const BASE_REMARK_PLUGINS = [remarkGfm, remarkMath, remarkBreaks];
 
 const isLocalFilePath = (src: string): boolean => {
   if (src.startsWith('http://') || src.startsWith('https://')) return false;
@@ -44,12 +48,33 @@ type MarkdownViewProps = {
   className?: string;
   onRef?: (el?: HTMLDivElement | null) => void;
   onLocalFileLink?: (path: string, reference?: LocalFileLinkReference) => void | Promise<void>;
+  /**
+   * Workspace root. Bare paths that are not absolute (the `~/…` shorthand an
+   * assistant uses) can only be resolved against the workspace.
+   */
+  workspace?: string;
+  /**
+   * Files the assistant created in the conversation, keyed by lower-cased base
+   * name. A bare file name that matches one of these becomes a link to its
+   * true location.
+   */
+  knownFiles?: Map<string, string>;
   /** Enable raw HTML rendering in markdown content. Use with caution — only for trusted sources. */
   allowHtml?: boolean;
 };
 
 const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
-  ({ hiddenCodeCopyButton, codeStyle, className, onRef, onLocalFileLink, allowHtml, children: childrenProp }) => {
+  ({
+    hiddenCodeCopyButton,
+    codeStyle,
+    className,
+    onRef,
+    onLocalFileLink,
+    workspace,
+    knownFiles,
+    allowHtml,
+    children: childrenProp,
+  }) => {
     const { t } = useTranslation();
     const preview = useOptionalPreviewContext();
 
@@ -97,6 +122,9 @@ const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
             {...(props as Parameters<typeof CodeBlock>[0])}
             codeStyle={codeStyle}
             hiddenCodeCopyButton={hiddenCodeCopyButton}
+            onLocalFileLink={onLocalFileLink}
+            workspace={workspace}
+            knownFiles={knownFiles}
           />
         ),
         a: ({ node: _node, ...rest }: Record<string, unknown>) => {
@@ -152,12 +180,17 @@ const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
 
     const rehypePlugins = useMemo(() => (allowHtml ? [rehypeRaw, rehypeKatex] : [rehypeKatex]), [allowHtml]);
 
+    const remarkPlugins = useMemo(
+      () => [...BASE_REMARK_PLUGINS, createRemarkFilePaths({ workspace, knownFiles })],
+      [workspace, knownFiles]
+    );
+
     return (
       <div className={classNames('relative w-full', className)}>
         <ShadowView>
           <div ref={onRef} className='markdown-shadow-body'>
             <ReactMarkdown
-              remarkPlugins={REMARK_PLUGINS}
+              remarkPlugins={remarkPlugins}
               rehypePlugins={rehypePlugins}
               components={components}
               urlTransform={(url) => (resolveLocalFileLinkPath(url) ? url : defaultUrlTransform(url))}

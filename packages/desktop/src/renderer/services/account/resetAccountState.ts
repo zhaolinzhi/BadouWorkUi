@@ -44,6 +44,7 @@ import { resetExtensionSettingsTabs } from '@/renderer/hooks/system/useExtension
 import { resetCurrentConversationStore } from '@/renderer/pages/conversation/explorer/currentConversationStore';
 import { resetCurrentProjectStore } from '@/renderer/pages/conversation/explorer/currentProjectStore';
 import { resetExplorerStore } from '@/renderer/pages/conversation/explorer/explorerStore';
+import { resetExplorerRuntime } from '@/renderer/pages/conversation/explorer/monitorTransport';
 import { resetSearchStore } from '@/renderer/pages/conversation/explorer/search/searchStore';
 import { resetScmStore } from '@/renderer/pages/conversation/SourceControl/scmStore';
 import { resetScmUiStore } from '@/renderer/pages/conversation/SourceControl/scmUiStore';
@@ -64,6 +65,11 @@ const STORE_RESETS: ReadonlyArray<() => void> = [
   resetCurrentConversationStore,
   resetCurrentProjectStore,
   resetExplorerStore,
+  // Drop the explorer WS client singleton too: resetExplorerStore() nulls the
+  // store's port, but the next initExplorerRuntime() would otherwise
+  // short-circuit on its cached client and never re-wire it — leaving the tree
+  // subscribed to nothing.
+  resetExplorerRuntime,
   resetSearchStore,
   resetScmStore,
   resetScmUiStore,
