@@ -129,6 +129,8 @@
   "notesNotePlaceholder": "筆記標題",
   "notesUpdatedAtTooltip": "更新時間: {time}",
   "notesGroupsTitle": "筆記分組",
+  "notesGroupAll": "全部",
+  "notesGroupSelect": "選擇分組",
   "notesClearNotebookFilter": "取消分組篩選",
   "notesStandaloneMockNotice": "獨立執行模式：目前顯示的是內建示範資料，重新整理頁面即會重置，不會寫入你的真實筆記本。",
   "notesCreate": "新增",

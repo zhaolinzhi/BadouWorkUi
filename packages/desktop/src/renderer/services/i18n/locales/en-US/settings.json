@@ -129,6 +129,8 @@
   "notesNotePlaceholder": "Note title",
   "notesUpdatedAtTooltip": "Updated: {time}",
   "notesGroupsTitle": "Note Groups",
+  "notesGroupAll": "All",
+  "notesGroupSelect": "Select group",
   "notesClearNotebookFilter": "Clear group filter",
   "notesStandaloneMockNotice": "Standalone mode: this is built-in demo data. It resets on reload and never reaches your real notebooks.",
   "notesCreate": "New",

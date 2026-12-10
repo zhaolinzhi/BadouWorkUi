@@ -129,6 +129,8 @@
   "notesNotePlaceholder": "노트 제목",
   "notesUpdatedAtTooltip": "Updated: {time}",
   "notesGroupsTitle": "노트 그룹",
+  "notesGroupAll": "전체",
+  "notesGroupSelect": "그룹 선택",
   "notesClearNotebookFilter": "그룹 필터 해제",
   "notesStandaloneMockNotice": "독립 실행 모드: 지금 보이는 것은 내장 데모 데이터입니다. 새로고침하면 초기화되며 실제 노트북에 저장되지 않습니다.",
   "notesCreate": "새로 만들기",

@@ -129,6 +129,8 @@
   "notesNotePlaceholder": "Título de la nota",
   "notesUpdatedAtTooltip": "Updated: {time}",
   "notesGroupsTitle": "Grupos de notas",
+  "notesGroupAll": "Todos",
+  "notesGroupSelect": "Seleccionar grupo",
   "notesClearNotebookFilter": "Quitar filtro de grupo",
   "notesStandaloneMockNotice": "Modo independiente: estos son datos de demostración integrados. Se reinician al recargar y nunca llegan a tus cuadernos reales.",
   "notesCreate": "Nuevo",

@@ -129,6 +129,8 @@
   "notesNotePlaceholder": "Заголовок нотатки",
   "notesUpdatedAtTooltip": "Updated: {time}",
   "notesGroupsTitle": "Групи нотаток",
+  "notesGroupAll": "Усі",
+  "notesGroupSelect": "Вибрати групу",
   "notesClearNotebookFilter": "Скинути фільтр групи",
   "notesStandaloneMockNotice": "Автономний режим: показано вбудовані демонстраційні дані. Вони скидаються під час перезавантаження й не потрапляють у ваші справжні блокноти.",
   "notesCreate": "Створити",

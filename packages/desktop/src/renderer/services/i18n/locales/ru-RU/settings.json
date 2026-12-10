@@ -129,6 +129,8 @@
   "notesNotePlaceholder": "Заголовок заметки",
   "notesUpdatedAtTooltip": "Updated: {time}",
   "notesGroupsTitle": "Группы заметок",
+  "notesGroupAll": "Все",
+  "notesGroupSelect": "Выбрать группу",
   "notesClearNotebookFilter": "Сбросить фильтр группы",
   "notesStandaloneMockNotice": "Автономный режим: показаны встроенные демонстрационные данные. Они сбрасываются при перезагрузке и не попадают в ваши реальные блокноты.",
   "notesCreate": "Создать",

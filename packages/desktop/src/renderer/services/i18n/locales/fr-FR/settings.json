@@ -1355,6 +1355,8 @@
   "notesSaveFailed": "Échec de l'enregistrement de la note",
   "notesSaved": "Note enregistrée",
   "notesGroupsTitle": "Groupes de notes",
+  "notesGroupAll": "Tous",
+  "notesGroupSelect": "Sélectionner un groupe",
   "notesClearNotebookFilter": "Effacer le filtre de groupe",
   "notesUpdatedAtTooltip": "Mis à jour : {time}",
   "notesCreate": "Nouveau",

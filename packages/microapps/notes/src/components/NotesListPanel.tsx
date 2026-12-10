@@ -27,7 +27,7 @@
  * - 分类(元信息里的「产品设计」那一段)优先取标签,没有标签时退到笔记本名。
  */
 import { AppIcon, ConfirmModal, IconButton, MoreMenu, cx } from '@aionui/ui';
-import { Button, Input } from '@arco-design/web-react';
+import { Button, Dropdown, Input } from '@arco-design/web-react';
 import type { RefInputType } from '@arco-design/web-react/es/Input/interface';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -140,8 +140,8 @@ const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const [draftTitle, setDraftTitle] = useState('');
   /** 分组区:选中的分组 —— 上面的笔记列表按它筛。 */
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>(null);
-  /** 分组区:标题是不是收起来了(收起 = 只留标题行,给上面的笔记列表让出高度)。 */
-  const [groupsCollapsed, setGroupsCollapsed] = useState(false);
+  /** 头部的分组选择下拉 —— 开合状态。 */
+  const [groupMenuOpen, setGroupMenuOpen] = useState(false);
   /** 分组区:行内新建 / 重命名。 */
   const [creatingNotebook, setCreatingNotebook] = useState(false);
   const [renamingNotebookId, setRenamingNotebookId] = useState<string | null>(null);
@@ -186,6 +186,12 @@ const NotesListPanel: React.FC<NotesListPanelProps> = ({
   }, [notebooks]);
 
   const favoriteCount = useMemo(() => notes.filter((note) => note.star).length, [notes]);
+
+  /** 当前选中的分组名 —— 头部选择器上显示的就是它（没选就是「全部」）。 */
+  const activeNotebookName = useMemo(() => {
+    if (activeNotebookId === null) return null;
+    return notebooks.find((notebook) => notebook.id === activeNotebookId)?.name ?? null;
+  }, [activeNotebookId, notebooks]);
 
   /** 关键词过滤在客户端做 —— 后端的列表接口没有 `q` 参数。 */
   const filtered = useMemo(() => {
@@ -286,8 +292,8 @@ const NotesListPanel: React.FC<NotesListPanelProps> = ({
     setRenamingNotebookId(null);
     setPendingMoveNoteId(moveNoteId);
     setDraftNotebookName('');
-    // 分组区收着的时候建分组,得展开 —— 否则建完看不见。
-    setGroupsCollapsed(false);
+    // 分组选择器在头部，建分组时它得是开着的 —— 否则建完看不见输入框。
+    setGroupMenuOpen(true);
   }, []);
 
   const cancelCreateNotebook = useCallback(() => {
@@ -485,6 +491,157 @@ const NotesListPanel: React.FC<NotesListPanelProps> = ({
     <aside className={styles.panel} aria-label={t('settings.notes', { defaultValue: 'Notes' })}>
       <div className={styles.heading}>
         <h2 className={styles.headingTitle}>{t('settings.notes', { defaultValue: 'Notes' })}</h2>
+
+        {/*
+          分组选择器 —— 放在头部。
+          （原来在列表下方有一整块「笔记分组」区，按用户要求收进这个下拉。）
+          按钮上显示**当前范围**：选中了某个分组就是分组名，没选就是「全部」。
+        */}
+        <Dropdown
+          trigger='click'
+          popupVisible={groupMenuOpen}
+          onVisibleChange={setGroupMenuOpen}
+          droplist={
+            <div className={styles.groupMenu} data-testid='notes-group-menu'>
+              {/* 「全部」—— 默认范围，点它清掉分组筛选。 */}
+              <div className={cx(styles.groupRow, activeNotebookId === null && styles.groupRowActive)}>
+                <Button
+                  type='text'
+                  aria-pressed={activeNotebookId === null}
+                  data-testid='notes-group-all'
+                  onClick={() => {
+                    setFilter('all');
+                    clearNotebookFilter();
+                    setGroupMenuOpen(false);
+                  }}
+                  className={styles.groupRowMain}
+                >
+                  <AppIcon name='folder-open' size={14} className={styles.groupRowIcon} />
+                  <span className={styles.groupRowName}>{t('settings.notesGroupAll', { defaultValue: 'All' })}</span>
+                </Button>
+                <span className={styles.groupRowCount}>{notes.length}</span>
+              </div>
+
+              {notebooks.map((notebook) => (
+                <div
+                  key={notebook.id}
+                  className={cx(styles.groupRow, activeNotebookId === notebook.id && styles.groupRowActive)}
+                >
+                  {renamingNotebookId === notebook.id ? (
+                    <Input
+                      ref={groupInputRef}
+                      size='mini'
+                      value={draftNotebookName}
+                      onChange={setDraftNotebookName}
+                      onPressEnter={() => void commitRenameNotebook()}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') cancelRenameNotebook();
+                      }}
+                      placeholder={t('settings.notesNotebookPlaceholder', { defaultValue: 'Group name' })}
+                      className={styles.groupInput}
+                      data-testid='notes-notebook-rename-input'
+                    />
+                  ) : (
+                    <>
+                      <Button
+                        type='text'
+                        aria-pressed={activeNotebookId === notebook.id}
+                        onClick={() => {
+                          toggleNotebookFilter(notebook.id);
+                          setGroupMenuOpen(false);
+                        }}
+                        className={styles.groupRowMain}
+                        data-testid={`notes-notebook-${notebook.id}`}
+                      >
+                        <AppIcon name='folder-open' size={14} className={styles.groupRowIcon} />
+                        <span className={styles.groupRowName}>{notebook.name}</span>
+                      </Button>
+                      {/*
+                        被选中的分组，名字后面跟一个「✕」——「取消这一组的筛选」的明确入口。
+                        (再点一次分组行也能取消,但那不明显)
+                      */}
+                      {activeNotebookId === notebook.id && (
+                        <IconButton
+                          icon={<AppIcon name='close-small' size={12} />}
+                          label={t('settings.notesClearNotebookFilter', { defaultValue: 'Clear group filter' })}
+                          onClick={clearNotebookFilter}
+                          className={styles.groupRowClear}
+                          data-testid={`notes-notebook-clear-${notebook.id}`}
+                        />
+                      )}
+                      <span className={styles.groupRowCount} data-testid={`notes-notebook-count-${notebook.id}`}>
+                        {noteCountByNotebook.get(notebook.id) ?? 0}
+                      </span>
+                      <MoreMenu
+                        items={[
+                          { key: 'rename', label: t('settings.notesRename', { defaultValue: 'Rename' }) },
+                          {
+                            key: 'delete',
+                            label: t('settings.notesDeleteNotebook', { defaultValue: 'Delete group' }),
+                            danger: true,
+                          },
+                        ]}
+                        label={t('settings.notesMoreActions', { defaultValue: 'More actions' })}
+                        onSelect={(key) => {
+                          if (key === 'rename') startRenameNotebook(notebook.id, notebook.name);
+                          else requestDeleteNotebook(notebook.id);
+                        }}
+                        className={styles.groupRowMenu}
+                        data-testid={`notes-notebook-menu-${notebook.id}`}
+                      />
+                    </>
+                  )}
+                </div>
+              ))}
+
+              {notebooks.length === 0 && !creatingNotebook ? (
+                <p className={styles.groupsEmpty}>{t('settings.notesNoGroups', { defaultValue: 'No groups yet' })}</p>
+              ) : null}
+
+              {/* 新建分组 —— 行内输入，回车提交、ESC 取消。 */}
+              {creatingNotebook ? (
+                <Input
+                  ref={groupInputRef}
+                  size='mini'
+                  value={draftNotebookName}
+                  onChange={setDraftNotebookName}
+                  onPressEnter={() => void commitCreateNotebook()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') cancelCreateNotebook();
+                  }}
+                  placeholder={t('settings.notesNotebookPlaceholder', { defaultValue: 'Group name' })}
+                  className={styles.groupInput}
+                  data-testid='notes-notebook-name-input'
+                />
+              ) : (
+                <Button
+                  type='text'
+                  icon={<AppIcon name='plus' size={14} />}
+                  onClick={() => startCreateNotebook(null)}
+                  className={styles.groupMenuCreate}
+                  data-testid='notes-create-notebook'
+                >
+                  {t('settings.notesCreateNotebook', { defaultValue: 'New group' })}
+                </Button>
+              )}
+            </div>
+          }
+        >
+          <Button
+            type='text'
+            className={styles.groupTrigger}
+            aria-label={t('settings.notesGroupSelect', { defaultValue: 'Select group' })}
+            title={activeNotebookName ?? t('settings.notesGroupAll', { defaultValue: 'All' })}
+            data-testid='notes-group-trigger'
+          >
+            <AppIcon name='folder-open' size={14} className={styles.groupTriggerIcon} />
+            <span className={styles.groupTriggerLabel} data-testid='notes-group-trigger-label'>
+              {activeNotebookName ?? t('settings.notesGroupAll', { defaultValue: 'All' })}
+            </span>
+            <AppIcon name='down' size={12} className={styles.groupTriggerChevron} />
+          </Button>
+        </Dropdown>
+
         <Button
           icon={<AppIcon name='plus' size={14} />}
           onClick={onCreateNote}
@@ -567,141 +724,6 @@ const NotesListPanel: React.FC<NotesListPanelProps> = ({
           ))
         )}
       </div>
-
-      {/*
-        分组区 —— 笔记列表下方的「分类文件夹」。
-        点一行 = 上面的笔记列表只留这一组;「⋯」里是重命名 / 删除;
-        标题右侧的「+」是新建分组(右键菜单「新建笔记本」也走这一行的输入框)。
-        标题本身是折叠开关:点一下把分组列表收起来,只留这一行标题。
-      */}
-      <section className={styles.groups} aria-label={t('settings.notesGroupsTitle', { defaultValue: 'Note Groups' })}>
-        <div className={styles.groupsHead}>
-          <h3 className={styles.groupsTitle}>
-            <Button
-              type='text'
-              onClick={() => setGroupsCollapsed((collapsed) => !collapsed)}
-              aria-expanded={!groupsCollapsed}
-              className={styles.groupsToggle}
-              data-testid='notes-groups-toggle'
-            >
-              <AppIcon name={groupsCollapsed ? 'right' : 'down'} size={12} className={styles.groupsChevron} />
-              <span>{t('settings.notesGroupsTitle', { defaultValue: 'Note Groups' })}</span>
-            </Button>
-          </h3>
-          <IconButton
-            icon={<AppIcon name='plus' size={14} />}
-            label={t('settings.notesCreateNotebook', { defaultValue: 'New group' })}
-            onClick={() => startCreateNotebook(null)}
-            className={styles.groupsCreate}
-            data-testid='notes-create-notebook'
-          />
-        </div>
-
-        {/*
-          折叠动画:外层是 grid,行高在 `0fr` / `1fr` 之间过渡,高度跟着内容平滑变化。
-          内容始终留在 DOM 里 —— 卸载了就量不到高度,动画会变成「啪」的一下;
-          收起时用 `visibility: hidden` 把它从焦点顺序和读屏里摘掉。
-        */}
-        <div
-          className={cx(styles.groupsCollapse, groupsCollapsed && styles.groupsCollapseClosed)}
-          aria-hidden={groupsCollapsed}
-          data-testid='notes-groups-collapse'
-        >
-          <div className={styles.groupsCollapseInner}>
-            {creatingNotebook && (
-              <Input
-                ref={groupInputRef}
-                size='mini'
-                value={draftNotebookName}
-                onChange={setDraftNotebookName}
-                onPressEnter={() => void commitCreateNotebook()}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') cancelCreateNotebook();
-                }}
-                placeholder={t('settings.notesNotebookPlaceholder', { defaultValue: 'Group name' })}
-                className={styles.groupInput}
-                data-testid='notes-notebook-name-input'
-              />
-            )}
-
-            {notebooks.length === 0 && !creatingNotebook ? (
-              <p className={styles.groupsEmpty}>{t('settings.notesNoGroups', { defaultValue: 'No groups yet' })}</p>
-            ) : (
-              <div className={styles.groupsList}>
-                {notebooks.map((notebook) => (
-                  <div
-                    key={notebook.id}
-                    className={cx(styles.groupRow, activeNotebookId === notebook.id && styles.groupRowActive)}
-                  >
-                    {renamingNotebookId === notebook.id ? (
-                      <Input
-                        ref={groupInputRef}
-                        size='mini'
-                        value={draftNotebookName}
-                        onChange={setDraftNotebookName}
-                        onPressEnter={() => void commitRenameNotebook()}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Escape') cancelRenameNotebook();
-                        }}
-                        placeholder={t('settings.notesNotebookPlaceholder', { defaultValue: 'Group name' })}
-                        className={styles.groupInput}
-                        data-testid='notes-notebook-rename-input'
-                      />
-                    ) : (
-                      <>
-                        <Button
-                          type='text'
-                          aria-pressed={activeNotebookId === notebook.id}
-                          onClick={() => toggleNotebookFilter(notebook.id)}
-                          className={styles.groupRowMain}
-                          data-testid={`notes-notebook-${notebook.id}`}
-                        >
-                          <AppIcon name='folder-open' size={14} className={styles.groupRowIcon} />
-                          <span className={styles.groupRowName}>{notebook.name}</span>
-                        </Button>
-                        {/*
-                          被选中的分组,名字后面跟一个「✕」——「取消这一组的筛选」的明确入口。
-                          (再点一次分组行也能取消,但那不明显)
-                          悬停整行才显形 —— 平时列表是干净的。
-                        */}
-                        {activeNotebookId === notebook.id && (
-                          <IconButton
-                            icon={<AppIcon name='close-small' size={12} />}
-                            label={t('settings.notesClearNotebookFilter', { defaultValue: 'Clear group filter' })}
-                            onClick={clearNotebookFilter}
-                            className={styles.groupRowClear}
-                            data-testid={`notes-notebook-clear-${notebook.id}`}
-                          />
-                        )}
-                        <span className={styles.groupRowCount} data-testid={`notes-notebook-count-${notebook.id}`}>
-                          {noteCountByNotebook.get(notebook.id) ?? 0}
-                        </span>
-                        <MoreMenu
-                          items={[
-                            { key: 'rename', label: t('settings.notesRename', { defaultValue: 'Rename' }) },
-                            {
-                              key: 'delete',
-                              label: t('settings.notesDeleteNotebook', { defaultValue: 'Delete group' }),
-                              danger: true,
-                            },
-                          ]}
-                          label={t('settings.notesMoreActions', { defaultValue: 'More actions' })}
-                          onSelect={(key) => {
-                            if (key === 'rename') startRenameNotebook(notebook.id, notebook.name);
-                            else requestDeleteNotebook(notebook.id);
-                          }}
-                          className={styles.groupRowMenu}
-                          data-testid={`notes-notebook-menu-${notebook.id}`}
-                        />
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
 
       <p className={styles.status}>
         {withCount(

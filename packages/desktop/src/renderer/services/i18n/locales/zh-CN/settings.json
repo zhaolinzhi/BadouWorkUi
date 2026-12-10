@@ -129,6 +129,8 @@
   "notesNotePlaceholder": "笔记标题",
   "notesUpdatedAtTooltip": "更新时间：{time}",
   "notesGroupsTitle": "笔记分组",
+  "notesGroupAll": "全部",
+  "notesGroupSelect": "选择分组",
   "notesClearNotebookFilter": "取消分组筛选",
   "notesStandaloneMockNotice": "独立运行模式：当前显示的是内置演示数据，刷新页面即重置，不会写入你的真实笔记本。",
   "notesCreate": "新建",

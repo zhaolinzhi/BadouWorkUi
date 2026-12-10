@@ -382,108 +382,7 @@
   color: var(--notes-muted);
 }
 
-/*
- * 分组区 —— 笔记列表下方的「分类文件夹」。
- *
- * 设计稿里没有这一块(左栏是纯扁平列表),它是旧版「笔记本树」能力的平替:
- * 列表照旧按时间分组,分组信息挪到列表下方单独一块,点一行按分组筛列表。
- */
-.groups {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex-shrink: 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--notes-panel-border);
-}
-
-.groupsHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 24px;
-  flex-shrink: 0;
-}
-
-.groupsTitle {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 20px;
-  color: var(--notes-muted);
-}
-
-/* 标题行兼折叠开关:点标题收 / 放分组列表 */
-.groupsToggle {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 4px !important;
-  height: 24px !important;
-  padding: 0 !important;
-  background: transparent !important;
-  color: var(--notes-muted) !important;
-  font-size: 12px !important;
-  line-height: 24px !important;
-}
-
-.groupsChevron {
-  flex: 0 0 auto;
-  color: var(--notes-muted);
-}
-
-.groupsCreate {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 24px !important;
-  height: 24px !important;
-  padding: 0 !important;
-}
-
-/*
- * 折叠动画
- * ========
- * 用 grid 的行高做过渡:`grid-template-rows` 在 `0fr` ↔ `1fr` 之间插值,
- * 高度就跟着内容平滑变化 —— 不用写死 max-height(内容多高就动多高)。
- * 内容不能卸载:卸载了就量不到高度,动画会变成「啪」的一下。
- * 收起时用 `visibility: hidden` 把它从焦点顺序和读屏里摘掉,
- * 但延迟到高度收完(0.2s)再隐藏,否则动画会被一刀切掉。
- */
-.groupsCollapse {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.groupsCollapseClosed {
-  grid-template-rows: 0fr;
-}
-
-.groupsCollapseInner {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 0;
-  overflow: hidden;
-  visibility: visible;
-  transition:
-    opacity 0.12s ease,
-    visibility 0s linear 0s;
-}
-
 /* 子项不许被压扁 —— 高度变化靠外层裁剪,不是靠把行挤扁 */
-.groupsCollapseInner > * {
-  flex-shrink: 0;
-}
-
-.groupsCollapseClosed .groupsCollapseInner {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.12s ease,
-    visibility 0s linear 0.2s;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .groupsCollapse,
   .groupsCollapseInner {
@@ -491,14 +390,76 @@
   }
 }
 
-.groupsList {
+/*
+ * 分组选择器 —— 放在头部（原来在列表下方有一整块「笔记分组」区）。
+ *
+ * 触发器显示**当前范围**：选中了某个分组就是分组名，没选就是「全部」。
+ */
+.groupTrigger {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  max-width: 160px;
+  height: 24px !important;
+  margin-left: 8px !important;
+  padding: 0 6px !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--notes-muted) !important;
+  font-size: 12px !important;
+  line-height: 20px !important;
+}
+
+.groupTrigger:hover {
+  background: var(--notes-search-bg) !important;
+  color: var(--notes-heading) !important;
+}
+
+.groupTriggerIcon {
+  flex: 0 0 auto;
+}
+
+.groupTriggerLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.groupTriggerChevron {
+  flex: 0 0 auto;
+}
+
+/* 下拉面板 —— 「全部」+ 各分组 + 新建分组。 */
+.groupMenu {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  /* 分组多了自己滚动,不把上面的笔记列表挤没。 */
-  max-height: 148px;
-  overflow-y: auto;
-  overflow-x: hidden;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--notes-panel-bg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.groupMenuCreate {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  height: 28px !important;
+  padding: 0 8px !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--notes-muted) !important;
+  font-size: 12px !important;
+}
+
+.groupMenuCreate:hover {
+  background: var(--notes-search-bg) !important;
+  color: var(--notes-heading) !important;
 }
 
 .groupsEmpty {
