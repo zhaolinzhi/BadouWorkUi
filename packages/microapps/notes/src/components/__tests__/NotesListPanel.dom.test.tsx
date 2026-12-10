@@ -16,6 +16,8 @@
  *   3. 「收藏」筛选只留 `star` 为真的条目。
  *   4. 底部状态行给出笔记总数,新建按钮把事件抛给上层。
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -383,6 +385,32 @@ describe('头部的分组选择器', () => {
     openGroupMenu();
 
     expect(screen.getByText('No groups yet')).toBeTruthy();
+  });
+
+  it('各行的笔记数对齐 —— 「全部」行要给「⋯」按钮留同样的位置', () => {
+    renderPanel();
+    openGroupMenu();
+
+    /*
+     * 「⋯」按钮平时透明但**一直占位** —— 「全部」行没有它，它的计数就会比
+     * 分组行的计数偏右（活跃态的数字对不齐）。
+     *
+     * jsdom 没有布局（量 rect 恒为 0，断言会变成空断言），所以这里查结构：
+     * 「全部」行里必须有一个占位元素，且占位宽度与「⋯」按钮一致。
+     */
+    const allRow = screen.getByTestId('notes-group-all').parentElement;
+    const spacer = allRow?.querySelector('[class*="groupRowMenuSpacer"]');
+    expect(spacer).toBeTruthy();
+
+    // 宽度一致 —— 从样式表里读（CSS Module 的类名带 hash，按名字匹配）。
+    const css = fs
+      .readFileSync(path.resolve(__dirname, '../NotesListPanel.module.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const widthOf = (selector: string): string | undefined =>
+      // 注意：模板字符串里反斜杠要双写 —— `\s` 才是正则的 \s（单写会被吃掉）。
+      new RegExp(`${selector}\\s*\\{[^}]*flex:\\s*0 0 (\\d+)px`).exec(css)?.[1];
+    expect(widthOf('.groupRowMenuSpacer')).toBe(widthOf('.groupRowMenu'));
+    expect(widthOf('.groupRowMenuSpacer')).toBeDefined();
   });
 
   it('选中分组后,标题变成该分组名', () => {

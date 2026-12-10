@@ -520,6 +520,12 @@ const NotesListPanel: React.FC<NotesListPanelProps> = ({
                     <span className={styles.groupRowName}>{t('settings.notesGroupAll', { defaultValue: 'All' })}</span>
                   </Button>
                   <span className={styles.groupRowCount}>{notes.length}</span>
+                  {/*
+                    占位 —— 和分组行的「⋯」按钮同宽。
+                    「⋯」平时透明但**一直占位**，所以「全部」行也得留出这段，
+                    否则两行的计数字落在不同的位置（活跃行的偏右）。
+                  */}
+                  <span className={styles.groupRowMenuSpacer} aria-hidden='true' />
                 </div>
 
                 {notebooks.map((notebook) => (

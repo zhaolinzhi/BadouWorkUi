@@ -566,6 +566,11 @@
 }
 
 /* 「⋯」菜单:悬停分组行时浮现在右侧 */
+/* 「全部」行的占位 —— 与「⋯」按钮同宽，让各行的计数字对齐。 */
+.groupRowMenuSpacer {
+  flex: 0 0 24px;
+}
+
 .groupRowMenu {
   flex: 0 0 24px;
   opacity: 0;
