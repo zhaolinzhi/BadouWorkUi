@@ -14,6 +14,7 @@
  * 由 ctx.baseApi 拼出来」,以及成功后图片确实被插进编辑器。
  */
 import React from 'react';
+import { collapseEmptyParagraphs } from '../VditorEditor';
 import { describe, expect, it, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
 
@@ -370,5 +371,42 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     const selection = handleRef.current?.getSelection();
     expect(selection?.text).toContain('被选中的文字');
     expect(selection?.range).toBeTruthy();
+  });
+  describe('连续空段落收敛', () => {
+    const makeRoot = (html: string): HTMLElement => {
+      const root = document.createElement('div');
+      root.innerHTML = html;
+      return root;
+    };
+
+    it('连续空段落只留一个 —— 替换切口留下的空白被收掉', () => {
+      const root = makeRoot('<p>第一段</p><p><br></p><p><br></p><p><br></p><p>正文</p>');
+      collapseEmptyParagraphs(root);
+
+      // 5 个块（第一段 + 3 个空 + 正文）→ 3 个
+      expect(root.querySelectorAll('p').length).toBe(3);
+      expect(root.textContent).toBe('第一段正文');
+    });
+
+    it('有内容的段落不动', () => {
+      const root = makeRoot('<p>第一段</p><p><br></p><p>正文</p>');
+      collapseEmptyParagraphs(root);
+
+      expect(root.querySelectorAll('p').length).toBe(3);
+    });
+
+    it('含图片的「空」段落不算空', () => {
+      const root = makeRoot('<p><br></p><p><img></p><p><br></p>');
+      collapseEmptyParagraphs(root);
+
+      expect(root.querySelectorAll('p').length).toBe(3);
+    });
+
+    it('单个空段落保留（分段需要它）', () => {
+      const root = makeRoot('<p>第一段</p><p><br></p>');
+      collapseEmptyParagraphs(root);
+
+      expect(root.querySelectorAll('p').length).toBe(2);
+    });
   });
 });

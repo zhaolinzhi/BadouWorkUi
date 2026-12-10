@@ -153,6 +153,50 @@ const collapseToBlockEnd = (range: Range): Range => {
   return collapsed;
 };
 
+/**
+ * 是不是一个「空段落」—— Vditor 把空段落渲染成 `<p><br></p>`。
+ *
+ * 含图片 / 表格 / 分隔线的段落不算 —— 那是有内容的段落。
+ *
+ * 导出给单测（纯函数，不碰 Vditor 实例）。
+ */
+export const isEmptyParagraph = (element: Element): boolean => {
+  if (element.tagName !== 'P') return false;
+  if (element.textContent?.trim()) return false;
+  return !element.querySelector('img, table, hr, input');
+};
+
+/**
+ * 把**连续**的空段落收敛成一个。
+ *
+ * 为什么需要：替换 / 插入是「在段落中间塞进块级内容」，浏览器会把原段落切成
+ * 几段，切口可能留下空段落；连续的空段落（Markdown 里是连续空行）在编辑器里
+ * 表现为一片空白，而且**退格删不掉**（光标进不去那些空段落，只能用方向键
+ * 跳过）—— 用户看着就是「插入完凭空多出一片空行」。
+ *
+ * Markdown 语义上连续空行与单个空行等价（都只是分段），所以收敛掉多余的
+ * 不改变内容 ✓。只在这个操作**之后**跑一次，不在每次输入时跑。
+ */
+export const collapseEmptyParagraphs = (root: HTMLElement): void => {
+  const walk = (parent: Element): void => {
+    let previousWasEmpty = false;
+    for (const child of Array.from(parent.children)) {
+      if (isEmptyParagraph(child)) {
+        // 连续的第二个及以后的空段落 —— 删掉。
+        if (previousWasEmpty) {
+          child.remove();
+          continue;
+        }
+        previousWasEmpty = true;
+      } else {
+        previousWasEmpty = false;
+      }
+      walk(child);
+    }
+  };
+  walk(root);
+};
+
 const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((props, ref) => {
   const { value, onChange, onBlur, onLeaveFirstLine, theme, placeholder, onSelectionChange } = props;
   const ctx = useAppContext();
@@ -462,6 +506,10 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
           selection.addRange(range);
           // updateValue 走 execCommand('insertHTML') —— 替换掉当前选区。
           vditor.updateValue(html);
+          // 替换会在切口处留下空段落 —— 连续的空段落在编辑器里是一片删不掉的
+          // 空白，收敛掉（Markdown 语义不变）。
+          const editor = document.querySelector(`#${containerId} .vditor-reset`);
+          if (editor) collapseEmptyParagraphs(editor as HTMLElement);
           return true;
         } catch (error) {
           console.error('[Vditor] replaceRange failed:', error);
@@ -507,6 +555,9 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
            */
           const inserted = document.execCommand('insertHTML', false, html);
           if (!inserted) return false;
+          // 同 replaceRange：插入点切口可能留下空段落，收敛掉。
+          const editor = document.querySelector(`#${containerId} .vditor-reset`);
+          if (editor) collapseEmptyParagraphs(editor as HTMLElement);
           return true;
         } catch (error) {
           console.error('[Vditor] insertAfterRange failed:', error);
