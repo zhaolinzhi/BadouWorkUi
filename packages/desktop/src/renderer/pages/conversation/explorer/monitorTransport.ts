@@ -141,6 +141,19 @@ const classifyDelta = (changes: readonly Change[]): PreviewChangeSignal | null =
 let client: MonitorClient | null = null;
 
 /**
+ * Drop the shared client so the next `initExplorerRuntime` re-wires the store.
+ *
+ * Called on account switch: `resetExplorerStore()` clears the store's port,
+ * but this module keeps the client as a singleton — without this reset the
+ * next `initExplorerRuntime()` short-circuits on `if (client) return client`
+ * and never re-runs `configureExplorerStore`, so the port stays null and no
+ * subscription is ever sent (the tree keeps its root but no files).
+ */
+export function resetExplorerRuntime(): void {
+  client = null;
+}
+
+/**
  * Wire the explorer runtime once: MonitorClient over the WS transport, store
  * notifications + reconnect, and the store's subscribe/unsubscribe port. Safe to
  * call repeatedly (idempotent). Returns the shared client.

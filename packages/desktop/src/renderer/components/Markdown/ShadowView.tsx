@@ -74,33 +74,41 @@ const createInitStyle = (
     word-break: break-all;
     overflow-wrap: anywhere;
   }
+  /* Local file links look like the links a browser would show: the primary
+     colour plus an underline. A chip looked like a passive tag, so the user
+     had no way to tell it was clickable. */
   .markdown-local-file-link {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: 4px;
     max-width: 100%;
-    min-height: 22px;
-    padding: 2px 6px;
-    background: var(--bg-2);
-    color: var(--text-primary);
-    border: 1px solid transparent;
-    border-radius: 6px;
+    padding: 0;
+    background: transparent;
+    color: var(--primary);
+    border: 0;
+    border-radius: 0;
     box-shadow: none;
     font: inherit;
     line-height: inherit;
     vertical-align: baseline;
     cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--primary) 45%, transparent);
+    text-underline-offset: 2px;
     transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease;
+      color 0.15s ease,
+      text-decoration-color 0.15s ease;
   }
+  /* Not clickable (no opener wired) — must not look like a link. */
   span.markdown-local-file-link {
     cursor: default;
+    color: inherit;
+    text-decoration: none;
   }
   .markdown-local-file-link:hover {
-    background: var(--bg-3);
-    color: var(--text-primary);
-    text-decoration: none;
+    background: transparent;
+    color: var(--primary);
+    text-decoration-color: var(--primary);
   }
   .markdown-local-file-link .truncate {
     min-width: 0;
@@ -128,6 +136,15 @@ const createInitStyle = (
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;
+    /* Revealed on hover so it does not break up the underlined link text. */
+    opacity: 0;
+    transition:
+      opacity 0.15s ease,
+      background-color 0.15s ease;
+  }
+  .markdown-local-file-link-host:hover .markdown-local-file-copy,
+  .markdown-local-file-link-host:focus-within .markdown-local-file-copy {
+    opacity: 1;
   }
   .markdown-local-file-copy:hover {
     background: var(--bg-3);
