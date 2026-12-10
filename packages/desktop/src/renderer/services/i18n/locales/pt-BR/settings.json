@@ -187,6 +187,7 @@
   "notesAiWriteNoAssistant": "Sem assistente disponível, a escrita por IA está indisponível",
   "notesAiWriteFailed": "A geração falhou, tente novamente",
   "notesAiWriteConflict": "A rodada anterior ainda está rodando no servidor; tentamos de novo em uma nova conversa.",
+  "notesAiWriteProviderError": "O serviço de modelo (seu gateway de API) falhou — troque de modelo ou verifique o gateway",
   "notesAiWriteStopped": "Geração interrompida",
   "notesAiWriteThinking": "Gerando a resposta…",
   "notesAiWriteThinkingDone": "Pensamento concluído",

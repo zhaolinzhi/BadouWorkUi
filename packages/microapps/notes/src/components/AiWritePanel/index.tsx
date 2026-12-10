@@ -371,16 +371,36 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
           </Button>
           <span>{t('settings.notesAiWriteFailed', { defaultValue: '生成失败，请重试' })}</span>
           {/*
-           * 错误详情 —— 后端 409（会话还在跑）不说人话，直接甩 JSON。
-           * 这一种换成中文说明；其余保持原文（排查时要看原始信息）。
+           * 错误详情。
+           *
+           * 三种情况分别说：
+           * - 409（会话还在跑）→ 说人话；
+           * - 模型网关出错（`USER_LLM_PROVIDER_GATEWAY_ERROR`）→ 告诉用户是**他的
+           *   API 网关**的问题，换个模型或去修网关；
+           * - 其余 → 展示后端给的原文。
+           *
+           * 优先展示 `detail` —— 后端那句 message 常常是笼统的英文
+           * （「The model provider returned a server error」），而 detail 里
+           * 才有「哪个模型、什么原因」（`model_not_found` / 503 …）。
            */}
           {lastError.code === 'CONFLICT' ? (
             <span className={styles.errorDetail}>
               {t('settings.notesAiWriteConflict', { defaultValue: '上一轮还在后台运行，已换个会话重试' })}
             </span>
-          ) : lastError.message ? (
-            <span className={styles.errorDetail}>{lastError.message}</span>
-          ) : null}
+          ) : (
+            <>
+              {lastError.code === 'USER_LLM_PROVIDER_GATEWAY_ERROR' ? (
+                <span className={styles.errorDetail}>
+                  {t('settings.notesAiWriteProviderError', {
+                    defaultValue: '模型服务（你的 API 网关）出错 —— 换个模型或检查网关',
+                  })}
+                </span>
+              ) : null}
+              {lastError.detail || lastError.message ? (
+                <span className={styles.errorDetail}>{lastError.detail || lastError.message}</span>
+              ) : null}
+            </>
+          )}
         </div>
       ) : null}
 

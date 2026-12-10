@@ -187,6 +187,7 @@
   "notesAiWriteNoAssistant": "No assistant available, AI Write is unavailable",
   "notesAiWriteFailed": "Generation failed, please retry",
   "notesAiWriteConflict": "The previous turn is still running on the backend; a new conversation was used to retry.",
+  "notesAiWriteProviderError": "The model service (your API gateway) failed — switch models or check the gateway",
   "notesAiWriteStopped": "Generation stopped",
   "notesAiWriteThinking": "Generating…",
   "notesAiWriteThinkingDone": "Thinking finished",

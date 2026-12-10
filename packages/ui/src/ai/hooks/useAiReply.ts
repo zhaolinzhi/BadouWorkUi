@@ -63,9 +63,14 @@ const isAbortError = (err: unknown): boolean =>
 
 const toReplyError = (err: unknown): AiReplyError => {
   if (typeof err === 'object' && err !== null) {
-    const candidate = err as { code?: unknown; message?: unknown };
+    const candidate = err as { code?: unknown; message?: unknown; detail?: unknown };
     if (typeof candidate.code === 'string') {
-      return { code: candidate.code, message: typeof candidate.message === 'string' ? candidate.message : '' };
+      return {
+        code: candidate.code,
+        message: typeof candidate.message === 'string' ? candidate.message : '',
+        // 有 detail 就带上 —— 那才是能照着去处理的原因。
+        ...(typeof candidate.detail === 'string' && candidate.detail ? { detail: candidate.detail } : null),
+      };
     }
   }
   return { code: 'unknown', message: err instanceof Error ? err.message : String(err) };

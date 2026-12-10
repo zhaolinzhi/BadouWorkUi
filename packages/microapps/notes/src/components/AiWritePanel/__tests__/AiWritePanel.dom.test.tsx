@@ -40,7 +40,7 @@ const chatState = {
     toolStatus?: 'running' | 'error' | 'canceled';
   }>,
   turnSelections: [] as Array<{ text: string; range: Range | null } | null>,
-  lastError: null as { code: string; message: string } | null,
+  lastError: null as { code: string; message: string; detail?: string } | null,
   /** 有没有可重发的最后一问 —— 没有就不显示「重新生成」。 */
   canRegenerate: true,
 };
@@ -527,6 +527,23 @@ describe('AI 帮写面板', () => {
 
     fireEvent.mouseOver(insertButton);
     expect(await screen.findByText('settings.notesAiWriteInsert')).toBeTruthy();
+  });
+
+  it('模型网关出错时说清楚是网关的问题，并展示后端给的 detail', () => {
+    // 后端那句 message 是笼统英文，detail 里才有「哪个模型、什么原因」。
+    chatState.messages = [{ role: 'user', content: '帮我写报告' }];
+    chatState.status = 'error';
+    chatState.lastError = {
+      code: 'USER_LLM_PROVIDER_GATEWAY_ERROR',
+      message: 'The model provider returned a server error',
+      detail: 'API error 503: model_not_found — No available channel for model qwen3.8-flash-next',
+    };
+    renderPanel();
+
+    const error = screen.getByTestId('notes-ai-write-error');
+    expect(error.textContent).toContain('settings.notesAiWriteProviderError');
+    expect(error.textContent).toContain('model_not_found');
+    expect(error.textContent).not.toContain('The model provider returned a server error');
   });
 
   it('一轮空转（只有思考没正文）要说清楚，并给重试入口', () => {

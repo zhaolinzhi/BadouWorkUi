@@ -34,6 +34,14 @@ export type AiReplyStatus = 'idle' | 'streaming' | 'done' | 'aborted' | 'error';
 export type AiReplyError = {
   code: string;
   message: string;
+  /**
+   * 更具体的原因 —— 后端给的原始细节。
+   *
+   * 例如模型网关挂了：`message` 是「The model provider returned a server error」，
+   * `detail` 才是「API error 503: model_not_found — No available channel for
+   * model xxx」—— 后者才是能照着去处理的那句。
+   */
+  detail?: string;
 };
 
 /** 会话里的一条消息。 */

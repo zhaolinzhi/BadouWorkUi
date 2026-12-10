@@ -187,6 +187,7 @@
   "notesAiWriteNoAssistant": "Нет доступных помощников — ИИ-помощник недоступен",
   "notesAiWriteFailed": "Не удалось создать ответ, попробуйте ещё раз",
   "notesAiWriteConflict": "Предыдущий ход ещё выполняется на сервере; повтор отправлен в новый диалог.",
+  "notesAiWriteProviderError": "Ошибка модельного сервиса (ваш API-шлюз) — смените модель или проверьте шлюз",
   "notesAiWriteStopped": "Генерация остановлена",
   "notesAiWriteThinking": "Формируется ответ…",
   "notesAiWriteThinkingDone": "Размышление завершено",

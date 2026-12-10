@@ -212,6 +212,7 @@
   "notesAiWriteNoAssistant": "Kein Assistent verfügbar, KI-Schreiben ist nicht möglich",
   "notesAiWriteFailed": "Generierung fehlgeschlagen, bitte erneut versuchen",
   "notesAiWriteConflict": "Der vorige Durchlauf läuft noch im Hintergrund; in einem neuen Chat erneut versucht.",
+  "notesAiWriteProviderError": "Der Modelldienst (dein API-Gateway) ist ausgefallen — Modell wechseln oder Gateway prüfen",
   "notesAiWriteStopped": "Generierung gestoppt",
   "notesAiWriteThinking": "Antwort wird erzeugt…",
   "notesAiWriteThinkingDone": "Denken abgeschlossen",

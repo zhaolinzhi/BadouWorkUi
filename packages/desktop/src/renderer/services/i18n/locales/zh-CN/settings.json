@@ -187,6 +187,7 @@
   "notesAiWriteNoAssistant": "没有可用的助手，无法使用 AI 帮写",
   "notesAiWriteFailed": "生成失败，请重试",
   "notesAiWriteConflict": "上一轮还在后台运行，已换个会话重试",
+  "notesAiWriteProviderError": "模型服务（你的 API 网关）出错 —— 换个模型或检查网关",
   "notesAiWriteStopped": "已停止生成",
   "notesAiWriteThinking": "正在生成回答…",
   "notesAiWriteThinkingDone": "思考完成",

@@ -187,6 +187,7 @@
   "notesAiWriteNoAssistant": "沒有可用的助手，無法使用 AI 幫寫",
   "notesAiWriteFailed": "生成失敗，請重試",
   "notesAiWriteConflict": "上一輪還在後台執行，已換個工作階段重試",
+  "notesAiWriteProviderError": "模型服務（你的 API 閘道）出錯 —— 換個模型或檢查閘道",
   "notesAiWriteStopped": "已停止生成",
   "notesAiWriteThinking": "正在生成回答…",
   "notesAiWriteThinkingDone": "思考完成",

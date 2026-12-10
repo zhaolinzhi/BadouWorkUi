@@ -187,6 +187,7 @@
   "notesAiWriteNoAssistant": "사용할 수 있는 어시스턴트가 없어 AI 도우미를 쓸 수 없습니다",
   "notesAiWriteFailed": "생성이 실패했습니다. 다시 시도해 주세요",
   "notesAiWriteConflict": "이전 턴이 백엔드에서 실행 중입니다. 새 대화로 재시도했습니다.",
+  "notesAiWriteProviderError": "모델 서비스(API 게이트웨이) 오류 — 모델을 바꾸거나 게이트웨이를 확인하세요",
   "notesAiWriteStopped": "생성이 중지되었습니다",
   "notesAiWriteThinking": "답변 생성 중…",
   "notesAiWriteThinkingDone": "사고 완료",

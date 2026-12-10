@@ -2287,6 +2287,7 @@ export type I18nKey =
   | 'settings.notesAiWriteNewSession'
   | 'settings.notesAiWriteNoAssistant'
   | 'settings.notesAiWritePromptPlaceholder'
+  | 'settings.notesAiWriteProviderError'
   | 'settings.notesAiWriteQuoteRemove'
   | 'settings.notesAiWriteQuotedCollapse'
   | 'settings.notesAiWriteQuotedExpand'

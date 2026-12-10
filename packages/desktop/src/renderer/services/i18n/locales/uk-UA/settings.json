@@ -187,6 +187,7 @@
   "notesAiWriteNoAssistant": "Немає доступних помічників — ШІ-помічник недоступний",
   "notesAiWriteFailed": "Не вдалося створити відповідь, спробуйте ще раз",
   "notesAiWriteConflict": "Попередній хід ще виконується на сервері; повтор надіслано в новий діалог.",
+  "notesAiWriteProviderError": "Помилка модельного сервісу (ваш API-шлюз) — змініть модель або перевірте шлюз",
   "notesAiWriteStopped": "Генерацію зупинено",
   "notesAiWriteThinking": "Формується відповідь…",
   "notesAiWriteThinkingDone": "Роздуми завершено",

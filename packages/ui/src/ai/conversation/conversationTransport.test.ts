@@ -161,6 +161,34 @@ describe('createConversationTransport', () => {
     expect(deltas).toEqual([]);
   });
 
+  it('error 帧带出 code 与 detail —— detail 才是能照着处理的原因', async () => {
+    // 后端模型网关挂掉时的帧：
+    //   message = 「The model provider returned a server error」（笼统英文）
+    //   error.detail = 「API error 503: model_not_found — No available channel for model xxx」
+    // 只取 message，用户看到的是一句没有信息量的英文。
+    const { emit, start, waitSubscribed } = collectDeltas();
+    const finished = start();
+    await waitSubscribed();
+
+    emit({
+      type: 'error',
+      data: {
+        content: 'The model provider returned a server error',
+        error: {
+          message: 'The model provider returned a server error',
+          code: 'USER_LLM_PROVIDER_GATEWAY_ERROR',
+          detail: 'API error 503: model_not_found — No available channel for model qwen3.8-flash-next',
+        },
+      },
+    });
+
+    await expect(finished).rejects.toMatchObject({
+      code: 'USER_LLM_PROVIDER_GATEWAY_ERROR',
+      message: 'The model provider returned a server error',
+      detail: 'API error 503: model_not_found — No available channel for model qwen3.8-flash-next',
+    });
+  });
+
   it('新一轮发送前，先等上一轮的取消落地 —— 否则后端会回 409', async () => {
     // 状态机发新问时会先 abort 上一轮；取消请求是「发射后不管」的。
     // 不等它落地就发新消息，后端认为会话还在跑 → 409 CONFLICT。

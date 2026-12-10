@@ -187,6 +187,7 @@
   "notesAiWriteNoAssistant": "利用可能なアシスタントがないため、AI ライティングは使えません",
   "notesAiWriteFailed": "生成に失敗しました。もう一度お試しください",
   "notesAiWriteConflict": "前のターンはバックエンドで実行中です。新しい会話で再試行しました。",
+  "notesAiWriteProviderError": "モデルサービス（API ゲートウェイ）でエラー — モデルを変えるかゲートウェイを確認してください",
   "notesAiWriteStopped": "生成を停止しました",
   "notesAiWriteThinking": "回答を生成中…",
   "notesAiWriteThinkingDone": "思考完了",

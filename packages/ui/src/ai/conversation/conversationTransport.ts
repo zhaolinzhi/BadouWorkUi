@@ -95,18 +95,43 @@ const readThinkingSnapshot = (data: unknown): string => {
   return '';
 };
 
-/** 从流事件的 `data` 里取出错误文案。 */
-const readErrorMessage = (data: unknown): string => {
-  if (typeof data === 'string') return data;
-  if (typeof data === 'object' && data !== null) {
-    const message = (data as { message?: unknown }).message;
-    if (typeof message === 'string') return message;
-    const content = (data as { content?: unknown }).content;
-    if (typeof content === 'string') return content;
-    const error = (data as { error?: unknown }).error;
-    if (typeof error === 'string') return error;
-  }
-  return 'conversation stream error';
+/**
+ * 从后端的 `error` 帧里读出错误信息。
+ *
+ * 帧的形状：`{ content: '一句话', error: { message, code, ownership, detail } }`。
+ *
+ * **`detail` 才是可操作的那部分** —— 比如模型网关挂了时，`message` 只是
+ * 「The model provider returned a server error」，而 `detail` 里写着
+ * 「API error 503: model_not_found — No available channel for model xxx」。
+ * 只取 message，用户看到的是一句没有信息量的英文。
+ */
+const readStreamError = (data: unknown): { code?: string; message: string; detail?: string } => {
+  if (typeof data === 'string') return { message: data };
+  if (typeof data !== 'object' || data === null) return { message: 'conversation stream error' };
+
+  const frame = data as {
+    message?: unknown;
+    content?: unknown;
+    error?: unknown;
+  };
+
+  // `error` 是对象时，里面才有 code / detail。
+  const errorObject =
+    typeof frame.error === 'object' && frame.error !== null
+      ? (frame.error as { message?: unknown; code?: unknown; detail?: unknown })
+      : null;
+
+  const message =
+    (typeof frame.message === 'string' && frame.message) ||
+    (typeof frame.content === 'string' && frame.content) ||
+    (typeof errorObject?.message === 'string' && errorObject.message) ||
+    (typeof frame.error === 'string' && frame.error) ||
+    'conversation stream error';
+
+  const code = typeof errorObject?.code === 'string' && errorObject.code ? errorObject.code : undefined;
+  const detail = typeof errorObject?.detail === 'string' && errorObject.detail ? errorObject.detail : undefined;
+
+  return { code, message, detail };
 };
 
 /**
@@ -305,7 +330,8 @@ export const createConversationTransport = ({
             break;
           }
           case 'error': {
-            rejectFinished?.({ code: 'stream_error', message: readErrorMessage(event.data) });
+            const error = readStreamError(event.data);
+            rejectFinished?.({ code: error.code ?? 'stream_error', message: error.message, detail: error.detail });
             break;
           }
           case 'tool_call': {

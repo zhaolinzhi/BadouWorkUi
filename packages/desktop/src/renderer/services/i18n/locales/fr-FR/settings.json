@@ -1413,6 +1413,7 @@
   "notesAiWriteNoAssistant": "Aucun assistant disponible, l'écriture IA est indisponible",
   "notesAiWriteFailed": "La génération a échoué, veuillez réessayer",
   "notesAiWriteConflict": "Ltour précédent tourne encore côté serveur ; nouvelle tentative dans une nouvelle conversation.",
+  "notesAiWriteProviderError": "Le service de modèle (votre passerelle API) a échoué — changez de modèle ou vérifiez la passerelle",
   "notesAiWriteStopped": "Génération arrêtée",
   "notesAiWriteThinking": "Génération de la réponse…",
   "notesAiWriteThinkingDone": "Réflexion terminée",
