@@ -40,8 +40,10 @@
   flex-shrink: 0;
 }
 
+/* 标题 —— 里面套着分组选择器（字号/字重由里面的按钮负责）。 */
 .headingTitle {
   margin: 0;
+  min-width: 0;
   font-size: 18px;
   font-weight: 500;
   line-height: 29px;
@@ -395,39 +397,42 @@
  *
  * 触发器显示**当前范围**：选中了某个分组就是分组名，没选就是「全部」。
  */
-.groupTrigger {
+/*
+ * 标题触发器 —— 「笔记」标题本身就是分组选择器：
+ * 点它出下拉，选中分组后标题换成那个分组名。
+ *
+ * 视觉上仍然是标题（18px / 500 字重），只是多了个箭头表示可点。
+ */
+.headingTrigger {
   display: inline-flex !important;
   align-items: center !important;
   gap: 4px !important;
-  max-width: 160px;
-  height: 24px !important;
-  margin-left: 8px !important;
-  padding: 0 6px !important;
+  max-width: 200px;
+  height: 29px !important;
+  padding: 0 4px !important;
   border-radius: 6px !important;
   background: transparent !important;
-  color: var(--notes-muted) !important;
-  font-size: 12px !important;
-  line-height: 20px !important;
+  color: var(--notes-heading) !important;
+  font-size: 18px !important;
+  font-weight: 500 !important;
+  line-height: 29px !important;
 }
 
-.groupTrigger:hover {
+.headingTrigger:hover {
   background: var(--notes-search-bg) !important;
   color: var(--notes-heading) !important;
 }
 
-.groupTriggerIcon {
-  flex: 0 0 auto;
-}
-
-.groupTriggerLabel {
+.headingTriggerLabel {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.groupTriggerChevron {
+.headingTriggerChevron {
   flex: 0 0 auto;
+  color: var(--notes-muted);
 }
 
 /* 下拉面板 —— 「全部」+ 各分组 + 新建分组。 */

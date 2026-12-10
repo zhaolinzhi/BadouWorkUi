@@ -234,12 +234,13 @@ const openGroupMenu = () => {
 };
 
 describe('头部的分组选择器', () => {
-  it('头部就有分组选择器,默认显示「全部」', () => {
+  it('标题「笔记」本身就是分组选择器', () => {
     renderPanel();
 
+    // 没有选中分组时，标题还是「笔记」。
     const trigger = screen.getByTestId('notes-group-trigger');
     expect(trigger).toBeTruthy();
-    expect(screen.getByTestId('notes-group-trigger-label').textContent).toBe('All');
+    expect(screen.getByTestId('notes-group-trigger-label').textContent).toBe('Notes');
   });
 
   it('列表下方不再有「笔记分组」区', () => {
@@ -384,7 +385,7 @@ describe('头部的分组选择器', () => {
     expect(screen.getByText('No groups yet')).toBeTruthy();
   });
 
-  it('选中分组后,头部选择器上显示该分组名', () => {
+  it('选中分组后,标题变成该分组名', () => {
     renderPanel();
     openGroupMenu();
 
