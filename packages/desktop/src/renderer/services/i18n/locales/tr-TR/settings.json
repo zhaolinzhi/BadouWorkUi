@@ -186,6 +186,7 @@
   "notesAiWriteEmptyDescription": "Metinde bir metin seçin ve ne istediğinizi anlatın; AI sizin için yeniden yazsın.",
   "notesAiWriteNoAssistant": "Kullanılabilir asistan yok, AI yazma kullanılamıyor",
   "notesAiWriteFailed": "Üretim başarısız oldu, lütfen tekrar deneyin",
+  "notesAiWriteConflict": "Önceki tur arka planda çalışıyor; yeni bir sohbetle yeniden denendi.",
   "notesAiWriteStopped": "Üretim durduruldu",
   "notesAiWriteThinking": "Yanıt üretiliyor…",
   "notesAiWriteThinkingDone": "Düşünme tamamlandı",

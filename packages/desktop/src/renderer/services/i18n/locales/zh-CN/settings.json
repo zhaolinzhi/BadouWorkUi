@@ -186,6 +186,7 @@
   "notesAiWriteEmptyDescription": "在正文里选中文字，说明你想要的效果，AI 会帮你改写。",
   "notesAiWriteNoAssistant": "没有可用的助手，无法使用 AI 帮写",
   "notesAiWriteFailed": "生成失败，请重试",
+  "notesAiWriteConflict": "上一轮还在后台运行，已换个会话重试",
   "notesAiWriteStopped": "已停止生成",
   "notesAiWriteThinking": "正在生成回答…",
   "notesAiWriteThinkingDone": "思考完成",

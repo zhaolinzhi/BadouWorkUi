@@ -370,7 +370,17 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
             {t('common.retry', { defaultValue: 'Retry' })}
           </Button>
           <span>{t('settings.notesAiWriteFailed', { defaultValue: '生成失败，请重试' })}</span>
-          {lastError.message ? <span className={styles.errorDetail}>{lastError.message}</span> : null}
+          {/*
+           * 错误详情 —— 后端 409（会话还在跑）不说人话，直接甩 JSON。
+           * 这一种换成中文说明；其余保持原文（排查时要看原始信息）。
+           */}
+          {lastError.code === 'CONFLICT' ? (
+            <span className={styles.errorDetail}>
+              {t('settings.notesAiWriteConflict', { defaultValue: '上一轮还在后台运行，已换个会话重试' })}
+            </span>
+          ) : lastError.message ? (
+            <span className={styles.errorDetail}>{lastError.message}</span>
+          ) : null}
         </div>
       ) : null}
 
@@ -420,7 +430,12 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
          * 助手还在加载时不能发 —— 建会话要带 assistant id，这时助手列表还没
          * 回来，发出去会建出一条「空助手」的废会话。
          */
-        sendDisabled={Boolean(assistantError) || assistantLoading || restoring}
+        /*
+         * 生成中也要禁用发送 —— 发送键这时是「停止」，但**回车**走的是同一个
+         * `canSend` 判据：不拦的话，回车会在上一轮还没跑完时再发一条，
+         * 后端直接回 409（会话还在跑）。
+         */
+        sendDisabled={Boolean(assistantError) || assistantLoading || restoring || isStreaming}
         sendAriaLabel={t('settings.notesAiWriteSend', { defaultValue: 'Send' })}
         stopAriaLabel={t('settings.notesAiWriteStop', { defaultValue: 'Stop generating' })}
         placeholder={t('settings.notesAiWritePromptPlaceholder', {

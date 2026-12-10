@@ -1412,6 +1412,7 @@
   "notesAiWriteEmptyDescription": "Sélectionnez un passage du texte et dites ce que vous voulez — l'IA le réécrit.",
   "notesAiWriteNoAssistant": "Aucun assistant disponible, l'écriture IA est indisponible",
   "notesAiWriteFailed": "La génération a échoué, veuillez réessayer",
+  "notesAiWriteConflict": "Ltour précédent tourne encore côté serveur ; nouvelle tentative dans une nouvelle conversation.",
   "notesAiWriteStopped": "Génération arrêtée",
   "notesAiWriteThinking": "Génération de la réponse…",
   "notesAiWriteThinkingDone": "Réflexion terminée",

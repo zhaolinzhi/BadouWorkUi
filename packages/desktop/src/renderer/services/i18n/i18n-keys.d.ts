@@ -2268,6 +2268,7 @@ export type I18nKey =
   | 'settings.notesAiWriteAgent'
   | 'settings.notesAiWriteCapabilities'
   | 'settings.notesAiWriteCollapse'
+  | 'settings.notesAiWriteConflict'
   | 'settings.notesAiWriteCopy'
   | 'settings.notesAiWriteEmptyDescription'
   | 'settings.notesAiWriteEmptyTitle'

@@ -186,6 +186,7 @@
   "notesAiWriteEmptyDescription": "Select text in the note, describe what you want, and AI will rewrite it for you.",
   "notesAiWriteNoAssistant": "No assistant available, AI Write is unavailable",
   "notesAiWriteFailed": "Generation failed, please retry",
+  "notesAiWriteConflict": "The previous turn is still running on the backend; a new conversation was used to retry.",
   "notesAiWriteStopped": "Generation stopped",
   "notesAiWriteThinking": "Generating…",
   "notesAiWriteThinkingDone": "Thinking finished",

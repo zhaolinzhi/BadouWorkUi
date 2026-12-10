@@ -211,6 +211,7 @@
   "notesAiWriteEmptyDescription": "Markiere Text im Dokument und beschreibe, was du möchtest — die KI schreibt ihn neu.",
   "notesAiWriteNoAssistant": "Kein Assistent verfügbar, KI-Schreiben ist nicht möglich",
   "notesAiWriteFailed": "Generierung fehlgeschlagen, bitte erneut versuchen",
+  "notesAiWriteConflict": "Der vorige Durchlauf läuft noch im Hintergrund; in einem neuen Chat erneut versucht.",
   "notesAiWriteStopped": "Generierung gestoppt",
   "notesAiWriteThinking": "Antwort wird erzeugt…",
   "notesAiWriteThinkingDone": "Denken abgeschlossen",

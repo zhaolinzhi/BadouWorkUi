@@ -186,6 +186,7 @@
   "notesAiWriteEmptyDescription": "Selecione um trecho do texto e diga o que deseja; a IA reescreve para você.",
   "notesAiWriteNoAssistant": "Sem assistente disponível, a escrita por IA está indisponível",
   "notesAiWriteFailed": "A geração falhou, tente novamente",
+  "notesAiWriteConflict": "A rodada anterior ainda está rodando no servidor; tentamos de novo em uma nova conversa.",
   "notesAiWriteStopped": "Geração interrompida",
   "notesAiWriteThinking": "Gerando a resposta…",
   "notesAiWriteThinkingDone": "Pensamento concluído",

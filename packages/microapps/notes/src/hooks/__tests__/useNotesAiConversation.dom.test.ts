@@ -84,6 +84,37 @@ describe('useNotesAiConversation', () => {
     expect(params.extra).not.toHaveProperty('selected_session_mcp_servers');
   });
 
+  it('后端说会话还在跑（409）—— 换个会话自动重发这一问', async () => {
+    // 后端：`409 CONFLICT`（conversation is already running）——
+    // 这个会话上一轮卡住了，继续用它只会一直 409。
+    sendMessage.mockRejectedValueOnce(
+      Object.assign(new Error('Backend POST /api/conversations/conv-1/messages failed (409)'), {
+        code: 'CONFLICT',
+        status: 409,
+      })
+    );
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    act(() => {
+      void result.current.send('帮我润色这段话');
+    });
+
+    // 自动恢复：另建一个会话，把这一问重发出去。
+    await waitFor(() => {
+      expect(createConversation).toHaveBeenCalledTimes(2);
+    });
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    // 两次发的是同一句 —— 用户不用再打一遍。
+    const first = sendMessage.mock.calls[0][0] as { input: string };
+    const second = sendMessage.mock.calls[1][0] as { input: string };
+    expect(second.input).toBe(first.input);
+    // 列表里只留一条问句（失败那条被替换掉了，不是叠着）。
+    await waitFor(() => {
+      expect(result.current.messages.filter((m) => m.role === 'user')).toHaveLength(1);
+    });
+  });
+
   it('有选区时把选区拼成隐藏提示 —— 气泡里仍然只有用户问的那句', async () => {
     const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
 

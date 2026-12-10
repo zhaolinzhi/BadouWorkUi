@@ -186,6 +186,7 @@
   "notesAiWriteEmptyDescription": "در متن انتخاب کنید و بگویید چه می‌خواهید — هوش مصنوعی آن را بازنویسی می‌کند.",
   "notesAiWriteNoAssistant": "دستیاری در دسترس نیست، نوشتن با هوش مصنوعی ممکن نیست",
   "notesAiWriteFailed": "تولید ناموفق بود، دوباره تلاش کنید",
+  "notesAiWriteConflict": "نوبت قبلی هنوز در پس‌زمینه اجرا می‌شود؛ در گفتگوی جدید دوباره تلاش شد.",
   "notesAiWriteStopped": "تولید متوقف شد",
   "notesAiWriteThinking": "در حال تولید پاسخ…",
   "notesAiWriteThinkingDone": "تفکر به پایان رسید",

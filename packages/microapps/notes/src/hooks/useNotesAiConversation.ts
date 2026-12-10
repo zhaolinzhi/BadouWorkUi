@@ -221,6 +221,8 @@ export const useNotesAiConversation = ({
   const replaceMessages = session.replaceMessages;
   const sessionReset = session.reset;
   const sessionSend = session.send;
+  /** 上一轮的错误 —— 409 恢复与「重试时要不要换会话」都看它。 */
+  const lastError = session.error;
 
   /**
    * 最新消息列表 —— 「重新生成」要按它算截断点。
@@ -251,6 +253,18 @@ export const useNotesAiConversation = ({
     setTurnSelectionsBoth([]);
     sessionReset();
   }, [noteId, sessionReset, setTurnSelectionsBoth]);
+
+  /**
+   * 放弃当前会话 —— 下次发问时另建一个。
+   *
+   * 只清「后端那个会话」，**不动界面上的消息**（历史留在面板里，用户还能看）。
+   * 用在：后端说这个会话还在跑（409 CONFLICT）—— 那个会话多半卡死了，
+   * 继续用它只会一直 409。
+   */
+  const forgetConversation = useCallback(() => {
+    clearStoredConversationId(noteId);
+    conversationIdRef.current = null;
+  }, [noteId]);
 
   /**
    * 恢复后端持久化的历史 —— 刷新页面后不用重新问一遍。
@@ -375,26 +389,59 @@ export const useNotesAiConversation = ({
    * 刷新后又出现）。这是有意接受的：新一轮就该是上一轮的位置，不留两条
    * 并排的答案让人分不清哪条是新的。
    */
+  /**
+   * 重发最后一问 —— 去掉失败的那一轮，原样再发一次。
+   *
+   * `dropConversation` = 顺带**放弃当前会话**：后端说「这个会话还在跑」
+   * （409 CONFLICT）时，会话多半是卡死的（上一轮失败或页面刷新留下的）——
+   * 放弃它，下一轮另建一个会话，这问就能正常发出去。
+   */
+  const resendLastQuestion = useCallback(
+    async ({ dropConversation }: { dropConversation: boolean }) => {
+      // 恢复期间不重发 —— 等消息列表稳定了再说。
+      if (restoringRef.current) return;
+      const question = lastQuestionRef.current;
+      if (!question) return;
+      const current = messagesRef.current;
+      const lastUserIndex = current.map((m) => m.role).lastIndexOf('user');
+      if (lastUserIndex === -1) return;
+      const kept = current.slice(0, lastUserIndex);
+      // 保留的轮数 = 保留消息里的 user 消息数（轮次 = user 消息数）。
+      const keptTurns = kept.filter((m) => m.role === 'user').length;
+      // 当轮的选区 —— 重新生成沿用同一轮的引用。
+      const selection = turnSelectionsRef.current[turnSelectionsRef.current.length - 1] ?? null;
+      if (dropConversation) forgetConversation();
+      replaceMessages(kept);
+      setTurnSelectionsBoth(turnSelectionsRef.current.slice(0, keptTurns));
+      pendingSelectionRef.current = selection;
+      lastQuestionRef.current = question;
+      await sessionSend(question);
+      setTurnSelectionsBoth([...turnSelectionsRef.current, selection]);
+    },
+    [forgetConversation, replaceMessages, sessionSend, setTurnSelectionsBoth]
+  );
+
   const regenerate = useCallback(async () => {
-    // 恢复期间不重发 —— 等消息列表稳定了再说。
-    if (restoringRef.current) return;
-    const question = lastQuestionRef.current;
-    if (!question) return;
-    const current = messagesRef.current;
-    const lastUserIndex = current.map((m) => m.role).lastIndexOf('user');
-    if (lastUserIndex === -1) return;
-    const kept = current.slice(0, lastUserIndex);
-    // 保留的轮数 = 保留消息里的 user 消息数（轮次 = user 消息数）。
-    const keptTurns = kept.filter((m) => m.role === 'user').length;
-    // 当轮的选区 —— 重新生成沿用同一轮的引用。
-    const selection = turnSelectionsRef.current[turnSelectionsRef.current.length - 1] ?? null;
-    replaceMessages(kept);
-    setTurnSelectionsBoth(turnSelectionsRef.current.slice(0, keptTurns));
-    pendingSelectionRef.current = selection;
-    lastQuestionRef.current = question;
-    await sessionSend(question);
-    setTurnSelectionsBoth([...turnSelectionsRef.current, selection]);
-  }, [replaceMessages, sessionSend, setTurnSelectionsBoth]);
+    await resendLastQuestion({ dropConversation: lastError?.code === 'CONFLICT' });
+  }, [lastError?.code, resendLastQuestion]);
+
+  /**
+   * 409 CONFLICT 的自动恢复。
+   *
+   * 后端说「conversation ... is already running」—— 这个会话上一轮还在跑
+   * （失败后没释放，或页面刷新时留在后端）。用户点「重试」只会再撞一次同样的
+   * 409，白白多出一条问句。
+   *
+   * 所以：**放弃这个卡住的会话 → 另建一个 → 把这一问自动重发**。
+   * 只自动恢复一次 —— 反复 409 说明是后端的问题，再重试没有意义。
+   */
+  const conflictRecoveredRef = useRef(false);
+  useEffect(() => {
+    if (lastError?.code !== 'CONFLICT') return;
+    if (conflictRecoveredRef.current) return;
+    conflictRecoveredRef.current = true;
+    void resendLastQuestion({ dropConversation: true });
+  }, [lastError?.code, resendLastQuestion]);
 
   /** 新会话 —— 丢掉当前 conversation，下次发问时另建。 */
   const reset = useCallback(() => {
@@ -417,7 +464,7 @@ export const useNotesAiConversation = ({
     regenerate,
     canRegenerate,
     reset,
-    lastError: session.error,
+    lastError,
   };
 };
 

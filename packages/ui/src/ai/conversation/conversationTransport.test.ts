@@ -160,4 +160,64 @@ describe('createConversationTransport', () => {
     await expect(finished).rejects.toMatchObject({ code: 'mcp_unavailable' });
     expect(deltas).toEqual([]);
   });
+
+  it('新一轮发送前，先等上一轮的取消落地 —— 否则后端会回 409', async () => {
+    // 状态机发新问时会先 abort 上一轮；取消请求是「发射后不管」的。
+    // 不等它落地就发新消息，后端认为会话还在跑 → 409 CONFLICT。
+    const handlers = new Set<(event: ConversationStreamEvent) => void>();
+    const order: string[] = [];
+    let stopResolved = false;
+
+    const api = {
+      sendMessage: vi.fn(async () => {
+        order.push('send');
+        return { msg_id: 'm-1', turn_id: 'turn-1' };
+      }),
+      stop: vi.fn(async () => {
+        order.push('stop-start');
+        // 取消要过一会儿才落地 —— 这正是竞态的窗口。
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        stopResolved = true;
+        order.push('stop-done');
+      }),
+      history: vi.fn(async () => ({ items: [] })),
+      onStream: (handler: (event: ConversationStreamEvent) => void) => {
+        handlers.add(handler);
+        return () => {
+          handlers.delete(handler);
+        };
+      },
+    };
+
+    const transport = createConversationTransport({ api, getConversationId: async () => 'conv-1' });
+    const controller = new AbortController();
+
+    // 第一轮 —— 中止它。
+    const first = transport.run({
+      question: '第一问',
+      signal: controller.signal,
+      onDelta: () => undefined,
+    });
+    for (let i = 0; i < 20 && handlers.size === 0; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    controller.abort();
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+
+    // 第二轮 —— 必须等 stop 落地之后才发。
+    const second = transport.run({
+      question: '第二问',
+      signal: new AbortController().signal,
+      onDelta: () => undefined,
+    });
+    for (let i = 0; i < 20 && handlers.size === 0; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    handlers.forEach((handler) => handler({ conversation_id: 'conv-1', type: 'finish' } as ConversationStreamEvent));
+    await second;
+
+    expect(stopResolved).toBe(true);
+    // 第二轮的 send 必须排在取消落地之后（第一轮的 send 当然在前面）。
+    expect(order.indexOf('stop-done')).toBeLessThan(order.lastIndexOf('send'));
+  });
 });
