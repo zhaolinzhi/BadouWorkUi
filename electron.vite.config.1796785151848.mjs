@@ -1,116 +1,116 @@
 // packages/desktop/electron.vite.config.ts
-import { defineConfig as defineConfig2, externalizeDepsPlugin } from "electron-vite";
-import { execSync } from "child_process";
-import { readFileSync } from "fs";
-import { resolve } from "path";
-import { sentryVitePlugin } from "@sentry/vite-plugin";
-import UnoCSS from "unocss/vite";
+import { defineConfig as defineConfig2, externalizeDepsPlugin } from 'electron-vite';
+import { execSync } from 'child_process';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import { sentryVitePlugin } from '@sentry/vite-plugin';
+import UnoCSS from 'unocss/vite';
 
 // uno.config.ts
-import { defineConfig, transformerDirectives, transformerVariantGroup } from "unocss";
+import { defineConfig, transformerDirectives, transformerVariantGroup } from 'unocss';
 
 // packages/desktop/src/renderer/styles/uno-tokens.ts
-import { presetExtra } from "unocss-preset-extra";
-import { presetMini, presetWind3 } from "unocss";
+import { presetExtra } from 'unocss-preset-extra';
+import { presetMini, presetWind3 } from 'unocss';
 var textColors = {
-  "t-primary": "var(--text-primary)",
-  "t-secondary": "var(--text-secondary)",
-  "t-tertiary": "var(--bg-6)",
-  "t-disabled": "var(--text-disabled)"
+  't-primary': 'var(--text-primary)',
+  't-secondary': 'var(--text-secondary)',
+  't-tertiary': 'var(--bg-6)',
+  't-disabled': 'var(--text-disabled)',
 };
 var semanticColors = {
-  primary: "var(--primary)",
-  success: "var(--success)",
-  warning: "var(--warning)",
-  danger: "var(--danger)",
-  info: "var(--info)"
+  primary: 'var(--primary)',
+  success: 'var(--success)',
+  warning: 'var(--warning)',
+  danger: 'var(--danger)',
+  info: 'var(--info)',
 };
 var backgroundColors = {
-  base: "var(--bg-base)",
-  1: "var(--bg-1)",
-  2: "var(--bg-2)",
-  3: "var(--bg-3)",
-  4: "var(--bg-4)",
-  5: "var(--bg-5)",
-  6: "var(--bg-6)",
-  8: "var(--bg-8)",
-  9: "var(--bg-9)",
-  10: "var(--bg-10)",
-  hover: "var(--bg-hover)",
-  active: "var(--bg-active)"
+  base: 'var(--bg-base)',
+  1: 'var(--bg-1)',
+  2: 'var(--bg-2)',
+  3: 'var(--bg-3)',
+  4: 'var(--bg-4)',
+  5: 'var(--bg-5)',
+  6: 'var(--bg-6)',
+  8: 'var(--bg-8)',
+  9: 'var(--bg-9)',
+  10: 'var(--bg-10)',
+  hover: 'var(--bg-hover)',
+  active: 'var(--bg-active)',
 };
 var borderColors = {
-  "b-base": "var(--border-base)",
-  "b-light": "var(--border-light)",
-  "b-1": "var(--bg-3)",
-  "b-2": "var(--bg-4)",
-  "b-3": "var(--bg-5)"
+  'b-base': 'var(--border-base)',
+  'b-light': 'var(--border-light)',
+  'b-1': 'var(--bg-3)',
+  'b-2': 'var(--bg-4)',
+  'b-3': 'var(--bg-5)',
 };
 var brandColors = {
-  brand: "var(--brand)",
-  "brand-light": "var(--brand-light)",
-  "brand-hover": "var(--brand-hover)"
+  brand: 'var(--brand)',
+  'brand-light': 'var(--brand-light)',
+  'brand-hover': 'var(--brand-hover)',
 };
 var aouColors = {
   aou: {
-    1: "var(--aou-1)",
-    2: "var(--aou-2)",
-    3: "var(--aou-3)",
-    4: "var(--aou-4)",
-    5: "var(--aou-5)",
-    6: "var(--aou-6)",
-    7: "var(--aou-7)",
-    8: "var(--aou-8)",
-    9: "var(--aou-9)",
-    10: "var(--aou-10)"
-  }
+    1: 'var(--aou-1)',
+    2: 'var(--aou-2)',
+    3: 'var(--aou-3)',
+    4: 'var(--aou-4)',
+    5: 'var(--aou-5)',
+    6: 'var(--aou-6)',
+    7: 'var(--aou-7)',
+    8: 'var(--aou-8)',
+    9: 'var(--aou-9)',
+    10: 'var(--aou-10)',
+  },
 };
 var componentColors = {
-  "message-user": "var(--message-user-bg)",
-  "message-tips": "var(--message-tips-bg)",
-  "workspace-btn": "var(--workspace-btn-bg)"
+  'message-user': 'var(--message-user-bg)',
+  'message-tips': 'var(--message-tips-bg)',
+  'workspace-btn': 'var(--workspace-btn-bg)',
 };
 var specialColors = {
-  fill: "var(--fill)",
-  inverse: "var(--inverse)"
+  fill: 'var(--fill)',
+  inverse: 'var(--inverse)',
 };
 var sharedPresets = () => [presetMini(), presetExtra(), presetWind3()];
 var sharedRules = () => [
   // Arco Design 官方文字颜色 text-1 到 text-4
   [/^text-([1-4])$/, ([, d]) => ({ color: `var(--color-text-${d})` })],
   // Arco Design 官方填充色 fill-1 到 fill-4
-  [/^bg-fill-([1-4])$/, ([, d]) => ({ "background-color": `var(--color-fill-${d})` })],
+  [/^bg-fill-([1-4])$/, ([, d]) => ({ 'background-color': `var(--color-fill-${d})` })],
   // Arco Design 官方边框色 border-1 到 border-4
-  [/^border-arco-([1-4])$/, ([, d]) => ({ "border-color": `var(--color-border-${d})` })],
+  [/^border-arco-([1-4])$/, ([, d]) => ({ 'border-color': `var(--color-border-${d})` })],
   // Arco Design 浅色系 primary/success/warning/danger/link
   [
     /^bg-(primary|success|warning|danger|link)-light-([1-4])$/,
-    ([, color, d]) => ({ "background-color": `var(--color-${color}-light-${d})` })
+    ([, color, d]) => ({ 'background-color': `var(--color-${color}-light-${d})` }),
   ],
   // Arco Design 官方色阶 1-9
   [
     /^(bg|text|border)-(primary|success|warning|danger)-([1-9])$/,
     ([, prefix, color, d]) => {
-      const prop = prefix === "bg" ? "background-color" : prefix === "text" ? "color" : "border-color";
+      const prop = prefix === 'bg' ? 'background-color' : prefix === 'text' ? 'color' : 'border-color';
       return { [prop]: `rgb(var(--${color}-${d}))` };
-    }
+    },
   ],
-  ["bg-color-white", { "background-color": "var(--color-white)" }],
-  ["text-color-white", { color: "var(--color-white)" }],
-  ["bg-color-black", { "background-color": "var(--color-black)" }],
-  ["text-color-black", { color: "var(--color-black)" }],
-  ["bg-popup", { "background-color": "var(--color-bg-popup)" }],
+  ['bg-color-white', { 'background-color': 'var(--color-white)' }],
+  ['text-color-white', { color: 'var(--color-white)' }],
+  ['bg-color-black', { 'background-color': 'var(--color-black)' }],
+  ['text-color-black', { color: 'var(--color-black)' }],
+  ['bg-popup', { 'background-color': 'var(--color-bg-popup)' }],
   // 项目自定义颜色
-  ["bg-dialog-fill-0", { "background-color": "var(--dialog-fill-0)" }],
-  ["text-0", { color: "var(--text-0)" }],
-  ["text-white", { color: "var(--text-white)" }],
-  ["bg-fill-0", { "background-color": "var(--fill-0)" }],
-  ["bg-fill-white-to-black", { "background-color": "var(--fill-white-to-black)" }],
-  ["border-special", { "border-color": "var(--border-special)" }],
-  ["animate-wiggle", { animation: "wiggle 3s ease-in-out infinite" }]
+  ['bg-dialog-fill-0', { 'background-color': 'var(--dialog-fill-0)' }],
+  ['text-0', { color: 'var(--text-0)' }],
+  ['text-white', { color: 'var(--text-white)' }],
+  ['bg-fill-0', { 'background-color': 'var(--fill-0)' }],
+  ['bg-fill-white-to-black', { 'background-color': 'var(--fill-white-to-black)' }],
+  ['border-special', { 'border-color': 'var(--border-special)' }],
+  ['animate-wiggle', { animation: 'wiggle 3s ease-in-out infinite' }],
 ];
 var sharedShortcuts = {
-  "flex-center": "flex items-center justify-center"
+  'flex-center': 'flex items-center justify-center',
 };
 var sharedTheme = {
   colors: {
@@ -121,17 +121,17 @@ var sharedTheme = {
     ...brandColors,
     ...aouColors,
     ...componentColors,
-    ...specialColors
+    ...specialColors,
   },
   fontFamily: {
-    mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Code", "Roboto Mono", Consolas, "Liberation Mono", monospace'
-  }
+    mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Code", "Roboto Mono", Consolas, "Liberation Mono", monospace',
+  },
 };
 
 // uno.config.ts
 var uno_config_default = defineConfig({
   presets: sharedPresets(),
-  transformers: [transformerVariantGroup(), transformerDirectives({ enforce: "pre" })],
+  transformers: [transformerVariantGroup(), transformerDirectives({ enforce: 'pre' })],
   /**
    * UnoCSS 虚拟模块前缀 —— shell 与三个微应用必须**各不相同**。
    *
@@ -142,7 +142,7 @@ var uno_config_default = defineConfig({
    *
    * 完整原理见 `packages/desktop/src/renderer/styles/uno-tokens.ts` 顶部注释。
    */
-  virtualModulePrefix: "__uno_shell",
+  virtualModulePrefix: '__uno_shell',
   content: {
     pipeline: {
       // Use RegExp instead of glob strings so patterns match against absolute
@@ -150,8 +150,8 @@ var uno_config_default = defineConfig({
       // the renderer root to packages/desktop/src/renderer/, which causes glob patterns like
       // 'packages/desktop/src/**/*.tsx' to resolve to the wrong nested path.
       include: [/\.[jt]sx?($|\?)/, /\.vue($|\?)/, /\.css($|\?)/],
-      exclude: [/[\\/]node_modules[\\/]/, /\.html($|\?)/]
-    }
+      exclude: [/[\\/]node_modules[\\/]/, /\.html($|\?)/],
+    },
   },
   rules: sharedRules(),
   // Preflights - Global base styles 全局基础样式
@@ -189,30 +189,30 @@ var uno_config_default = defineConfig({
           12% { transform: rotate(6deg); }
           16% { transform: rotate(-4deg); }
         }
-      `
-    }
+      `,
+    },
   ],
   shortcuts: sharedShortcuts,
-  theme: sharedTheme
+  theme: sharedTheme,
 });
 
 // packages/desktop/electron.vite.config.ts
-import { viteStaticCopy } from "vite-plugin-static-copy";
+import { viteStaticCopy } from 'vite-plugin-static-copy';
 
 // packages/ui/src/vite/globalComponentsPlugin.ts
-import ts from "typescript";
-var GLOBAL_COMPONENT_NAMES = ["AppIcon", "IconButton"];
-var GLOBAL_COMPONENT_SOURCE = "@aionui/ui";
+import ts from 'typescript';
+var GLOBAL_COMPONENT_NAMES = ['AppIcon', 'IconButton'];
+var GLOBAL_COMPONENT_SOURCE = '@aionui/ui';
 function injectGlobalComponentImports(code, options = {}) {
   const source = options.source ?? GLOBAL_COMPONENT_SOURCE;
   const candidates = (options.components ?? GLOBAL_COMPONENT_NAMES).filter((name) => code.includes(name));
   if (candidates.length === 0) return code;
-  const sourceFile = ts.createSourceFile("module.tsx", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const sourceFile = ts.createSourceFile('module.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const usedTags = collectJsxTagNames(sourceFile);
   const boundNames = collectModuleBindings(sourceFile);
   const missing = candidates.filter((name) => usedTags.has(name) && !boundNames.has(name));
   if (missing.length === 0) return code;
-  const importStatement = `import { ${missing.join(", ")} } from '${source}';
+  const importStatement = `import { ${missing.join(', ')} } from '${source}';
 `;
   const insertAt = findImportInsertPosition(sourceFile, code);
   return code.slice(0, insertAt) + importStatement + code.slice(insertAt);
@@ -283,89 +283,89 @@ function findImportInsertPosition(sourceFile, code) {
 }
 function aionuiGlobalComponentsPlugin(options = {}) {
   return {
-    name: "aionui-global-components",
+    name: 'aionui-global-components',
     // 必须早于 esbuild / babel 的 JSX 转换 —— 那之后源码里就没有 JSX 标签了。
-    enforce: "pre",
+    enforce: 'pre',
     transform(code, id) {
-      const [filePath] = id.split("?");
+      const [filePath] = id.split('?');
       if (!/\.[jt]sx$/.test(filePath)) return null;
-      if (filePath.includes("node_modules")) return null;
+      if (filePath.includes('node_modules')) return null;
       const transformed = injectGlobalComponentImports(code, options);
       if (transformed === code) return null;
       return { code: transformed, map: null };
-    }
+    },
   };
 }
 
 // packages/ui/src/vite/svgIconPlugin.ts
-import fs2 from "node:fs";
-import path2 from "node:path";
+import fs2 from 'node:fs';
+import path2 from 'node:path';
 
 // packages/ui/src/vite/customIconRegistry.ts
-import fs from "node:fs";
-import path from "node:path";
-var CUSTOM_ICON_REGISTRY_FILENAME = "svg.generated.ts";
-var SVG_DIRECTORY_NAME = "svg";
-var IGNORED_NAME_PREFIX = "_";
-var ICONS_DIRECTORY_SEGMENTS = ["packages", "ui", "src", "components", "icons"];
+import fs from 'node:fs';
+import path from 'node:path';
+var CUSTOM_ICON_REGISTRY_FILENAME = 'svg.generated.ts';
+var SVG_DIRECTORY_NAME = 'svg';
+var IGNORED_NAME_PREFIX = '_';
+var ICONS_DIRECTORY_SEGMENTS = ['packages', 'ui', 'src', 'components', 'icons'];
 function scanCustomIcons(svgDirectory) {
   if (!fs.existsSync(svgDirectory)) return [];
   const entries = [];
   for (const fileName of fs.readdirSync(svgDirectory)) {
-    if (!fileName.toLowerCase().endsWith(".svg")) continue;
-    const name = fileName.slice(0, -".svg".length);
+    if (!fileName.toLowerCase().endsWith('.svg')) continue;
+    const name = fileName.slice(0, -'.svg'.length);
     if (!name || name.startsWith(IGNORED_NAME_PREFIX)) continue;
     entries.push({ name, fileName });
   }
-  return entries.toSorted((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  return entries.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 function renderCustomIconRegistry(entries) {
   const identifiers = createIdentifiers(entries);
   const lines = [
-    "/**",
-    " * @license",
-    " * Copyright 2026 AionUi (aionui.com)",
-    " * SPDX-License-Identifier: Apache-2.0",
-    " */",
-    "",
-    "/**",
-    " * \u5B9A\u5236\u56FE\u6807\u6CE8\u518C\u8868 \u2014\u2014 **\u81EA\u52A8\u751F\u6210,\u4E0D\u8981\u624B\u6539**\u3002",
-    " *",
+    '/**',
+    ' * @license',
+    ' * Copyright 2026 AionUi (aionui.com)',
+    ' * SPDX-License-Identifier: Apache-2.0',
+    ' */',
+    '',
+    '/**',
+    ' * \u5B9A\u5236\u56FE\u6807\u6CE8\u518C\u8868 \u2014\u2014 **\u81EA\u52A8\u751F\u6210,\u4E0D\u8981\u624B\u6539**\u3002',
+    ' *',
     ` * \u6E90\u76EE\u5F55:\`${SVG_DIRECTORY_NAME}/\`(\u6587\u4EF6\u540D = \u8BED\u4E49\u540D)`,
-    " * \u751F\u6210\u8005:`aionuiSvgIconPlugin` \u2014\u2014 dev server / \u6784\u5EFA\u542F\u52A8\u65F6\u91CD\u5199\u3002",
-    " *",
-    " * \u8981\u65B0\u589E\u56FE\u6807:\u628A SVG \u4E22\u8FDB `svg/` \u76EE\u5F55\u5C31\u884C,\u4E0D\u7528\u6539\u8FD9\u4E2A\u6587\u4EF6\u3002",
-    " */",
-    ""
+    ' * \u751F\u6210\u8005:`aionuiSvgIconPlugin` \u2014\u2014 dev server / \u6784\u5EFA\u542F\u52A8\u65F6\u91CD\u5199\u3002',
+    ' *',
+    ' * \u8981\u65B0\u589E\u56FE\u6807:\u628A SVG \u4E22\u8FDB `svg/` \u76EE\u5F55\u5C31\u884C,\u4E0D\u7528\u6539\u8FD9\u4E2A\u6587\u4EF6\u3002',
+    ' */',
+    '',
   ];
   for (const [index, entry] of entries.entries()) {
     lines.push(`import ${identifiers[index]} from './${SVG_DIRECTORY_NAME}/${entry.fileName}?component';`);
   }
-  if (entries.length > 0) lines.push("");
+  if (entries.length > 0) lines.push('');
   if (entries.length === 0) {
-    lines.push("export const CUSTOM_ICON_MAP = {} as const;");
+    lines.push('export const CUSTOM_ICON_MAP = {} as const;');
   } else {
-    lines.push("export const CUSTOM_ICON_MAP = {");
+    lines.push('export const CUSTOM_ICON_MAP = {');
     for (const [index, entry] of entries.entries()) {
       lines.push(`  ${renderKey(entry.name)}: ${identifiers[index]},`);
     }
-    lines.push("} as const;");
+    lines.push('} as const;');
   }
-  lines.push("");
-  return lines.join("\n");
+  lines.push('');
+  return lines.join('\n');
 }
 var IDENTIFIER_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 function renderKey(name) {
   if (IDENTIFIER_PATTERN.test(name)) return name;
-  return `'${name.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+  return `'${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }
 function writeCustomIconRegistry(iconsDirectory) {
   const filePath = path.join(iconsDirectory, CUSTOM_ICON_REGISTRY_FILENAME);
   const content = renderCustomIconRegistry(scanCustomIcons(customIconDirectory(iconsDirectory)));
-  const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8") : null;
+  const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
   if (existing === content) return { changed: false, filePath };
   const temporaryPath = `${filePath}.tmp`;
-  fs.writeFileSync(temporaryPath, content, "utf8");
+  fs.writeFileSync(temporaryPath, content, 'utf8');
   fs.renameSync(temporaryPath, filePath);
   return { changed: true, filePath };
 }
@@ -374,12 +374,12 @@ function customIconDirectory(iconsDirectory) {
 }
 function isCustomIconFile(iconsDirectory, filePath) {
   const relative = path.relative(customIconDirectory(iconsDirectory), filePath);
-  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return false;
-  return relative.toLowerCase().endsWith(".svg");
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return false;
+  return relative.toLowerCase().endsWith('.svg');
 }
 function findIconsDirectory(startDirectory) {
   let directory = path.resolve(startDirectory);
-  for (; ; ) {
+  for (;;) {
     const candidate = path.join(directory, ...ICONS_DIRECTORY_SEGMENTS);
     if (fs.existsSync(path.join(candidate, SVG_DIRECTORY_NAME))) return candidate;
     const parent = path.dirname(directory);
@@ -402,23 +402,27 @@ function createIdentifiers(entries) {
   });
 }
 function toIdentifier(name) {
-  const pascal = name.split(/[^a-zA-Z0-9]+/).filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("");
-  const safe = pascal || "Icon";
+  const pascal = name
+    .split(/[^a-zA-Z0-9]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+  const safe = pascal || 'Icon';
   const prefixed = /^[0-9]/.test(safe) ? `_${safe}` : safe;
   return `${prefixed}Icon`;
 }
 
 // packages/ui/src/vite/svgToReact.ts
-import { DOMParser } from "@xmldom/xmldom";
-var INHERITED_STROKE_ATTRS = /* @__PURE__ */ new Set(["stroke-width", "stroke-linecap", "stroke-linejoin"]);
-var PASSTHROUGH_ATTR_PREFIXES = ["data-", "aria-"];
+import { DOMParser } from '@xmldom/xmldom';
+var INHERITED_STROKE_ATTRS = /* @__PURE__ */ new Set(['stroke-width', 'stroke-linecap', 'stroke-linejoin']);
+var PASSTHROUGH_ATTR_PREFIXES = ['data-', 'aria-'];
 var HARDCODED_COLOR = /^(#|rgb\(|rgba\(|hsl\(|hsla\()/i;
 var REFERENCE_STROKE_WIDTH = 3;
 var ELEMENT_NODE = 1;
 var TEXT_NODE = 3;
 var CDATA_SECTION_NODE = 4;
-var LINE_CAPS = /* @__PURE__ */ new Set(["butt", "round", "square"]);
-var LINE_JOINS = /* @__PURE__ */ new Set(["miter", "round", "bevel"]);
+var LINE_CAPS = /* @__PURE__ */ new Set(['butt', 'round', 'square']);
+var LINE_JOINS = /* @__PURE__ */ new Set(['miter', 'round', 'bevel']);
 function convertSvgToComponent(source, options) {
   const root = parseSvgRoot(source);
   const warnings = [];
@@ -426,58 +430,61 @@ function convertSvgToComponent(source, options) {
   const prefixedIds = buildPrefixedIds(root, options.name);
   const tree = elementChildren(root).map((child) => buildNode(child, prefixedIds, warnings));
   const iconOptions = { viewBox };
-  const rootFill = (root.getAttribute("fill") ?? "").trim();
-  if (rootFill && rootFill !== "none") {
+  const rootFill = (root.getAttribute('fill') ?? '').trim();
+  if (rootFill && rootFill !== 'none') {
     iconOptions.fill = rootFill;
     if (isHardcodedColor(rootFill)) {
-      warnings.push(`<svg fill="${rootFill}"> \u5199\u6B7B\u4E86\u989C\u8272 \u2014\u2014 \u4E0D\u4F1A\u8DDF\u968F\u660E\u6697\u4E3B\u9898,\u9700\u8981\u7684\u8BDD\u6539\u6210 currentColor`);
+      warnings.push(
+        `<svg fill="${rootFill}"> \u5199\u6B7B\u4E86\u989C\u8272 \u2014\u2014 \u4E0D\u4F1A\u8DDF\u968F\u660E\u6697\u4E3B\u9898,\u9700\u8981\u7684\u8BDD\u6539\u6210 currentColor`
+      );
     }
   }
-  const designStrokeWidth = Number.parseFloat(firstAttr(root, "stroke-width") ?? "");
+  const designStrokeWidth = Number.parseFloat(firstAttr(root, 'stroke-width') ?? '');
   if (Number.isFinite(designStrokeWidth) && designStrokeWidth > 0) {
     iconOptions.strokeScale = designStrokeWidth / REFERENCE_STROKE_WIDTH;
   }
-  const linecap = firstAttr(root, "stroke-linecap");
+  const linecap = firstAttr(root, 'stroke-linecap');
   if (linecap && LINE_CAPS.has(linecap)) iconOptions.strokeLinecap = linecap;
-  const linejoin = firstAttr(root, "stroke-linejoin");
+  const linejoin = firstAttr(root, 'stroke-linejoin');
   if (linejoin && LINE_JOINS.has(linejoin)) iconOptions.strokeLinejoin = linejoin;
   return {
     code: buildModuleCode(options.name, options.factoryImport, iconOptions, tree),
-    warnings
+    warnings,
   };
 }
 function parseSvgRoot(source) {
   const errors = [];
   const parser = new DOMParser({
     errorHandler: {
-      warning: () => {
-      },
+      warning: () => {},
       error: (message) => errors.push(String(message)),
-      fatalError: (message) => errors.push(String(message))
-    }
+      fatalError: (message) => errors.push(String(message)),
+    },
   });
-  const document = parser.parseFromString(source, "image/svg+xml");
+  const document = parser.parseFromString(source, 'image/svg+xml');
   const root = document.documentElement;
-  if (!root || root.tagName !== "svg") {
-    throw new Error("\u4E0D\u662F SVG \u6587\u4EF6 \u2014\u2014 \u6839\u5143\u7D20\u4E0D\u662F <svg>");
+  if (!root || root.tagName !== 'svg') {
+    throw new Error('\u4E0D\u662F SVG \u6587\u4EF6 \u2014\u2014 \u6839\u5143\u7D20\u4E0D\u662F <svg>');
   }
   if (errors.length > 0) {
-    throw new Error(`SVG \u89E3\u6790\u5931\u8D25:${errors.join(" ")}`);
+    throw new Error(`SVG \u89E3\u6790\u5931\u8D25:${errors.join(' ')}`);
   }
   return root;
 }
 function readViewBox(root) {
-  const viewBox = (root.getAttribute("viewBox") ?? "").trim();
-  if (viewBox) return viewBox.replace(/,/g, " ").replace(/\s+/g, " ");
-  const width = Number.parseFloat(root.getAttribute("width") ?? "");
-  const height = Number.parseFloat(root.getAttribute("height") ?? "");
+  const viewBox = (root.getAttribute('viewBox') ?? '').trim();
+  if (viewBox) return viewBox.replace(/,/g, ' ').replace(/\s+/g, ' ');
+  const width = Number.parseFloat(root.getAttribute('width') ?? '');
+  const height = Number.parseFloat(root.getAttribute('height') ?? '');
   if (Number.isFinite(width) && Number.isFinite(height)) return `0 0 ${width} ${height}`;
-  throw new Error("SVG \u7F3A\u5C11 viewBox,width/height \u4E5F\u4E0D\u662F\u6570\u5B57 \u2014\u2014 \u65E0\u6CD5\u786E\u5B9A\u753B\u5E03\u5750\u6807\u7CFB");
+  throw new Error(
+    'SVG \u7F3A\u5C11 viewBox,width/height \u4E5F\u4E0D\u662F\u6570\u5B57 \u2014\u2014 \u65E0\u6CD5\u786E\u5B9A\u753B\u5E03\u5750\u6807\u7CFB'
+  );
 }
 function buildPrefixedIds(root, name) {
   const ids = /* @__PURE__ */ new Set();
   const visit = (element) => {
-    const id = element.getAttribute("id");
+    const id = element.getAttribute('id');
     if (id) ids.add(id);
     elementChildren(element).forEach(visit);
   };
@@ -492,21 +499,23 @@ function buildNode(element, ids, warnings) {
     if (!attribute) continue;
     const rawName = attribute.name;
     const rawValue = attribute.value;
-    if (rawName === "xmlns" || rawName.startsWith("xmlns:")) continue;
-    if (rawName === "id") {
+    if (rawName === 'xmlns' || rawName.startsWith('xmlns:')) continue;
+    if (rawName === 'id') {
       props.id = ids.get(rawValue) ?? rawValue;
       continue;
     }
-    if (rawName === "stroke") {
-      if (rawValue.trim() === "none") props.stroke = "none";
+    if (rawName === 'stroke') {
+      if (rawValue.trim() === 'none') props.stroke = 'none';
       continue;
     }
     if (INHERITED_STROKE_ATTRS.has(rawName)) continue;
-    if (rawName === "style") {
+    if (rawName === 'style') {
       const style = parseStyle(rawValue, ids);
       for (const [property, value2] of Object.entries(style)) {
-        if (isHardcodedColor(value2) && (property === "fill" || property === "stroke")) {
-          warnings.push(`<${element.tagName} style> \u5199\u6B7B\u4E86\u989C\u8272 ${value2} \u2014\u2014 \u4E0D\u4F1A\u8DDF\u968F\u660E\u6697\u4E3B\u9898`);
+        if (isHardcodedColor(value2) && (property === 'fill' || property === 'stroke')) {
+          warnings.push(
+            `<${element.tagName} style> \u5199\u6B7B\u4E86\u989C\u8272 ${value2} \u2014\u2014 \u4E0D\u4F1A\u8DDF\u968F\u660E\u6697\u4E3B\u9898`
+          );
         }
       }
       props.style = style;
@@ -515,35 +524,37 @@ function buildNode(element, ids, warnings) {
     const propName = toReactPropName(rawName);
     if (!propName) continue;
     let value = rewriteReferences(rawValue, ids);
-    if (propName === "href" || propName === "xlinkHref") {
-      const referencedId = value.startsWith("#") ? ids.get(value.slice(1)) : void 0;
+    if (propName === 'href' || propName === 'xlinkHref') {
+      const referencedId = value.startsWith('#') ? ids.get(value.slice(1)) : void 0;
       if (referencedId) value = `#${referencedId}`;
     }
-    if (propName === "fill" && isHardcodedColor(value)) {
-      warnings.push(`<${element.tagName} fill="${value}"> \u5199\u6B7B\u4E86\u989C\u8272 \u2014\u2014 \u4E0D\u4F1A\u8DDF\u968F\u660E\u6697\u4E3B\u9898`);
+    if (propName === 'fill' && isHardcodedColor(value)) {
+      warnings.push(
+        `<${element.tagName} fill="${value}"> \u5199\u6B7B\u4E86\u989C\u8272 \u2014\u2014 \u4E0D\u4F1A\u8DDF\u968F\u660E\u6697\u4E3B\u9898`
+      );
     }
     props[propName] = value;
   }
   const children = [
     ...elementChildren(element).map((child) => buildNode(child, ids, warnings)),
-    ...textChildren(element)
+    ...textChildren(element),
   ];
   return { tag: element.tagName, props, children };
 }
 function toReactPropName(attribute) {
-  if (attribute === "class") return "className";
-  if (attribute === "xmlns" || attribute.startsWith("xmlns:")) return null;
-  if (attribute === "xlink:href") return "xlinkHref";
-  if (attribute === "xml:space") return "xmlSpace";
-  if (attribute === "xml:lang") return "xmlLang";
+  if (attribute === 'class') return 'className';
+  if (attribute === 'xmlns' || attribute.startsWith('xmlns:')) return null;
+  if (attribute === 'xlink:href') return 'xlinkHref';
+  if (attribute === 'xml:space') return 'xmlSpace';
+  if (attribute === 'xml:lang') return 'xmlLang';
   if (PASSTHROUGH_ATTR_PREFIXES.some((prefix) => attribute.startsWith(prefix))) return attribute;
-  if (!attribute.includes("-")) return attribute;
+  if (!attribute.includes('-')) return attribute;
   return attribute.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
 }
 function parseStyle(value, ids) {
   const style = {};
-  for (const chunk of value.split(";")) {
-    const separator = chunk.indexOf(":");
+  for (const chunk of value.split(';')) {
+    const separator = chunk.indexOf(':');
     if (separator < 0) continue;
     const property = chunk.slice(0, separator).trim();
     const propertyValue = chunk.slice(separator + 1).trim();
@@ -553,7 +564,7 @@ function parseStyle(value, ids) {
   return style;
 }
 function toStylePropertyName(property) {
-  if (property.startsWith("--")) return property;
+  if (property.startsWith('--')) return property;
   return property.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
 }
 function rewriteReferences(value, ids) {
@@ -566,7 +577,7 @@ function isHardcodedColor(value) {
   return HARDCODED_COLOR.test(value.trim());
 }
 function firstAttr(element, name) {
-  if (element.hasAttribute(name)) return element.getAttribute(name) ?? "";
+  if (element.hasAttribute(name)) return element.getAttribute(name) ?? '';
   for (const child of elementChildren(element)) {
     const found = firstAttr(child, name);
     if (found !== null) return found;
@@ -589,42 +600,44 @@ function textChildren(element) {
     const node = nodes.item(index);
     if (!node) continue;
     if (node.nodeType !== TEXT_NODE && node.nodeType !== CDATA_SECTION_NODE) continue;
-    const text = (node.nodeValue ?? "").trim();
+    const text = (node.nodeValue ?? '').trim();
     if (text) result.push(text);
   }
   return result;
 }
 function buildModuleCode(name, factoryImport, iconOptions, tree) {
-  const body = tree.length > 0 ? tree.map((node) => `    ${emitNode(node)}`).join(",\n") : "    null";
+  const body = tree.length > 0 ? tree.map((node) => `    ${emitNode(node)}`).join(',\n') : '    null';
   return [
     "import React from 'react';",
     `import { createCustomIcon } from '${factoryImport}';`,
-    "",
+    '',
     `export default createCustomIcon(${JSON.stringify(name)}, ${serializeOptions(iconOptions)}, () => (`,
     // 子元素必须包一层 Fragment —— 直接写成 `() => (a, b, c)` 会被当成逗号表达式,
     // 只返回最后一个元素,SVG 里其余的形状就全丢了(一个多路径的图标只剩一条线)。
-    "  React.createElement(React.Fragment, null,",
+    '  React.createElement(React.Fragment, null,',
     body,
-    "  )",
-    "));",
-    ""
-  ].join("\n");
+    '  )',
+    '));',
+    '',
+  ].join('\n');
 }
 function emitNode(node) {
   const args = [JSON.stringify(node.tag)];
   if (Object.keys(node.props).length > 0) args.push(serializeProps(node.props));
   for (const child of node.children) {
-    args.push(typeof child === "string" ? JSON.stringify(child) : emitNode(child));
+    args.push(typeof child === 'string' ? JSON.stringify(child) : emitNode(child));
   }
-  return `React.createElement(${args.join(", ")})`;
+  return `React.createElement(${args.join(', ')})`;
 }
 function serializeProps(props) {
   const parts = Object.entries(props).map(([key, value]) => {
-    if (typeof value === "string") return `${JSON.stringify(key)}: ${JSON.stringify(value)}`;
-    const inner = Object.entries(value).map(([styleKey, styleValue]) => `${JSON.stringify(styleKey)}: ${JSON.stringify(styleValue)}`).join(", ");
+    if (typeof value === 'string') return `${JSON.stringify(key)}: ${JSON.stringify(value)}`;
+    const inner = Object.entries(value)
+      .map(([styleKey, styleValue]) => `${JSON.stringify(styleKey)}: ${JSON.stringify(styleValue)}`)
+      .join(', ');
     return `${JSON.stringify(key)}: { ${inner} }`;
   });
-  return `{ ${parts.join(", ")} }`;
+  return `{ ${parts.join(', ')} }`;
 }
 function serializeOptions(options) {
   const parts = [`viewBox: ${JSON.stringify(options.viewBox)}`];
@@ -632,20 +645,20 @@ function serializeOptions(options) {
   if (options.strokeLinecap) parts.push(`strokeLinecap: ${JSON.stringify(options.strokeLinecap)}`);
   if (options.strokeLinejoin) parts.push(`strokeLinejoin: ${JSON.stringify(options.strokeLinejoin)}`);
   if (options.strokeScale !== void 0) parts.push(`strokeScale: ${options.strokeScale}`);
-  return `{ ${parts.join(", ")} }`;
+  return `{ ${parts.join(', ')} }`;
 }
 
 // packages/ui/src/vite/svgIconPlugin.ts
-var COMPONENT_QUERY = "component";
-var FACTORY_EXTENSIONS = [".tsx", ".ts"];
+var COMPONENT_QUERY = 'component';
+var FACTORY_EXTENSIONS = ['.tsx', '.ts'];
 var FACTORY_SEARCH_DEPTH = 5;
 function aionuiSvgIconPlugin(options = {}) {
-  const factoryFileName = options.factoryFileName ?? "customIcons";
+  const factoryFileName = options.factoryFileName ?? 'customIcons';
   let iconsDirectory = options.iconsDirectory ?? null;
   return {
-    name: "aionui:svg-icon",
+    name: 'aionui:svg-icon',
     // 必须早于 vite:asset —— 否则 .svg 会被当成静态资源,变成一个 URL 字符串。
-    enforce: "pre",
+    enforce: 'pre',
     configResolved(config) {
       if (iconsDirectory) return;
       const start = config.configFile ? path2.dirname(config.configFile) : config.root;
@@ -672,28 +685,28 @@ function aionuiSvgIconPlugin(options = {}) {
         const { changed, filePath: registryPath } = writeCustomIconRegistry(iconsDirectoryPath);
         if (!changed) return;
         server.config.logger.info(`\u5B9A\u5236\u56FE\u6807\u6CE8\u518C\u8868\u5DF2\u66F4\u65B0:${registryPath}`);
-        server.ws.send({ type: "full-reload" });
+        server.ws.send({ type: 'full-reload' });
       };
-      server.watcher.on("add", regenerate);
-      server.watcher.on("unlink", regenerate);
+      server.watcher.on('add', regenerate);
+      server.watcher.on('unlink', regenerate);
     },
     load(id) {
-      const queryIndex = id.indexOf("?");
+      const queryIndex = id.indexOf('?');
       if (queryIndex < 0) return null;
       if (id.slice(queryIndex + 1) !== COMPONENT_QUERY) return null;
       const filePath = id.slice(0, queryIndex);
-      if (path2.extname(filePath).toLowerCase() !== ".svg") return null;
-      const source = fs2.readFileSync(filePath, "utf8");
+      if (path2.extname(filePath).toLowerCase() !== '.svg') return null;
+      const source = fs2.readFileSync(filePath, 'utf8');
       const name = toComponentName(path2.basename(filePath, path2.extname(filePath)));
       const factoryImport = resolveFactoryImport(filePath, factoryFileName);
       const { code, warnings } = convertSvgToComponent(source, { name, factoryImport });
       for (const warning of warnings) this.warn(warning);
       return { code, map: null };
-    }
+    },
   };
 }
 function toComponentName(fileName) {
-  return fileName.startsWith("_") ? fileName.slice(1) : fileName;
+  return fileName.startsWith('_') ? fileName.slice(1) : fileName;
 }
 function resolveFactoryImport(filePath, factoryFileName) {
   const svgDirectory = path2.dirname(filePath);
@@ -702,8 +715,8 @@ function resolveFactoryImport(filePath, factoryFileName) {
     for (const extension of FACTORY_EXTENSIONS) {
       const candidate = path2.join(directory, `${factoryFileName}${extension}`);
       if (fs2.existsSync(candidate)) {
-        const relative = path2.relative(svgDirectory, candidate).split(path2.sep).join("/");
-        return relative.startsWith(".") ? relative : `./${relative}`;
+        const relative = path2.relative(svgDirectory, candidate).split(path2.sep).join('/');
+        return relative.startsWith('.') ? relative : `./${relative}`;
       }
     }
     const parent = path2.dirname(directory);
@@ -716,72 +729,75 @@ function resolveFactoryImport(filePath, factoryFileName) {
 }
 
 // packages/desktop/electron.vite.config.ts
-var __electron_vite_injected_dirname = "/Users/zhaolinzhi/Documents/workspaces/2026/aionui/lastestui/BadouWorkUi/packages/desktop";
-var rootPackageJson = JSON.parse(readFileSync(resolve(__electron_vite_injected_dirname, "../../package.json"), "utf-8"));
+var __electron_vite_injected_dirname =
+  '/Users/zhaolinzhi/Documents/workspaces/2026/aionui/lastestui/BadouWorkUi/packages/desktop';
+var rootPackageJson = JSON.parse(
+  readFileSync(resolve(__electron_vite_injected_dirname, '../../package.json'), 'utf-8')
+);
 function buildMcpServersPlugin() {
   return {
-    name: "vite-plugin-build-mcp-servers",
+    name: 'vite-plugin-build-mcp-servers',
     closeBundle() {
-      execSync(`node "${resolve("scripts/build-mcp-servers.js")}"`, { stdio: "inherit" });
-    }
+      execSync(`node "${resolve('scripts/build-mcp-servers.js')}"`, { stdio: 'inherit' });
+    },
   };
 }
 function iconParkPlugin() {
   return {
-    name: "vite-plugin-icon-park",
-    enforce: "pre",
+    name: 'vite-plugin-icon-park',
+    enforce: 'pre',
     transform(source, id) {
-      if (!id.endsWith(".tsx") || id.includes("node_modules")) return null;
-      if (!source.includes("@icon-park/react")) return null;
+      if (!id.endsWith('.tsx') || id.includes('node_modules')) return null;
+      if (!source.includes('@icon-park/react')) return null;
       const transformedSource = source.replace(
         /import\s+\{\s+([a-zA-Z, ]*)\s+\}\s+from\s+['"]@icon-park\/react['"](;?)/g,
-        function(str, match) {
+        function (str, match) {
           if (!match) return str;
-          const components = match.split(",");
-          const importComponent = str.replace(
-            match,
-            components.map((key) => `${key} as _${key.trim()}`).join(", ")
-          );
+          const components = match.split(',');
+          const importComponent = str.replace(match, components.map((key) => `${key} as _${key.trim()}`).join(', '));
           const hoc = `import IconParkHOC from '@renderer/components/IconParkHOC';
-          ${components.map((key) => `const ${key.trim()} = IconParkHOC(_${key.trim()})`).join(";\n")}`;
-          return importComponent + ";" + hoc;
+          ${components.map((key) => `const ${key.trim()} = IconParkHOC(_${key.trim()})`).join(';\n')}`;
+          return importComponent + ';' + hoc;
         }
       );
       if (transformedSource !== source) return { code: transformedSource, map: null };
       return null;
-    }
+    },
   };
 }
-var desktopSrcRoot = resolve("packages/desktop/src");
-var rendererRoot = resolve("packages/desktop/src/renderer");
+var desktopSrcRoot = resolve('packages/desktop/src');
+var rendererRoot = resolve('packages/desktop/src/renderer');
 var mainAliases = {
-  "@": desktopSrcRoot,
-  "@common": resolve("packages/desktop/src/common"),
-  "@renderer": rendererRoot,
-  "@process": resolve("packages/desktop/src/process"),
-  "@worker": resolve("packages/desktop/src/process/worker"),
-  "@xterm/headless": resolve("packages/desktop/src/common/utils/shims/xterm-headless.ts")
+  '@': desktopSrcRoot,
+  '@common': resolve('packages/desktop/src/common'),
+  '@renderer': rendererRoot,
+  '@process': resolve('packages/desktop/src/process'),
+  '@worker': resolve('packages/desktop/src/process/worker'),
+  '@xterm/headless': resolve('packages/desktop/src/common/utils/shims/xterm-headless.ts'),
 };
 var electron_vite_config_default = defineConfig2(({ mode }) => {
-  const isDevelopment = mode === "development";
-  const enableSentrySourceMaps = !isDevelopment && !!process.env.SENTRY_AUTH_TOKEN && (process.env.CI !== "true" || process.env.SENTRY_UPLOAD_SOURCE_MAPS === "true");
+  const isDevelopment = mode === 'development';
+  const enableSentrySourceMaps =
+    !isDevelopment &&
+    !!process.env.SENTRY_AUTH_TOKEN &&
+    (process.env.CI !== 'true' || process.env.SENTRY_UPLOAD_SOURCE_MAPS === 'true');
   const sentryReleaseName = process.env.SENTRY_RELEASE ?? `v${rootPackageJson.version}`;
   const sentryPluginOptions = {
     org: process.env.SENTRY_ORG,
     project: process.env.SENTRY_PROJECT,
     authToken: process.env.SENTRY_AUTH_TOKEN,
     release: {
-      name: sentryReleaseName
+      name: sentryReleaseName,
     },
     errorHandler: (error) => {
       throw error;
     },
     sourcemaps: {
-      filesToDeleteAfterUpload: ["./out/**/*.map"],
+      filesToDeleteAfterUpload: ['./out/**/*.map'],
       rewriteSources: (source) => {
-        return source.replace(/\\/g, "/").replace(/^(\.\.\/)+(packages\/desktop\/src\/)/, "$2");
-      }
-    }
+        return source.replace(/\\/g, '/').replace(/^(\.\.\/)+(packages\/desktop\/src\/)/, '$2');
+      },
+    },
   };
   return {
     main: {
@@ -791,57 +807,64 @@ var electron_vite_config_default = defineConfig2(({ mode }) => {
         // '@aionui/web-host' excluded so its TS sources (which use ESM ".js" import specifiers)
         // are bundled by esbuild rather than left as `require('@aionui/web-host')`, which Node
         // cannot resolve because the package ships no compiled .js files (workspace-only).
-        externalizeDepsPlugin({ exclude: ["fix-path", "@aionui/web-host"], include: ["builder-util-runtime"] }),
-        ...isDevelopment ? [
-          {
-            name: "dev-build-mcp-servers",
-            closeBundle() {
-              execSync(`node "${resolve(__electron_vite_injected_dirname, "../../scripts/build-mcp-servers.js")}"`, {
-                stdio: "inherit"
-              });
-            }
-          }
-        ] : [],
-        ...!isDevelopment ? [
-          viteStaticCopy({
-            structured: false,
-            // electron-vite builds main process as SSR; viteStaticCopy defaults
-            // to environment: "client" and silently skips non-client environments.
-            environment: "ssr",
-            targets: [
-              // Use single * glob to copy top-level items (directories) with their contents intact.
-              // Using ** would flatten all nested files into the dest root.
-              { src: "packages/desktop/src/renderer/assets/logos/*", dest: "static/images" }
+        externalizeDepsPlugin({ exclude: ['fix-path', '@aionui/web-host'], include: ['builder-util-runtime'] }),
+        ...(isDevelopment
+          ? [
+              {
+                name: 'dev-build-mcp-servers',
+                closeBundle() {
+                  execSync(
+                    `node "${resolve(__electron_vite_injected_dirname, '../../scripts/build-mcp-servers.js')}"`,
+                    {
+                      stdio: 'inherit',
+                    }
+                  );
+                },
+              },
             ]
-          })
-        ] : [],
-        ...enableSentrySourceMaps ? [sentryVitePlugin(sentryPluginOptions)] : [],
-        ...isDevelopment ? [buildMcpServersPlugin()] : []
+          : []),
+        ...(!isDevelopment
+          ? [
+              viteStaticCopy({
+                structured: false,
+                // electron-vite builds main process as SSR; viteStaticCopy defaults
+                // to environment: "client" and silently skips non-client environments.
+                environment: 'ssr',
+                targets: [
+                  // Use single * glob to copy top-level items (directories) with their contents intact.
+                  // Using ** would flatten all nested files into the dest root.
+                  { src: 'packages/desktop/src/renderer/assets/logos/*', dest: 'static/images' },
+                ],
+              }),
+            ]
+          : []),
+        ...(enableSentrySourceMaps ? [sentryVitePlugin(sentryPluginOptions)] : []),
+        ...(isDevelopment ? [buildMcpServersPlugin()] : []),
       ],
-      resolve: { alias: mainAliases, extensions: [".ts", ".tsx", ".js", ".json"] },
+      resolve: { alias: mainAliases, extensions: ['.ts', '.tsx', '.js', '.json'] },
       build: {
-        sourcemap: enableSentrySourceMaps ? "hidden" : isDevelopment,
+        sourcemap: enableSentrySourceMaps ? 'hidden' : isDevelopment,
         reportCompressedSize: false,
         rollupOptions: {
           input: {
-            index: resolve("packages/desktop/src/index.ts")
+            index: resolve('packages/desktop/src/index.ts'),
             // Built-in MCP server entry points (compiled by scripts/build-mcp-servers.js via esbuild,
             // not vite — esbuild bundles all deps for self-contained execution by external node processes)
           },
           onwarn(warning, warn) {
-            if (warning.code === "EVAL") return;
+            if (warning.code === 'EVAL') return;
             warn(warning);
-          }
-        }
+          },
+        },
       },
       define: {
-        "process.env.NODE_ENV": JSON.stringify(mode),
-        "process.env.env": JSON.stringify(process.env.env),
-        "process.env.SENTRY_DSN": JSON.stringify(process.env.SENTRY_DSN ?? ""),
+        'process.env.NODE_ENV': JSON.stringify(mode),
+        'process.env.env': JSON.stringify(process.env.env),
+        'process.env.SENTRY_DSN': JSON.stringify(process.env.SENTRY_DSN ?? ''),
         // Discontinued-build fork flag (see discontinuedBuild.ts). Only AionUi's
         // final `-final` tag build sets IS_DISCONTINUED_BUILD=true in CI.
-        "process.env.IS_DISCONTINUED_BUILD": JSON.stringify(process.env.IS_DISCONTINUED_BUILD === "true")
-      }
+        'process.env.IS_DISCONTINUED_BUILD': JSON.stringify(process.env.IS_DISCONTINUED_BUILD === 'true'),
+      },
     },
     preload: {
       // Bundle @sentry/electron/preload so its hookupIpc() runs in the preload
@@ -852,26 +875,26 @@ var electron_vite_config_default = defineConfig2(({ mode }) => {
       // We also bundle 'electron' itself so that `require('electron')` returns
       // the real { contextBridge, ipcRenderer } object in the preload, not
       // undefined.
-      plugins: [externalizeDepsPlugin({ exclude: ["@sentry/electron", "electron"] })],
+      plugins: [externalizeDepsPlugin({ exclude: ['@sentry/electron', 'electron'] })],
       resolve: {
         alias: {
-          "@": resolve("packages/desktop/src"),
-          "@common": resolve("packages/desktop/src/common")
+          '@': resolve('packages/desktop/src'),
+          '@common': resolve('packages/desktop/src/common'),
         },
-        extensions: [".ts", ".tsx", ".js", ".json"]
+        extensions: ['.ts', '.tsx', '.js', '.json'],
       },
       build: {
         sourcemap: false,
         reportCompressedSize: false,
         rollupOptions: {
           input: {
-            index: resolve("packages/desktop/src/preload/main.ts"),
-            petPreload: resolve("packages/desktop/src/preload/petPreload.ts"),
-            petHitPreload: resolve("packages/desktop/src/preload/petHitPreload.ts"),
-            petConfirmPreload: resolve("packages/desktop/src/preload/petConfirmPreload.ts")
-          }
-        }
-      }
+            index: resolve('packages/desktop/src/preload/main.ts'),
+            petPreload: resolve('packages/desktop/src/preload/petPreload.ts'),
+            petHitPreload: resolve('packages/desktop/src/preload/petHitPreload.ts'),
+            petConfirmPreload: resolve('packages/desktop/src/preload/petConfirmPreload.ts'),
+          },
+        },
+      },
     },
     renderer: {
       // The renderer workspace moved under packages/desktop/src/renderer in M1.
@@ -888,9 +911,9 @@ var electron_vite_config_default = defineConfig2(({ mode }) => {
       // 注意优先级:Vite 里 `process.env` 高于 .env 文件 —— 所以 `bun run build:all`
       // 注入的 VITE_MICRO_APP_ENABLED=true / app://microapps 依旧盖得住这里的占位值。
       envDir: resolve(__electron_vite_injected_dirname),
-      base: "./",
-      publicDir: resolve("public"),
-      appType: "mpa",
+      base: './',
+      publicDir: resolve('public'),
+      appType: 'mpa',
       server: {
         // Default to 5173; when occupied (e.g. another AionUi clone is running),
         // Vite auto-increments to the next available port.
@@ -900,24 +923,24 @@ var electron_vite_config_default = defineConfig2(({ mode }) => {
         // not to the WebUI proxy server (which would reject the WebSocket and cause infinite reload).
         // Port is omitted so it automatically matches the server port.
         hmr: {
-          host: "localhost"
-        }
+          host: 'localhost',
+        },
       },
       resolve: {
         alias: {
-          "@": resolve("packages/desktop/src"),
-          "@common": resolve("packages/desktop/src/common"),
-          "@renderer": resolve("packages/desktop/src/renderer"),
-          "@process": resolve("packages/desktop/src/process"),
-          "@worker": resolve("packages/desktop/src/process/worker"),
+          '@': resolve('packages/desktop/src'),
+          '@common': resolve('packages/desktop/src/common'),
+          '@renderer': resolve('packages/desktop/src/renderer'),
+          '@process': resolve('packages/desktop/src/process'),
+          '@worker': resolve('packages/desktop/src/process/worker'),
           // 主应用与三个 qiankun 微应用共用的 UI 组件层。
           // 源码级共享 —— 包内不发布构建产物,各自的 bundler 把用到的部分
           // 打进自己的 chunk(与 `@aionui/microapp-shared` 同一模式)。
-          "@aionui/ui": resolve("packages/ui/src/index.ts"),
+          '@aionui/ui': resolve('packages/ui/src/index.ts'),
           // Force ESM version of streamdown
-          streamdown: resolve("node_modules/streamdown/dist/index.js")
+          streamdown: resolve('node_modules/streamdown/dist/index.js'),
         },
-        extensions: [".ts", ".tsx", ".js", ".jsx", ".css"],
+        extensions: ['.ts', '.tsx', '.js', '.jsx', '.css'],
         // CodeMirror relies on module-level singletons (highlighterFacet, tag
         // sets). If Vite pre-bundles two copies of @codemirror/language (one for
         // our direct import, one nested under @uiw/react-codemirror), our custom
@@ -928,14 +951,14 @@ var electron_vite_config_default = defineConfig2(({ mode }) => {
         // hoisted under bun's isolated layout, so listing it breaks the Rollup
         // production build (cannot resolve from nested @codemirror/lang-* dirs).
         dedupe: [
-          "react",
-          "react-dom",
-          "react-router-dom",
-          "@codemirror/state",
-          "@codemirror/view",
-          "@codemirror/language",
-          "@lezer/highlight"
-        ]
+          'react',
+          'react-dom',
+          'react-router-dom',
+          '@codemirror/state',
+          '@codemirror/view',
+          '@codemirror/language',
+          '@lezer/highlight',
+        ],
       },
       plugins: [
         UnoCSS(uno_config_default),
@@ -963,101 +986,118 @@ var electron_vite_config_default = defineConfig2(({ mode }) => {
           // slashes so the absolute-path glob works on every platform.
           targets: [
             {
-              src: resolve(__electron_vite_injected_dirname, "../../node_modules/vditor/dist").replace(/\\/g, "/"),
-              dest: "vditor"
-            }
-          ]
+              src: resolve(__electron_vite_injected_dirname, '../../node_modules/vditor/dist').replace(/\\/g, '/'),
+              dest: 'vditor',
+            },
+          ],
         }),
-        ...enableSentrySourceMaps ? [sentryVitePlugin(sentryPluginOptions)] : []
+        ...(enableSentrySourceMaps ? [sentryVitePlugin(sentryPluginOptions)] : []),
       ],
       build: {
-        target: "es2022",
-        sourcemap: enableSentrySourceMaps ? "hidden" : isDevelopment,
+        target: 'es2022',
+        sourcemap: enableSentrySourceMaps ? 'hidden' : isDevelopment,
         minify: !isDevelopment,
         reportCompressedSize: false,
         chunkSizeWarningLimit: 1500,
         cssCodeSplit: true,
         rollupOptions: {
           input: {
-            index: resolve(rendererRoot, "index.html"),
-            pet: resolve(rendererRoot, "pet/pet.html"),
-            "pet-hit": resolve(rendererRoot, "pet/pet-hit.html"),
-            "pet-confirm": resolve(rendererRoot, "pet/pet-confirm.html")
+            index: resolve(rendererRoot, 'index.html'),
+            pet: resolve(rendererRoot, 'pet/pet.html'),
+            'pet-hit': resolve(rendererRoot, 'pet/pet-hit.html'),
+            'pet-confirm': resolve(rendererRoot, 'pet/pet-confirm.html'),
           },
-          external: ["node:crypto", "crypto"],
+          external: ['node:crypto', 'crypto'],
           onwarn(warning, warn) {
-            if (warning.code === "EVAL") return;
+            if (warning.code === 'EVAL') return;
             warn(warning);
           },
           output: {
             manualChunks(id) {
-              if (!id.includes("node_modules")) return void 0;
-              if (id.includes("/react-dom/") || id.includes("/react/") || id.includes("/@arco-design/") || id.includes("/react-markdown/") || id.includes("/remark-") || id.includes("/rehype-") || id.includes("/unified/") || id.includes("/mdast-") || id.includes("/hast-") || id.includes("/micromark") || id.includes("/react-syntax-highlighter/") || id.includes("/refractor/") || id.includes("/highlight.js/") || id.includes("/monaco-editor/") || id.includes("/@monaco-editor/") || id.includes("/codemirror/") || id.includes("/@codemirror/") || id.includes("/katex/"))
-                return "vendor";
-              if (id.includes("/@icon-park/")) return "vendor-icons";
-              if (id.includes("/diff2html/")) return "vendor-diff";
+              if (!id.includes('node_modules')) return void 0;
+              if (
+                id.includes('/react-dom/') ||
+                id.includes('/react/') ||
+                id.includes('/@arco-design/') ||
+                id.includes('/react-markdown/') ||
+                id.includes('/remark-') ||
+                id.includes('/rehype-') ||
+                id.includes('/unified/') ||
+                id.includes('/mdast-') ||
+                id.includes('/hast-') ||
+                id.includes('/micromark') ||
+                id.includes('/react-syntax-highlighter/') ||
+                id.includes('/refractor/') ||
+                id.includes('/highlight.js/') ||
+                id.includes('/monaco-editor/') ||
+                id.includes('/@monaco-editor/') ||
+                id.includes('/codemirror/') ||
+                id.includes('/@codemirror/') ||
+                id.includes('/katex/')
+              )
+                return 'vendor';
+              if (id.includes('/@icon-park/')) return 'vendor-icons';
+              if (id.includes('/diff2html/')) return 'vendor-diff';
               return void 0;
-            }
-          }
-        }
+            },
+          },
+        },
       },
       define: {
-        "process.env.NODE_ENV": JSON.stringify(mode),
-        "process.env.env": JSON.stringify(process.env.env),
-        "process.env.AIONUI_MULTI_INSTANCE": JSON.stringify(process.env.AIONUI_MULTI_INSTANCE ?? ""),
-        "process.env.SENTRY_DSN": JSON.stringify(process.env.SENTRY_DSN ?? ""),
+        'process.env.NODE_ENV': JSON.stringify(mode),
+        'process.env.env': JSON.stringify(process.env.env),
+        'process.env.AIONUI_MULTI_INSTANCE': JSON.stringify(process.env.AIONUI_MULTI_INSTANCE ?? ''),
+        'process.env.SENTRY_DSN': JSON.stringify(process.env.SENTRY_DSN ?? ''),
         // Inject the real AionUi version (root package.json) so renderer code
         // can show it without importing packages/desktop/package.json, which is
         // a workspace-internal placeholder frozen at "0.0.0".
         __APP_VERSION__: JSON.stringify(rootPackageJson.version),
         // Renderer-side discontinued-build flag; consumed via discontinuedBuild.ts.
-        __IS_DISCONTINUED_BUILD__: JSON.stringify(process.env.IS_DISCONTINUED_BUILD === "true"),
-        global: "globalThis"
+        __IS_DISCONTINUED_BUILD__: JSON.stringify(process.env.IS_DISCONTINUED_BUILD === 'true'),
+        global: 'globalThis',
       },
       optimizeDeps: {
-        exclude: ["electron"],
+        exclude: ['electron'],
         include: [
-          "react",
-          "react-dom",
-          "react-router-dom",
-          "react-i18next",
-          "i18next",
-          "@arco-design/web-react",
-          "@icon-park/react",
-          "react-markdown",
-          "react-syntax-highlighter",
-          "react-virtuoso",
-          "classnames",
-          "swr",
-          "eventemitter3",
-          "katex",
-          "diff2html",
-          "remark-gfm",
-          "remark-math",
-          "remark-breaks",
-          "rehype-raw",
-          "rehype-katex",
+          'react',
+          'react-dom',
+          'react-router-dom',
+          'react-i18next',
+          'i18next',
+          '@arco-design/web-react',
+          '@icon-park/react',
+          'react-markdown',
+          'react-syntax-highlighter',
+          'react-virtuoso',
+          'classnames',
+          'swr',
+          'eventemitter3',
+          'katex',
+          'diff2html',
+          'remark-gfm',
+          'remark-math',
+          'remark-breaks',
+          'rehype-raw',
+          'rehype-katex',
           // Pre-bundle the CodeMirror entry points together so they share a
           // single @codemirror/language copy (see dedupe note above); otherwise
           // the markdown source view loses its custom syntax highlighting.
-          "@uiw/react-codemirror",
-          "@codemirror/lang-markdown",
-          "@codemirror/language",
-          "vditor",
+          '@uiw/react-codemirror',
+          '@codemirror/lang-markdown',
+          '@codemirror/language',
+          'vditor',
           // qiankun pulls in import-html-entry + single-spa + lodash + @babel/runtime;
           // listing it explicitly avoids the first-launch optimizeDeps stall that
           // leaves the renderer white-screening (see bug report 2026-10-15).
-          "qiankun"
-        ]
-      }
-    }
+          'qiankun',
+        ],
+      },
+    },
   };
 });
-export {
-  electron_vite_config_default as default
-};
+export { electron_vite_config_default as default };
 /**
-* @license
-* Copyright 2026 AionUi (aionui.com)
-* SPDX-License-Identifier: Apache-2.0
-*/
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
