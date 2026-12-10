@@ -190,6 +190,8 @@
   "notesAiWriteStopped": "Генерация остановлена",
   "notesAiWriteThinking": "Формируется ответ…",
   "notesAiWriteThinkingDone": "Размышление завершено",
+  "notesAiWriteToolRunning": "Выполняется инструмент…",
+  "notesAiWriteToolFailed": "Не удалось выполнить инструмент, попробуйте ещё раз",
   "notesAiWriteInterrupted": "Соединение прервано",
   "notesAiWriteAgent": "Ассистент BadouWork",
   "notesAiWriteReplaceFailed": "Выделенный текст изменился, замена невозможна",

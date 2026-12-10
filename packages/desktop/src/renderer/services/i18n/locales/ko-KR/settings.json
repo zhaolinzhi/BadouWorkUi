@@ -190,6 +190,8 @@
   "notesAiWriteStopped": "생성이 중지되었습니다",
   "notesAiWriteThinking": "답변 생성 중…",
   "notesAiWriteThinkingDone": "사고 완료",
+  "notesAiWriteToolRunning": "도구를 실행하는 중…",
+  "notesAiWriteToolFailed": "도구 실행에 실패했습니다. 다시 시도해 주세요",
   "notesAiWriteInterrupted": "연결이 끊어졌습니다",
   "notesAiWriteAgent": "BadouWork 어시스턴트",
   "notesAiWriteReplaceFailed": "선택한 내용이 변경되어 대체할 수 없습니다",

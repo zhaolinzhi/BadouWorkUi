@@ -49,6 +49,26 @@ describe('toNotesAiListMessages 适配缓存', () => {
     expect(streaming[0]).toBe(idle[0]);
   });
 
+  it('工具执行中 / 失败只在最后一条上标出来', () => {
+    // 模型调工具时既没有正文也没有思考 —— 界面要据此提示「正在调用工具」，
+    // 否则只剩一个走秒的计时器，看着像卡死。
+    const running = toNotesAiListMessages(
+      [{ role: 'assistant', content: '', thinking: '让我先看看目录', toolStatus: 'running' }],
+      true,
+      []
+    );
+    expect(running[0].toolActive).toBe(true);
+    expect(running[0].toolFailed).toBe(false);
+
+    const failed = toNotesAiListMessages([{ role: 'assistant', content: '', toolStatus: 'error' }], true, []);
+    expect(failed[0].toolFailed).toBe(true);
+    expect(failed[0].toolActive).toBe(false);
+
+    // 已经结束的那一轮不该再显示工具提示。
+    const done = toNotesAiListMessages([{ role: 'assistant', content: '答', toolStatus: 'running' }], false, []);
+    expect(done[0].toolActive).toBe(false);
+  });
+
   it('消息从最后一条变成历史条时重建，不残留过期的 isLast', () => {
     const m0 = msg('user', '问');
     const m1 = msg('assistant', '答');

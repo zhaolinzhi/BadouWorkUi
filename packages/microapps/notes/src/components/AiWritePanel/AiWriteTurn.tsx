@@ -219,6 +219,25 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
         </div>
       ) : null}
 
+      {/*
+       * 工具执行中 —— 模型说「我去查一下」之后会去调工具，这段时间既没有正文
+       * 也没有思考。没有这条提示，界面上只剩一个走秒的计时器，看起来就是卡死了
+       * （与问知识库页同一套提示）。
+       */}
+      {message.toolActive ? (
+        <div className={styles.thinking} data-testid='notes-ai-tool-active'>
+          <Spin size={12} />
+          {t('settings.notesAiWriteToolRunning', { defaultValue: '正在调用工具…' })}
+        </div>
+      ) : null}
+
+      {/* 工具以 error / canceled 告终 —— 明确告诉用户「没成功」，而不是干等。 */}
+      {message.toolFailed ? (
+        <div className={styles.thinking} data-testid='notes-ai-tool-failed'>
+          {t('settings.notesAiWriteToolFailed', { defaultValue: '工具执行失败，请稍后重试' })}
+        </div>
+      ) : null}
+
       <div className={styles.bubble} data-testid='notes-ai-reply'>
         {message.thinking ? (
           /*

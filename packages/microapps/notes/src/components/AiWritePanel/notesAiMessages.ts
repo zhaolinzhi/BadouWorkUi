@@ -30,6 +30,13 @@ export type NotesAiListMessage = AiTextMessage & {
   thinkingActive?: boolean;
   /** 已收到正文但连接提前断了。 */
   interrupted?: boolean;
+  /**
+   * 工具正在执行 —— 模型说「我去查一下」之后会去调工具，这段时间既没有正文
+   * 也没有思考。没有这个提示，界面看起来就是卡住了。
+   */
+  toolActive?: boolean;
+  /** 工具以 error / canceled 告终 —— 明确告诉用户「没成功」，而不是干等。 */
+  toolFailed?: boolean;
   /** 是否是正在流式生成的最后一条消息（打字机只在生成中工作）。 */
   streaming: boolean;
   /** 正在生成、但一个字都还没收到 —— 显示「正在生成回答…」。 */
@@ -79,6 +86,8 @@ const buildListMessage = (
   interrupted: message.interrupted,
   streaming: isStreaming && isLast,
   loading: isStreaming && isLast && !message.content && !message.thinking,
+  toolActive: isStreaming && isLast && message.toolStatus === 'running',
+  toolFailed: isStreaming && isLast && (message.toolStatus === 'error' || message.toolStatus === 'canceled'),
   selection,
   isLast,
 });

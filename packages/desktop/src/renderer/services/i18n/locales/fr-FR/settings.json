@@ -1416,6 +1416,8 @@
   "notesAiWriteStopped": "Génération arrêtée",
   "notesAiWriteThinking": "Génération de la réponse…",
   "notesAiWriteThinkingDone": "Réflexion terminée",
+  "notesAiWriteToolRunning": "Outil en cours d'exécution…",
+  "notesAiWriteToolFailed": "Échec de l'exécution de l'outil, réessayez",
   "notesAiWriteInterrupted": "Connexion interrompue",
   "notesAiWriteAgent": "Assistant BadouWork",
   "notesAiWriteReplaceFailed": "Le texte sélectionné a changé, remplacement impossible",

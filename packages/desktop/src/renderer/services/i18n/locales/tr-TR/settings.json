@@ -190,6 +190,8 @@
   "notesAiWriteStopped": "Üretim durduruldu",
   "notesAiWriteThinking": "Yanıt üretiliyor…",
   "notesAiWriteThinkingDone": "Düşünme tamamlandı",
+  "notesAiWriteToolRunning": "Araç çalıştırılıyor…",
+  "notesAiWriteToolFailed": "Araç çalıştırma başarısız oldu, tekrar deneyin",
   "notesAiWriteInterrupted": "Bağlantı kesildi",
   "notesAiWriteAgent": "BadouWork Asistan",
   "notesAiWriteReplaceFailed": "Seçili metin değişti, değiştirilemiyor",

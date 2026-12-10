@@ -32,7 +32,13 @@ vi.mock('react-i18next', () => ({
 
 const chatState = {
   status: 'idle' as 'idle' | 'streaming' | 'done' | 'aborted' | 'error',
-  messages: [] as Array<{ role: 'user' | 'assistant'; content: string; thinking?: string }>,
+  messages: [] as Array<{
+    role: 'user' | 'assistant';
+    content: string;
+    thinking?: string;
+    /** 工具执行状态 —— 模型调工具时既没正文也没思考。 */
+    toolStatus?: 'running' | 'error' | 'canceled';
+  }>,
   turnSelections: [] as Array<{ text: string; range: Range | null } | null>,
   lastError: null as { code: string; message: string } | null,
   /** 有没有可重发的最后一问 —— 没有就不显示「重新生成」。 */
@@ -521,6 +527,30 @@ describe('AI 帮写面板', () => {
 
     fireEvent.mouseOver(insertButton);
     expect(await screen.findByText('settings.notesAiWriteInsert')).toBeTruthy();
+  });
+
+  it('工具执行中显示提示 —— 否则界面上只剩计时器，像卡死', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '', thinking: '让我先看看目录', toolStatus: 'running' },
+    ];
+    chatState.status = 'streaming';
+    renderPanel();
+
+    expect(screen.getByTestId('notes-ai-tool-active')).toBeTruthy();
+    expect(screen.queryByTestId('notes-ai-tool-failed')).toBeNull();
+  });
+
+  it('工具失败时明确说失败，不让人干等', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '', toolStatus: 'error' },
+    ];
+    chatState.status = 'streaming';
+    renderPanel();
+
+    expect(screen.getByTestId('notes-ai-tool-failed')).toBeTruthy();
+    expect(screen.queryByTestId('notes-ai-tool-active')).toBeNull();
   });
 
   it('思考块可折叠 —— 点标题切换展开/收起', () => {

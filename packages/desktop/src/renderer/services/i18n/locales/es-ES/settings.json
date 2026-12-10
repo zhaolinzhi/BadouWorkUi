@@ -190,6 +190,8 @@
   "notesAiWriteStopped": "Generación detenida",
   "notesAiWriteThinking": "Generando la respuesta…",
   "notesAiWriteThinkingDone": "Reflexión finalizada",
+  "notesAiWriteToolRunning": "Ejecutando herramienta…",
+  "notesAiWriteToolFailed": "Error al ejecutar la herramienta, inténtalo de nuevo",
   "notesAiWriteInterrupted": "Conexión interrumpida",
   "notesAiWriteAgent": "Asistente de BadouWork",
   "notesAiWriteReplaceFailed": "El texto seleccionado cambió, no se pudo reemplazar",

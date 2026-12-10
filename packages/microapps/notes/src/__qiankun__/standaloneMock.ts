@@ -393,6 +393,20 @@ export function createStandaloneMockBridge(): {
             })
           );
         }, 20);
+        /*
+         * 再推一段「工具执行中」—— 真实后端在模型调工具时也会推 tool_call 帧。
+         * 这段时间既没有正文也没有思考，界面要据此提示「正在调用工具」，
+         * 否则只剩一个走秒的计时器，看着像卡死。
+         */
+        setTimeout(() => {
+          streamHandlers.forEach((handler) =>
+            handler({
+              type: 'tool_call',
+              conversation_id,
+              data: { name: 'read_file', status: 'running' },
+            })
+          );
+        }, 80);
         chunks.forEach((content, index) => {
           setTimeout(
             () => {

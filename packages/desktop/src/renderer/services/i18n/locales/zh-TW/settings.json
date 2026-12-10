@@ -190,6 +190,8 @@
   "notesAiWriteStopped": "已停止生成",
   "notesAiWriteThinking": "正在生成回答…",
   "notesAiWriteThinkingDone": "思考完成",
+  "notesAiWriteToolRunning": "正在呼叫工具…",
+  "notesAiWriteToolFailed": "工具執行失敗，請稍後重試",
   "notesAiWriteInterrupted": "連線中斷",
   "notesAiWriteAgent": "BadouWork 管家",
   "notesAiWriteReplaceFailed": "選取的內容已變更，無法取代",

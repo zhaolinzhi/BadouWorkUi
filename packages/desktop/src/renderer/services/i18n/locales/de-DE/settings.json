@@ -215,6 +215,8 @@
   "notesAiWriteStopped": "Generierung gestoppt",
   "notesAiWriteThinking": "Antwort wird erzeugt…",
   "notesAiWriteThinkingDone": "Denken abgeschlossen",
+  "notesAiWriteToolRunning": "Werkzeug wird ausgeführt…",
+  "notesAiWriteToolFailed": "Werkzeugausführung fehlgeschlagen, bitte erneut versuchen",
   "notesAiWriteInterrupted": "Verbindung unterbrochen",
   "notesAiWriteAgent": "BadouWork-Assistent",
   "notesAiWriteReplaceFailed": "Der ausgewählte Text hat sich geändert und kann nicht ersetzt werden",
