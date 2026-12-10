@@ -177,6 +177,16 @@
   color: var(--notes-muted);
 }
 
+/* 「本轮没有生成内容」—— 一轮空转后的明确说法 + 重试入口。 */
+.emptyAnswer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
 .interrupted {
   font-size: 12px;
   line-height: 19px;

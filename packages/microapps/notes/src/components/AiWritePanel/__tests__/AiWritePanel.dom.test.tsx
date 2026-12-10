@@ -529,6 +529,19 @@ describe('AI 帮写面板', () => {
     expect(await screen.findByText('settings.notesAiWriteInsert')).toBeTruthy();
   });
 
+  it('一轮空转（只有思考没正文）要说清楚，并给重试入口', () => {
+    // 用户看着「思考完成」分不清是还在想还是没戏了，只能把问题再发一遍。
+    chatState.messages = [
+      { role: 'user', content: '帮我写一篇报告' },
+      { role: 'assistant', content: '', thinking: '让我先看看目录' },
+    ];
+    chatState.status = 'done';
+    renderPanel();
+
+    expect(screen.getByTestId('notes-ai-empty-answer')).toBeTruthy();
+    expect(screen.getByTestId('notes-ai-empty-retry')).toBeTruthy();
+  });
+
   it('工具执行中显示提示 —— 否则界面上只剩计时器，像卡死', () => {
     chatState.messages = [
       { role: 'user', content: '帮我润色' },

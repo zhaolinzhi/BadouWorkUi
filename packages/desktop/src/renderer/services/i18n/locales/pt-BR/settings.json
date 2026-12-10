@@ -192,6 +192,7 @@
   "notesAiWriteThinkingDone": "Pensamento concluído",
   "notesAiWriteToolRunning": "Executando ferramenta…",
   "notesAiWriteToolFailed": "Falha na execução da ferramenta, tente novamente",
+  "notesAiWriteEmptyAnswer": "Nenhum conteúdo foi gerado nesta rodada",
   "notesAiWriteInterrupted": "Conexão interrompida",
   "notesAiWriteAgent": "Assistente BadouWork",
   "notesAiWriteReplaceFailed": "O texto selecionado mudou, não foi possível substituí-lo",

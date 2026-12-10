@@ -192,6 +192,7 @@
   "notesAiWriteThinkingDone": "Размышление завершено",
   "notesAiWriteToolRunning": "Выполняется инструмент…",
   "notesAiWriteToolFailed": "Не удалось выполнить инструмент, попробуйте ещё раз",
+  "notesAiWriteEmptyAnswer": "В этом раунде ничего не сгенерировано",
   "notesAiWriteInterrupted": "Соединение прервано",
   "notesAiWriteAgent": "Ассистент BadouWork",
   "notesAiWriteReplaceFailed": "Выделенный текст изменился, замена невозможна",

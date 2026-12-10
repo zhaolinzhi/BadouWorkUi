@@ -1418,6 +1418,7 @@
   "notesAiWriteThinkingDone": "Réflexion terminée",
   "notesAiWriteToolRunning": "Outil en cours d'exécution…",
   "notesAiWriteToolFailed": "Échec de l'exécution de l'outil, réessayez",
+  "notesAiWriteEmptyAnswer": "Aucun contenu n'a été généré lors de cette tour",
   "notesAiWriteInterrupted": "Connexion interrompue",
   "notesAiWriteAgent": "Assistant BadouWork",
   "notesAiWriteReplaceFailed": "Le texte sélectionné a changé, remplacement impossible",

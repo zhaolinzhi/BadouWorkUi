@@ -192,6 +192,7 @@
   "notesAiWriteThinkingDone": "Thinking finished",
   "notesAiWriteToolRunning": "Running a tool…",
   "notesAiWriteToolFailed": "Tool execution failed, please try again",
+  "notesAiWriteEmptyAnswer": "No content was generated in this round",
   "notesAiWriteInterrupted": "Connection interrupted",
   "notesAiWriteAgent": "BadouWork Assistant",
   "notesAiWriteReplaceFailed": "The selected text has changed, it cannot be replaced",

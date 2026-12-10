@@ -217,6 +217,7 @@
   "notesAiWriteThinkingDone": "Denken abgeschlossen",
   "notesAiWriteToolRunning": "Werkzeug wird ausgeführt…",
   "notesAiWriteToolFailed": "Werkzeugausführung fehlgeschlagen, bitte erneut versuchen",
+  "notesAiWriteEmptyAnswer": "In dieser Runde wurde kein Inhalt erzeugt",
   "notesAiWriteInterrupted": "Verbindung unterbrochen",
   "notesAiWriteAgent": "BadouWork-Assistent",
   "notesAiWriteReplaceFailed": "Der ausgewählte Text hat sich geändert und kann nicht ersetzt werden",

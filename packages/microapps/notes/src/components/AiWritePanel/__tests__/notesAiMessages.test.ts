@@ -69,6 +69,32 @@ describe('toNotesAiListMessages 适配缓存', () => {
     expect(done[0].toolActive).toBe(false);
   });
 
+  it('一轮结束了但一个字都没生成 —— 标出来，别让用户干等', () => {
+    // 模型只思考、正文一个字没给 —— 界面上要说明白，否则用户以为还在生成，
+    // 会把同样的问题再发一遍。
+    const empty = toNotesAiListMessages(
+      [{ role: 'assistant', content: '', thinking: '让我先看看目录' }],
+      false,
+      [],
+      'done'
+    );
+    expect(empty[0].empty).toBe(true);
+
+    // 生成中不算空（还没结束呢）。
+    const streaming = toNotesAiListMessages([{ role: 'assistant', content: '' }], true, [], 'streaming');
+    expect(streaming[0].empty).toBe(false);
+
+    // 出错 / 中止不算空 —— 那是另一回事，各有各的提示。
+    const failed = toNotesAiListMessages([{ role: 'assistant', content: '' }], false, [], 'error');
+    expect(failed[0].empty).toBe(false);
+    const aborted = toNotesAiListMessages([{ role: 'assistant', content: '' }], false, [], 'aborted');
+    expect(aborted[0].empty).toBe(false);
+
+    // 有正文的不算空。
+    const answered = toNotesAiListMessages([{ role: 'assistant', content: '答' }], false, [], 'done');
+    expect(answered[0].empty).toBe(false);
+  });
+
   it('消息从最后一条变成历史条时重建，不残留过期的 isLast', () => {
     const m0 = msg('user', '问');
     const m1 = msg('assistant', '答');

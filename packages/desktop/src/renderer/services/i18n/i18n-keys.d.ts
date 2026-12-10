@@ -2270,6 +2270,7 @@ export type I18nKey =
   | 'settings.notesAiWriteCollapse'
   | 'settings.notesAiWriteConflict'
   | 'settings.notesAiWriteCopy'
+  | 'settings.notesAiWriteEmptyAnswer'
   | 'settings.notesAiWriteEmptyDescription'
   | 'settings.notesAiWriteEmptyTitle'
   | 'settings.notesAiWriteExpandPrompt'

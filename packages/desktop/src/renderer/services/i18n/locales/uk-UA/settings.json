@@ -192,6 +192,7 @@
   "notesAiWriteThinkingDone": "Роздуми завершено",
   "notesAiWriteToolRunning": "Виконується інструмент…",
   "notesAiWriteToolFailed": "Не вдалося виконати інструмент, спробуйте ще раз",
+  "notesAiWriteEmptyAnswer": "У цьому раунді нічого не згенеровано",
   "notesAiWriteInterrupted": "З'єднання перервано",
   "notesAiWriteAgent": "Асистент BadouWork",
   "notesAiWriteReplaceFailed": "Виділений текст змінився, заміна неможлива",

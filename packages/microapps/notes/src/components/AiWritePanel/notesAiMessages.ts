@@ -10,7 +10,7 @@
  * 形状，并挂上渲染需要的几个状态位。
  */
 
-import type { AiReplyMessage, AiTextMessage } from '@aionui/ui';
+import type { AiReplyMessage, AiReplyStatus, AiTextMessage } from '@aionui/ui';
 
 import type { NotesAiTurnSelection } from '../../hooks/notesAiSelection';
 import { notesAiTurnIndex } from '../../hooks/notesAiTurns';
@@ -37,6 +37,13 @@ export type NotesAiListMessage = AiTextMessage & {
   toolActive?: boolean;
   /** 工具以 error / canceled 告终 —— 明确告诉用户「没成功」，而不是干等。 */
   toolFailed?: boolean;
+  /**
+   * 这一轮结束了，但**一个字都没生成**（只有思考、或者什么都没有）。
+   *
+   * 界面上不能就这么空着 —— 用户看着「思考完成」不知道是还在想还是没戏了，
+   * 只能再发一遍（于是同一条问句出现两次）。
+   */
+  empty?: boolean;
   /** 是否是正在流式生成的最后一条消息（打字机只在生成中工作）。 */
   streaming: boolean;
   /** 正在生成、但一个字都还没收到 —— 显示「正在生成回答…」。 */
@@ -72,7 +79,8 @@ const buildListMessage = (
   index: number,
   isLast: boolean,
   isStreaming: boolean,
-  selection: NotesAiTurnSelection | null
+  selection: NotesAiTurnSelection | null,
+  empty: boolean
 ): NotesAiListMessage => ({
   id: `notes-ai-${index}`,
   type: 'text',
@@ -88,6 +96,7 @@ const buildListMessage = (
   loading: isStreaming && isLast && !message.content && !message.thinking,
   toolActive: isStreaming && isLast && message.toolStatus === 'running',
   toolFailed: isStreaming && isLast && (message.toolStatus === 'error' || message.toolStatus === 'canceled'),
+  empty,
   selection,
   isLast,
 });
@@ -102,19 +111,31 @@ const buildListMessage = (
 export const toNotesAiListMessages = (
   messages: AiReplyMessage[],
   isStreaming: boolean,
-  turnSelections: Array<NotesAiTurnSelection | null>
+  turnSelections: Array<NotesAiTurnSelection | null>,
+  /** 当前会话状态 —— 「中止 / 出错」时不算「没生成内容」。 */
+  status: AiReplyStatus = 'idle'
 ): NotesAiListMessage[] => {
   const lastIndex = messages.length - 1;
   // 轮次序号按 user 消息计 —— 实现只有一份，在 hook 里（notesAiTurnIndex）。
   const turnIndexes = notesAiTurnIndex(messages);
+  /** 这一轮是不是「结束了但什么也没生成」。 */
+  const isEmptyAnswer = (message: AiReplyMessage): boolean =>
+    message.role === 'assistant' &&
+    !isStreaming &&
+    status !== 'aborted' &&
+    status !== 'error' &&
+    // 有思考但没正文也算 —— 模型想完了却什么都没给出来（截图里那种）。
+    !message.content &&
+    !message.interrupted;
   return messages.map((message, index) => {
     const isLast = index === lastIndex;
     const selection = turnSelections[turnIndexes[index]] ?? null;
+    const empty = isEmptyAnswer(message);
     // 最后一条：状态位每帧都变 —— 必须重建，不进缓存。
-    if (isLast) return buildListMessage(message, index, true, isStreaming, selection);
+    if (isLast) return buildListMessage(message, index, true, isStreaming, selection, empty);
     const cached = listMessageCache.get(message);
     if (cached) return cached;
-    const built = buildListMessage(message, index, false, false, selection);
+    const built = buildListMessage(message, index, false, false, selection, empty);
     listMessageCache.set(message, built);
     return built;
   });

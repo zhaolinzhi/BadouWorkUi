@@ -381,6 +381,11 @@ export function createStandaloneMockBridge(): {
          */
         const chunks = ['[Mock] ', `这是独立运行模式的假回复。`, `\n\n你问的是：${stripSelectionHint(input)}`];
         /*
+         * 假数据也要能复现「模型只思考、正文一个字没给」的情况 ——
+         * 问句里带 __empty 就走这条路：推思考、不推正文就结束。
+         */
+        const emptyAnswer = input.includes('__empty');
+        /*
          * 先推一段「思考」—— 真实后端（aionrs）会先推 thought 帧，面板里
          * 会出现可折叠的思考块。独立运行模式也推一段，才能验到折叠交互。
          */
@@ -407,7 +412,13 @@ export function createStandaloneMockBridge(): {
             })
           );
         }, 80);
+        if (emptyAnswer) {
+          setTimeout(() => {
+            streamHandlers.forEach((handler) => handler({ type: 'finish', conversation_id }));
+          }, 200);
+        }
         chunks.forEach((content, index) => {
+          if (emptyAnswer) return;
           setTimeout(
             () => {
               streamHandlers.forEach((handler) => handler({ type: 'content', conversation_id, data: { content } }));

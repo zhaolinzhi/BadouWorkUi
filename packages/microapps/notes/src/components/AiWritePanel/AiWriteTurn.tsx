@@ -282,6 +282,24 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
         ) : null}
 
         {/*
+         * 本轮结束了，但一个字都没生成（模型只思考、或者直接空转）。
+         *
+         * 不说一声的话，界面上只剩一个「思考完成」—— 用户分不清是还在想还是
+         * 没戏了，只能把同样的问题再发一遍，于是列表里出现两条一样的问句。
+         * 这里给个明确说法 + 一个重试入口。
+         */}
+        {message.empty ? (
+          <div className={styles.emptyAnswer} data-testid='notes-ai-empty-answer'>
+            <span>{t('settings.notesAiWriteEmptyAnswer', { defaultValue: '本轮没有生成内容' })}</span>
+            {canRegenerate ? (
+              <Button type='text' size='small' onClick={onRegenerate} data-testid='notes-ai-empty-retry'>
+                {t('common.retry', { defaultValue: 'Retry' })}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/*
          * 正文 + 结果操作 —— 操作走 `AiMessageText` 的 footer 插槽，
          * 共享层不认这些语义，由这里渲染。
          */}

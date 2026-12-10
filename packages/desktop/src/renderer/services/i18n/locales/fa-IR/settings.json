@@ -192,6 +192,7 @@
   "notesAiWriteThinkingDone": "تفکر به پایان رسید",
   "notesAiWriteToolRunning": "در حال اجرای ابزار…",
   "notesAiWriteToolFailed": "اجرای ابزار ناموفق بود، دوباره تلاش کنید",
+  "notesAiWriteEmptyAnswer": "در این نوبت محتوایی تولید نشد",
   "notesAiWriteInterrupted": "اتصال قطع شد",
   "notesAiWriteAgent": "دستیار BadouWork",
   "notesAiWriteReplaceFailed": "متن انتخاب‌شده تغییر کرده و قابل جایگزینی نیست",

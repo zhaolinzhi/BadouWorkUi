@@ -192,6 +192,7 @@
   "notesAiWriteThinkingDone": "思考完成",
   "notesAiWriteToolRunning": "正在调用工具…",
   "notesAiWriteToolFailed": "工具执行失败，请稍后重试",
+  "notesAiWriteEmptyAnswer": "本轮没有生成内容",
   "notesAiWriteInterrupted": "连接中断",
   "notesAiWriteAgent": "BadouWork 管家",
   "notesAiWriteReplaceFailed": "选中的内容已变化，无法替换",

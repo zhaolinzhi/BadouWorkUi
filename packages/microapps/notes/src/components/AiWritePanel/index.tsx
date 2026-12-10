@@ -138,8 +138,8 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
 
   /* 消息适配 —— 把会话消息转成共享层列表容器认得的形状。 */
   const listMessages = useMemo(
-    () => toNotesAiListMessages(messages, isStreaming, turnSelections),
-    [messages, isStreaming, turnSelections]
+    () => toNotesAiListMessages(messages, isStreaming, turnSelections, status),
+    [messages, isStreaming, turnSelections, status]
   );
 
   /**
