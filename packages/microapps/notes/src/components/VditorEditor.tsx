@@ -154,6 +154,18 @@ const collapseToBlockEnd = (range: Range): Range => {
 };
 
 /**
+ * 把 markdown 里**连续的空行**收敛成一个。
+ *
+ * Markdown 语义上连续空行与单个空行等价（都只是分段），但编辑器里连续空行
+ * 会变成一排**空段落** —— 一大片空白，而且退格删不掉（光标进不去那些空段落）。
+ * 笔记里这样的空行多半是早先的插入操作留下的（替换 / 插入只动选中的部分，
+ * 选区之外的空行原封不动）。
+ *
+ * 所以进编辑器前先收一道：既让界面干净，也让下次保存把干净的内容写回去。
+ */
+export const collapseBlankLines = (markdown: string): string => markdown.replace(/\n{3,}/g, '\n\n');
+
+/**
  * 是不是一个「空段落」—— Vditor 把空段落渲染成 `<p><br></p>`。
  *
  * 含图片 / 表格 / 分隔线的段落不算 —— 那是有内容的段落。
@@ -177,6 +189,28 @@ export const isEmptyParagraph = (element: Element): boolean => {
  * Markdown 语义上连续空行与单个空行等价（都只是分段），所以收敛掉多余的
  * 不改变内容 ✓。只在这个操作**之后**跑一次，不在每次输入时跑。
  */
+/**
+ * 收敛编辑器里的连续空段落，并把**收敛后的内容回写**给上层。
+ *
+ * 只清 DOM 是不够的：插入动作触发 input 事件时，上层已经拿到了当时的
+ * markdown（**带空行**）并存进了笔记；等 React 把那个值回写回来，空段落
+ * 又被渲染回来了 —— 看着像「清了个寂寞」。
+ *
+ * 所以这里清完 DOM 再重新取值回写：上层状态和编辑器内容就此一致 ✓
+ * （Markdown 语义不变：连续空行与单个空行都只是分段）。
+ */
+const cleanupEmptyParagraphs = (vditor: Vditor, onChanged: (markdown: string) => void): void => {
+  const editor = vditor.vditor?.element?.querySelector('.vditor-reset') as HTMLElement | null;
+  if (!editor) return;
+  const before = vditor.getValue();
+  collapseEmptyParagraphs(editor);
+  const after = vditor.getValue();
+  if (after !== before) {
+    // 回写干净的内容 —— 上层（笔记内容）也跟着干净。
+    onChanged(after);
+  }
+};
+
 export const collapseEmptyParagraphs = (root: HTMLElement): void => {
   const walk = (parent: Element): void => {
     let previousWasEmpty = false;
@@ -234,7 +268,7 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
 
   useEffect(() => {
     const vditor = new Vditor(containerId, {
-      value,
+      value: collapseBlankLines(value),
       mode: 'wysiwyg',
       lang: 'zh_CN',
       theme: theme === 'dark' ? 'dark' : 'classic',
@@ -468,8 +502,11 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
 
   useEffect(() => {
     const vditor = vditorRef.current;
-    if (readyRef.current && vditor?.vditor && vditor.getValue() !== value) {
-      vditor.setValue(value);
+    if (!readyRef.current || !vditor?.vditor) return;
+    // 连续空行先收一道 —— 界面上是一排删不掉的空段落（见 collapseBlankLines）。
+    const normalized = collapseBlankLines(value);
+    if (vditor.getValue() !== normalized) {
+      vditor.setValue(normalized);
     }
   }, [value]);
 
@@ -506,10 +543,7 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
           selection.addRange(range);
           // updateValue 走 execCommand('insertHTML') —— 替换掉当前选区。
           vditor.updateValue(html);
-          // 替换会在切口处留下空段落 —— 连续的空段落在编辑器里是一片删不掉的
-          // 空白，收敛掉（Markdown 语义不变）。
-          const editor = document.querySelector(`#${containerId} .vditor-reset`);
-          if (editor) collapseEmptyParagraphs(editor as HTMLElement);
+          cleanupEmptyParagraphs(vditor, onChangeRef.current);
           return true;
         } catch (error) {
           console.error('[Vditor] replaceRange failed:', error);
@@ -556,8 +590,7 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
           const inserted = document.execCommand('insertHTML', false, html);
           if (!inserted) return false;
           // 同 replaceRange：插入点切口可能留下空段落，收敛掉。
-          const editor = document.querySelector(`#${containerId} .vditor-reset`);
-          if (editor) collapseEmptyParagraphs(editor as HTMLElement);
+          cleanupEmptyParagraphs(vditor, onChangeRef.current);
           return true;
         } catch (error) {
           console.error('[Vditor] insertAfterRange failed:', error);

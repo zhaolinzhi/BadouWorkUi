@@ -14,7 +14,7 @@
  * 由 ctx.baseApi 拼出来」,以及成功后图片确实被插进编辑器。
  */
 import React from 'react';
-import { collapseEmptyParagraphs } from '../VditorEditor';
+import { collapseBlankLines, collapseEmptyParagraphs } from '../VditorEditor';
 import { describe, expect, it, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
 
@@ -372,6 +372,28 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     expect(selection?.text).toContain('被选中的文字');
     expect(selection?.range).toBeTruthy();
   });
+  describe('markdown 连续空行收敛', () => {
+    it('连续空行收成一个 —— 编辑器里那是一排删不掉的空段落', () => {
+      // 11 行空行 = 12 个换行
+      const dirty = '# 标题\n' + '\n'.repeat(12) + '正文';
+      const clean = collapseBlankLines(dirty);
+
+      expect(clean).toBe('# 标题\n\n正文');
+      // 收敛后只有一个空行段
+      expect(clean.match(/\n{3,}/g)).toBeNull();
+    });
+
+    it('本来就只有一个空行的不动', () => {
+      const md = '# 标题\n\n正文\n\n## 小节';
+      expect(collapseBlankLines(md)).toBe(md);
+    });
+
+    it('正文里的换行（单换行）不受影响', () => {
+      const md = '第一行\n第二行';
+      expect(collapseBlankLines(md)).toBe(md);
+    });
+  });
+
   describe('连续空段落收敛', () => {
     const makeRoot = (html: string): HTMLElement => {
       const root = document.createElement('div');
