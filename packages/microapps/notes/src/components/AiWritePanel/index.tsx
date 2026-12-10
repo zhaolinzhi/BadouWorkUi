@@ -126,13 +126,24 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
     setSelectedModel({ id: picked.providerId, use_model: picked.modelName });
   }, [modelOptions, defaultModelName, selectedModelKey]);
 
-  const { status, messages, turnSelections, restoring, send, abort, regenerate, canRegenerate, reset, lastError } =
-    useNotesAiConversation({
-      noteId,
-      assistantId: assistantId ?? '',
-      model: selectedModel ?? undefined,
-      locale,
-    });
+  const {
+    status,
+    messages,
+    turnSelections,
+    restoring,
+    hasConversation,
+    send,
+    abort,
+    regenerate,
+    canRegenerate,
+    reset,
+    lastError,
+  } = useNotesAiConversation({
+    noteId,
+    assistantId: assistantId ?? '',
+    model: selectedModel ?? undefined,
+    locale,
+  });
 
   const isStreaming = status === 'streaming';
 
@@ -479,7 +490,12 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
              * 会话建好之后换选择器里的模型不会改到已有会话。所以有消息之后把
              * 下拉锁掉，并用 title 说明原因。
              */
-            locked={messages.length > 0}
+            /*
+             * 锁定判据是「会话已存在」，不是「消息列表非空」——
+             * 刷新页面后历史还在拉时消息列表是空的，但会话明明已经存在，
+             * 那时能改模型是假象（改了也不生效：发消息的接口不带模型）。
+             */
+            locked={hasConversation}
           />
         }
       />

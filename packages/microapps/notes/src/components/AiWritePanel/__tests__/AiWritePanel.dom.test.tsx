@@ -41,6 +41,8 @@ const chatState = {
   }>,
   turnSelections: [] as Array<{ text: string; range: Range | null } | null>,
   lastError: null as { code: string; message: string; detail?: string } | null,
+  /** 会话是否已存在 —— 模型在建会话那一刻就定下了，存在后换不掉。 */
+  hasConversation: false,
   /** 有没有可重发的最后一问 —— 没有就不显示「重新生成」。 */
   canRegenerate: true,
 };
@@ -649,12 +651,30 @@ describe('AI 帮写面板', () => {
   });
 
   it('会话已存在时模型下拉锁住 —— title 说明原因', () => {
-    chatState.messages = [{ role: 'user', content: '之前问的' }];
+    chatState.hasConversation = true;
     renderPanel();
 
     const select = screen.getByTestId('notes-ai-model-select') as HTMLButtonElement;
     expect(select.disabled).toBe(true);
     expect(select.getAttribute('title')).toBe('settings.notesAiWriteModelLocked');
+  });
+
+  it('锁定时模型下拉根本打不开 —— 不能「看着禁用、其实还能改」', () => {
+    chatState.hasConversation = true;
+    renderPanel();
+
+    // 触发按钮虽然 disabled，Arco 的 Dropdown 用的**原生**监听器照样能收到
+    // 点击 —— 只禁用按钮不够，菜单会弹出来、照样能切换模型。
+    fireEvent.click(screen.getByTestId('notes-ai-model-select'));
+    expect(screen.queryByTestId('notes-ai-model-option-p-1::model-a')).toBeNull();
+  });
+
+  it('会话还不存在时模型可以切换', () => {
+    chatState.hasConversation = false;
+    renderPanel();
+
+    const select = screen.getByTestId('notes-ai-model-select') as HTMLButtonElement;
+    expect(select.disabled).toBe(false);
   });
 
   it('模型列表加载失败时显示专门的失败文案', () => {

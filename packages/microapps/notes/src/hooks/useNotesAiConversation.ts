@@ -67,6 +67,16 @@ export type UseNotesAiConversationResult = {
   /** 历史恢复是否还在进行 —— 恢复期间不能发问（否则会被恢复覆盖）。 */
   restoring: boolean;
   /**
+   * 会话是否**已经存在**（本地有 conversation id，或后端有历史）。
+   *
+   * 模型在建会话那一刻就定下了 —— 会话存在之后换模型是不生效的（发消息的
+   * 接口不带模型）。界面据此锁住模型选择器。
+   *
+   * 判据不能用「消息列表非空」：刷新页面后历史还在拉，那段时间消息列表是空的，
+   * 但会话明明已经存在 —— 用消息判据会露出一个「能改模型」的窗口，而改了也没用。
+   */
+  hasConversation: boolean;
+  /**
    * 发问 —— 选区跟着这一轮记下来。
    *
    * 返回的 Promise 要等这一轮的 `finish` 帧到了才 resolve（传输层里是
@@ -152,6 +162,8 @@ export const useNotesAiConversation = ({
     setTurnSelections(next);
   }, []);
 
+  /** 会话是否已存在 —— 模型选择器据此锁定。 */
+  const [hasConversation, setHasConversation] = useState(false);
   /** 恢复中标记 —— state 与 ref 双写（send/regenerate 的守卫读 ref）。 */
   const setRestoringBoth = useCallback((next: boolean) => {
     restoringRef.current = next;
@@ -166,6 +178,7 @@ export const useNotesAiConversation = ({
       const stored = readStoredConversationId(noteId);
       if (stored) {
         conversationIdRef.current = stored;
+        setHasConversation(true);
         return stored;
       }
 
@@ -189,6 +202,7 @@ export const useNotesAiConversation = ({
       }
       conversationIdRef.current = created.id;
       writeStoredConversationId(noteId, created.id);
+      setHasConversation(true);
       return created.id;
     },
     [assistantId, locale, model, noteId]
@@ -251,6 +265,8 @@ export const useNotesAiConversation = ({
     lastQuestionRef.current = null;
     setCanRegenerate(false);
     setTurnSelectionsBoth([]);
+    // 这条笔记有没有现成的会话 —— 决定了模型能不能换。
+    setHasConversation(Boolean(readStoredConversationId(noteId)));
     sessionReset();
   }, [noteId, sessionReset, setTurnSelectionsBoth]);
 
@@ -447,6 +463,8 @@ export const useNotesAiConversation = ({
   const reset = useCallback(() => {
     clearStoredConversationId(noteId);
     conversationIdRef.current = null;
+    // 新会话还没建 —— 模型这时可以换（下一个会话用新模型）。
+    setHasConversation(false);
     pendingSelectionRef.current = null;
     lastQuestionRef.current = null;
     setCanRegenerate(false);
@@ -459,6 +477,7 @@ export const useNotesAiConversation = ({
     messages: session.messages,
     turnSelections,
     restoring,
+    hasConversation,
     send,
     abort: session.abort,
     regenerate,

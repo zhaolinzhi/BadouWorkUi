@@ -67,6 +67,12 @@ const AiWriteModelSelect: React.FC<AiWriteModelSelectProps> = ({
   return (
     <Dropdown
       trigger='click'
+      /*
+       * 锁定时**下拉本身也要禁用** —— 只把触发按钮设成 disabled 是不够的：
+       * Arco 的 Dropdown 不知道触发按钮已经禁用了，点击照样能把菜单弹出来、
+       * 照样能切换模型（只是按钮看起来是灰的）。于是「看着禁用、其实能改」。
+       */
+      disabled={disabled}
       droplist={
         <Menu selectedKeys={value ? [value] : []} onClickMenuItem={(key) => onChange(String(key))}>
           {groups.map((group) => (
