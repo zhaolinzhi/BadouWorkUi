@@ -53,6 +53,17 @@ vi.mock('../../hooks/useNotebookList', () => ({
     notebooks: [],
     notes: [
       {
+        id: 'note-2',
+        title: '城市绿化',
+        notebookId: 'nb-1',
+        filePath: '/tmp/note-2.md',
+        summary: '城市绿化的可行性方案。',
+        tags: [],
+        star: false,
+        createdAt: '2026-11-25T00:00:00.000Z',
+        updatedAt: '2026-11-25T00:00:00.000Z',
+      },
+      {
         id: 'note-1',
         title: '知识库与笔记协同设计',
         notebookId: 'nb-1',
@@ -203,6 +214,25 @@ describe('笔记页的 AI 帮写入口', () => {
       expect(screen.getByTestId('notes-ai-write-panel')).toBeTruthy();
     });
     expect(screen.getByTestId('notes-ai-write-panel').getAttribute('data-note-id')).toBe('note-1');
+  });
+
+  it('切到另一篇笔记时，AI 帮写面板自动收起', async () => {
+    renderPage();
+    selectFirstNote();
+
+    fireEvent.click(screen.getByTestId('notes-ai-write-toggle'));
+    await waitFor(() => {
+      expect(screen.getByTestId('notes-ai-write-panel')).toBeTruthy();
+    });
+
+    // 切到另一篇笔记 —— 面板收起（每条笔记一条会话，开着切会换掉正在进行的对话）。
+    fireEvent.click(screen.getByText('城市绿化'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('notes-ai-write-panel')).toBeNull();
+    });
+    // 入口按钮回来，用户可以随时再点开。
+    expect(screen.getByRole('button', { name: 'settings.notesAiWrite' })).toBeTruthy();
   });
 
   it('编辑器里打字清空选区后，面板的引用 chip 仍保留（快照不被冲掉）', async () => {

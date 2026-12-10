@@ -62,9 +62,16 @@ const NotesPage: React.FC = () => {
   });
   const { activeNote } = editor;
 
-  // 切笔记 —— 旧笔记的选区快照不能残留在新笔记上。
+  /*
+   * 切笔记 —— 两件事要跟着重置:
+   * 1. 旧笔记的选区快照不能残留在新笔记上;
+   * 2. **「AI 帮写」面板收起** —— 每条笔记一条会话,面板开着切到别的笔记会
+   *    换掉里面正在进行的会话,用户容易以为刚才那段对话丢了。
+   *    想在新笔记里继续用,重新点开即可。
+   */
   useEffect(() => {
     setNoteSelection(null);
+    setAiWriteOpen(false);
   }, [activeNote?.id]);
 
   /**
