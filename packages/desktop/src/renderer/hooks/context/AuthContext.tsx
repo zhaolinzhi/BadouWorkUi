@@ -8,6 +8,12 @@ import { runNewapiPostLogin } from '@/renderer/services/newapi';
 import { ipcBridge } from '@/common';
 import { resetWsForBackendRestart, setBackendPort } from '@/common/adapter/httpBridge';
 import { resetAccountState } from '@/renderer/services/account/resetAccountState';
+import {
+  fetchWebAuthStatus,
+  fetchWebAuthUser,
+  isWebAuthMode,
+  logoutWebSession,
+} from '@/renderer/services/account/webAuth';
 import { EXTERNAL_AUTH_STORAGE_KEY } from '@/renderer/services/account/accountStorageKeys';
 import { startSessionKeepAlive, type SessionKeepAlive } from '@/renderer/services/account/sessionKeepAlive';
 import { decodeTokenExpiry } from '@/renderer/services/account/tokenExpiry';
@@ -138,6 +144,31 @@ function readExternalAuth(): ExternalAuthPayload | null {
   }
 }
 
+/**
+ * 读 web 模式的登录态。
+ *
+ * web 模式没有 AIPaSS 的 JWT——凭证是 aioncore 签发的会话 cookie，只存在于
+ * 浏览器的 cookie jar 里，localStorage 里读不到。因此登录态只能问后端要：
+ * `/api/auth/status` 说会话有效，再取当前用户。
+ *
+ * 任何一步失败都按「未登录」处理：后端暂时不可达不该让渲染层卡在登录页
+ * 上出不来。
+ */
+async function readWebSession(): Promise<AuthUser | null> {
+  try {
+    const status = await fetchWebAuthStatus();
+    if (!status.isAuthenticated) return null;
+    const user = await fetchWebAuthUser();
+    if (!user) return null;
+    // token 留空：web 模式下没有 AIPaSS 身份。空 token 同时让 AIPaSS 保活
+    // 自动跳过（它见到空 token 就不发请求）。
+    return { id: user.id, username: user.username, token: '' };
+  } catch (error) {
+    console.warn('Failed to read the web session state:', error);
+    return null;
+  }
+}
+
 export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [status, setStatus] = useState<AuthStatus>('checking');
@@ -212,20 +243,33 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
     const unsubscribe = ipcBridge.auth.externalLoginCompleted.on(handle);
 
-    void ipcBridge.auth.claimPending
-      .invoke()
-      .then((pending) => {
-        if (pending) handle(pending);
-      })
-      .catch(() => {
-        /* no pending token — the event above is the normal path */
-      });
+    // web 模式没有 Electron 主进程，`claimPending` 永远不会应答——跳过，
+    // 否则留下一个永不 settle 的悬挂 promise。
+    if (!isWebAuthMode()) {
+      void ipcBridge.auth.claimPending
+        .invoke()
+        .then((pending) => {
+          if (pending) handle(pending);
+        })
+        .catch(() => {
+          /* no pending token — the event above is the normal path */
+        });
+    }
 
     return unsubscribe;
   }, []);
 
   const refresh = useCallback(async () => {
     setStatus('checking');
+    if (isWebAuthMode()) {
+      // web 模式：登录态在后端的会话 cookie 里，localStorage 里没有 token。
+      const webUser = await readWebSession();
+      signedInRef.current = webUser !== null;
+      setUser(webUser);
+      setStatus(webUser ? 'authenticated' : 'unauthenticated');
+      setReady(true);
+      return;
+    }
     const stored = readExternalAuth();
     if (stored) {
       signedInRef.current = true;
@@ -417,6 +461,16 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, [completeExternalLogin]);
 
   const logout = useCallback(async () => {
+    // web 模式：没有 AIPaSS token，也没有 Electron 账号作用域——只需要让后端
+    // 作废会话 cookie。
+    if (isWebAuthMode()) {
+      await logoutWebSession();
+      signedInRef.current = false;
+      setUser(null);
+      setStatus('unauthenticated');
+      await resetAccountState();
+      return;
+    }
     const token = readExternalAuth()?.token;
     if (token) {
       try {
@@ -451,6 +505,11 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   const notifyTokenExpired = useCallback(
     (source: TokenExpiredSource) => {
+      // web 模式：AIPaSS 与 web 会话是两套身份。web 模式下的本地账号没有
+      // AIPaSS 的 token，依赖 AIPaSS 的功能（知识库、任务中心）必然 401——
+      // 那说明该功能不可用，不代表 web 会话过期，不能因此把用户踢回登录页。
+      if (isWebAuthMode()) return;
+
       // Already signed out: nothing to expire.
       //
       // Signing out invalidates the token, so a request that was already in

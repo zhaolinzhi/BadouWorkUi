@@ -1010,6 +1010,8 @@ export type I18nKey =
   | 'login.success'
   | 'login.username'
   | 'login.usernamePlaceholder'
+  | 'login.webSetupHint'
+  | 'login.webSubmit'
   | 'mcp.addServer'
   | 'mcp.advancedOptions'
   | 'mcp.approve'
