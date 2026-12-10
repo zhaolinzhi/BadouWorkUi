@@ -42,6 +42,34 @@ describe('renderMarkdownHtml', () => {
     expect(blankTextNodes).toHaveLength(0);
   });
 
+  it('表格不套横向滚动容器 —— 那层 div 在 Vditor 里会变成块容器', () => {
+    // 共享层给表格包了 <div style="overflow-x:auto">（聊天里横向滚动用）。
+    // 插进 Vditor 后这层 div 成了「块容器」—— 容器里的表格在序列化时被
+    // **整块丢掉**：表格变成几个空段落（删不掉的空行），内容被关在容器里
+    // （Ctrl+A 也选不全）。
+    const html = renderMarkdownHtml('| 指标 | 数值 |\n| --- | --- |\n| 汉字数 | 1192 字 |');
+
+    expect(html).toContain('<table');
+    // 表格前面不能有 div 包裹
+    expect(html).not.toMatch(/<div[^>]*>\s*<table/);
+  });
+
+  it('表格内部的空白也要清掉 —— 不清会被浏览器搬到表格外变成空行', () => {
+    const html = renderMarkdownHtml('| 指标 | 数值 |\n| --- | --- |\n| 汉字数 | 1192 字 |');
+
+    expect(html).toContain('<table');
+    // 表格里不该有任何空白文本节点
+    const table = html.slice(html.indexOf('<table'), html.indexOf('</table>'));
+    expect(table).not.toMatch(/>\s+</);
+  });
+
+  it('代码块里的空白保留 —— 那是缩进,不是空行', () => {
+    const html = renderMarkdownHtml('```js\nconst a = 1;\n\nconst b = 2;\n```');
+
+    expect(html).toContain('<pre>');
+    expect(html).toContain('\n\n');
+  });
+
   it('块级内容一个不少', () => {
     const html = renderMarkdownHtml('# 标题\n\n正文\n\n- 列表项');
     expect(html).toContain('<h1>标题</h1>');
