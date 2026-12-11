@@ -42,6 +42,7 @@ import type {
   SetConfigOptionRequest,
   SetConfigOptionResponse,
 } from '../types/platform/acpTypes';
+import type { PreviewHistoryTarget, PreviewSnapshotInfo } from '../types/office/preview';
 import type {
   CreateProviderRequest,
   FetchModelsAnonymousRequest,
@@ -290,10 +291,7 @@ export type KbChatStreamErrorPayload = {
 
 export const meetingRecording = {
   /** 列出全部录音（含每片转写状态）。 */
-  list: withResponseMap(
-    httpGet<ApiMeetingRecording[], void>('/api/meeting-recordings'),
-    fromApiRecordingList
-  ),
+  list: withResponseMap(httpGet<ApiMeetingRecording[], void>('/api/meeting-recordings'), fromApiRecordingList),
   /** 取单条录音（含每片转写状态）—— 轮询用。 */
   get: withResponseMap(
     httpGet<ApiMeetingRecording, { id: string }>((p) => `/api/meeting-recordings/${encodeURIComponent(p.id)}`),

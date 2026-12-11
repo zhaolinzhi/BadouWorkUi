@@ -73,7 +73,11 @@ describe('sendKbChat', () => {
     const sendResult = await sendKbChat({ requestId: 'r1', kbId: 'k1', question: 'q', threadId: 't1', token: 't' });
     expect(sendResult).toEqual({ requestId: 'r1', ok: true });
 
-    await new Promise((r) => setTimeout(r, 50));
+    // Poll instead of sleeping a fixed 50ms: on a loaded machine the three
+    // events can arrive later than that, and the test would flake.
+    await vi.waitFor(() => {
+      expect(emitted).toHaveLength(3);
+    });
 
     expect(emitted.map((e) => e.name)).toEqual(['streamChunk', 'streamChunk', 'streamEnd']);
     expect(emitted[0].payload).toEqual({ requestId: 'r1', content: 'hello' });
@@ -169,6 +173,29 @@ describe('sendKbChat', () => {
     );
 
     await server.close();
+  });
+
+  it('emits a network error when the upstream connection is refused', async () => {
+    // Take a port, release it, then connect to it: the request fails before
+    // any response arrives, so only the `req.on('error')` handler can report
+    // it. That handler must not depend on state owned by the response
+    // callback — there is no response at this point.
+    const server = await startMockServer((_req, res) => res.end());
+    await server.close();
+    mockChatStreamUrl.value = server.url;
+
+    const result = await sendKbChat({ requestId: 'r-refused', kbId: 'k1', question: 'q', threadId: 't1', token: 't' });
+    expect(result).toEqual({ requestId: 'r-refused', ok: true });
+
+    // The refusal arrives on the socket, so poll instead of guessing a delay.
+    await vi.waitFor(() => {
+      expect(emitted.some((e) => e.name === 'streamError' && (e.payload as { code: string }).code === 'network')).toBe(
+        true
+      );
+      expect(emitted.some((e) => e.name === 'streamEnd' && (e.payload as { reason: string }).reason === 'error')).toBe(
+        true
+      );
+    });
   });
 
   it('rejects send when required fields are missing', async () => {

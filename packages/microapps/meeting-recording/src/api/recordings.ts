@@ -41,10 +41,7 @@ export const uploadChunk = async (recordingId: string, chunkIndex: number, blob:
 
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open(
-      'PUT',
-      `${getBaseUrl()}/api/meeting-recordings/${encodeURIComponent(recordingId)}/chunks/${chunkIndex}`
-    );
+    xhr.open('PUT', `${getBaseUrl()}/api/meeting-recordings/${encodeURIComponent(recordingId)}/chunks/${chunkIndex}`);
     xhr.addEventListener('load', () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve();

@@ -35,7 +35,10 @@ export const useRecordingPolling = (
   onUpdateRef.current = onUpdate;
 
   // 需要轮询的 id 列表 —— 依赖它判断要不要重启定时器。
-  const pendingIds = recordings.filter(hasUnfinishedChunks).map((r) => r.id).join(',');
+  const pendingIds = recordings
+    .filter(hasUnfinishedChunks)
+    .map((r) => r.id)
+    .join(',');
 
   useEffect(() => {
     if (!pendingIds) return;
