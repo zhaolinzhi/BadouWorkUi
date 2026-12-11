@@ -205,6 +205,15 @@ export type HttpRequestOptions = {
   headers?: Record<string, string>;
   /** Return the raw text body as-is (for text/plain endpoints such as note raw). */
   textResponse?: boolean;
+  /**
+   * Send the body as `multipart/form-data` instead of JSON.
+   *
+   * The browser owns the multipart boundary — it appends `; boundary=…` to
+   * the `Content-Type` it derives from the `FormData` instance. Never set
+   * `Content-Type` by hand alongside this option: a header without the
+   * boundary makes the server's multipart parser reject the body.
+   */
+  formData?: FormData;
 };
 
 const SENSITIVE_LOG_KEY_PATTERN = /api[_-]?key|authorization|auth[_-]?token|access[_-]?token|refresh[_-]?token|secret/i;
@@ -233,8 +242,9 @@ export async function httpRequest<T>(
 ): Promise<T> {
   const url = `${getBaseUrl()}${path}`;
   const headers: Record<string, string> = {};
+  const formData = options?.formData;
 
-  if (body !== undefined) {
+  if (body !== undefined && !formData) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -252,13 +262,17 @@ export async function httpRequest<T>(
 
   console.debug(
     `[httpBridge] ${method} ${path}`,
-    body !== undefined ? JSON.stringify(redactForLog(body)).slice(0, 500) : '(no body)'
+    formData
+      ? '(multipart/form-data)'
+      : body !== undefined
+        ? JSON.stringify(redactForLog(body)).slice(0, 500)
+        : '(no body)'
   );
 
   const response = await fetch(url, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
   });
   const fetchEndedAt = performance.now();
   console.debug(
@@ -389,6 +403,68 @@ export function httpDelete<Data, Params = undefined>(
       const resolvedPath = typeof path === 'function' ? path(params!) : path;
       return httpRequest<Data>('DELETE', resolvedPath);
     }) as ProviderLike<Data, Params>['invoke'],
+  };
+}
+
+/**
+ * `PUT` with a `multipart/form-data` body.
+ *
+ * `httpRequest`'s JSON path can't carry binary payloads, so endpoints that
+ * take an uploaded file need their own factory. The body builder returns the
+ * `FormData` the caller wants sent — field names are the caller's business,
+ * so the backend's expectations stay in one place (the bridge entry) rather
+ * than spread across call sites.
+ */
+export function httpPutFormData<Data, Params>(
+  path: string | ((params: Params) => string),
+  buildBody: (params: Params) => FormData,
+  mapHeaders?: (params: Params) => Record<string, string> | undefined
+): ProviderLike<Data, Params> {
+  return {
+    provider: () => {},
+    invoke: (async (params: Params) => {
+      const resolvedPath = typeof path === 'function' ? path(params) : path;
+      const headers = mapHeaders ? mapHeaders(params) : undefined;
+      return httpRequest<Data>('PUT', resolvedPath, undefined, {
+        formData: buildBody(params),
+        ...(headers ? { headers } : {}),
+      });
+    }) as ProviderLike<Data, Params>['invoke'],
+  };
+}
+
+/**
+ * `GET` returning raw bytes as a `Blob`.
+ *
+ * `httpRequest` parses JSON and returns `undefined` for any other content
+ * type, so audio/image endpoints need their own path. The blob keeps the
+ * response's `Content-Type`, which is what the caller needs to build an
+ * object URL the `<audio>`/`<img>` element accepts.
+ */
+export function httpGetBlob<Params>(path: string | ((params: Params) => string)): ProviderLike<Blob, Params> {
+  return {
+    provider: () => {},
+    invoke: (async (params: Params) => {
+      const resolvedPath = typeof path === 'function' ? path(params) : path;
+      const url = `${getBaseUrl()}${resolvedPath}`;
+      const response = await fetch(url, { method: 'GET' });
+
+      if (!response.ok) {
+        const rawText = await response.text().catch(() => '');
+        let errorBody: unknown;
+        try {
+          errorBody = JSON.parse(rawText);
+        } catch {
+          errorBody = rawText;
+        }
+        console.error(`[httpBridge] GET ${resolvedPath} → ${response.status}`, errorBody);
+        throw new BackendHttpError({ method: 'GET', path: resolvedPath, status: response.status, body: errorBody });
+      }
+
+      const contentType = response.headers.get('Content-Type') || 'application/octet-stream';
+      const buffer = await response.arrayBuffer();
+      return new Blob([buffer], { type: contentType });
+    }) as ProviderLike<Blob, Params>['invoke'],
   };
 }
 

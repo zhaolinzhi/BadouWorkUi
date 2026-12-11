@@ -35,6 +35,10 @@ const httpBridgeMocks = vi.hoisted(() => {
     httpPut: provider('PUT'),
     httpPatch: provider('PATCH'),
     httpDelete: provider('DELETE'),
+    // ipcBridge 在模块求值时就建 meetingRecording 的 provider,缺这两个导出
+    // 整个模块 import 会失败 —— 与本文件测什么无关,补上即可。
+    httpPutFormData: () => ({ provider: vi.fn(), invoke: vi.fn() }),
+    httpGetBlob: () => ({ provider: vi.fn(), invoke: vi.fn() }),
     httpRequest: vi.fn(),
     stubProvider: vi.fn((name: string, defaultValue: unknown) => ({
       provider: vi.fn(),

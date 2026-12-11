@@ -49,6 +49,10 @@ vi.mock('@/common/adapter/httpBridge', () => {
     httpPut: vi.fn(provider),
     httpPatch: vi.fn(provider),
     httpDelete: vi.fn(provider),
+    // 共享 adapter 在模块求值时就建 meetingRecording 的 provider,缺这两个
+    // 导出整个 import 会失败 —— 与本文件测什么无关,补上即可。
+    httpPutFormData: vi.fn(provider),
+    httpGetBlob: vi.fn(provider),
     httpRequest: vi.fn(),
     getBaseUrl: vi.fn(() => ''),
     stubProvider: vi.fn(() => ({ provider: vi.fn(), invoke: vi.fn() })),

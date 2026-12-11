@@ -25,6 +25,17 @@ export interface MeetingRecordingBridge {
   list: { invoke: InvokeFn<void, MeetingRecording[]> };
   get: { invoke: InvokeFn<{ id: string }, MeetingRecording> };
   create: { invoke: InvokeFn<{ name: string; mime_type: string; duration_ms: number }, { id: string }> };
+  /**
+   * 上传一片音频。
+   *
+   * 音频字节必须由**宿主**发出去 —— 微应用 bundle 里自带的 httpBridge 副本
+   * 解析不出后端端口,自己 fetch 会打到 Vite dev server 上,后端收不到。
+   */
+  uploadChunk: {
+    invoke: InvokeFn<{ recordingId: string; chunkIndex: number; blob: Blob }, RecordingChunk>;
+  };
+  /** 取一片音频的字节,用于 `<audio>` 播放。 */
+  chunkBytes: { invoke: InvokeFn<{ id: string; chunkIndex: number }, Blob> };
   delete: { invoke: InvokeFn<{ id: string }, void> };
   transcribe: { invoke: InvokeFn<{ id: string }, { id: string }> };
   cancelTranscribe: { invoke: InvokeFn<{ id: string }, void> };

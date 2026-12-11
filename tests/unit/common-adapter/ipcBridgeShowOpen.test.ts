@@ -28,6 +28,8 @@ vi.mock('@/common/adapter/httpBridge', () => {
     httpPut: provider(),
     httpPatch: provider(),
     httpDelete: provider(),
+    httpPutFormData: provider(),
+    httpGetBlob: provider(),
     httpRequest: vi.fn(),
     getBaseUrl: vi.fn(() => ''),
     stubProvider: vi.fn(() => ({ provider: vi.fn(), invoke: vi.fn() })),
