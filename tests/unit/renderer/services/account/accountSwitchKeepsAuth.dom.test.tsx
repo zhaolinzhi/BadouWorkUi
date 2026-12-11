@@ -44,8 +44,14 @@ vi.mock('@/common', async (importOriginal) => {
 });
 
 vi.mock('@/renderer/services/newapi', () => ({
-  runNewapiPostLogin: vi.fn(),
+  prepareNewapiCredentials: vi.fn(async () => null),
+  applyNewapiProvider: vi.fn(async (_key: string, providers: unknown[]) => providers),
 }));
+
+vi.mock('@/renderer/hooks/agent/useModelProviderList', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/renderer/hooks/agent/useModelProviderList')>();
+  return { ...actual, fetchProviders: vi.fn(async () => []), writeProvidersCache: vi.fn(async () => {}) };
+});
 
 vi.mock('@/renderer/hooks/mcp/ensureDefaultMcpServers', () => ({
   ensureKnowledgeServerMcp: vi.fn(),

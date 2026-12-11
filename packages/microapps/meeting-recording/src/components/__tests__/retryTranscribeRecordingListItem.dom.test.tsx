@@ -8,9 +8,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
-  transcribeMock: vi.fn(async () => ({ id: 'rec-1' })),
-  cancelTranscribeMock: vi.fn(async () => ({ ok: true })),
-  readChunkMock: vi.fn(async () => ({ base64: 'AAAA', mimeType: 'audio/webm' })),
+  transcribeMock: vi.fn(async (_id: string) => undefined),
+  cancelTranscribeMock: vi.fn(async (_id: string) => undefined),
+  fetchChunkBytesMock: vi.fn(async (_id: string, _index: number) => ({
+    bytes: new Blob(['x']),
+    mimeType: 'audio/webm',
+  })),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -20,16 +23,10 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('../../__qiankun__/ipc', () => ({
-  ipcBridge: {
-    get meetingRecording() {
-      return {
-        readChunk: { invoke: mocks.readChunkMock },
-        transcribe: { invoke: mocks.transcribeMock },
-        cancelTranscribe: { invoke: mocks.cancelTranscribeMock },
-      };
-    },
-  },
+vi.mock('../../api/recordings', () => ({
+  transcribeRecording: (...args: unknown[]) => mocks.transcribeMock(...(args as [string])),
+  cancelTranscribe: (...args: unknown[]) => mocks.cancelTranscribeMock(...(args as [string])),
+  fetchChunkBytes: (...args: unknown[]) => mocks.fetchChunkBytesMock(...(args as [string, number])),
 }));
 
 import RecordingListItem from '../RecordingListItem';
@@ -38,7 +35,6 @@ import type { MeetingRecording, RecordingChunk } from '@common/types/meetingReco
 const chunk = (overrides: Partial<RecordingChunk>): RecordingChunk => ({
   index: 0,
   durationMs: 1000,
-  audioUrl: '/tmp/x.webm',
   transcription: '',
   status: 'pending',
   ...overrides,
@@ -48,6 +44,7 @@ const makeRecording = (chunks: RecordingChunk[]): MeetingRecording => ({
   id: 'rec-1',
   name: 'Test',
   createdAt: 0,
+  updatedAt: 0,
   mimeType: 'audio/webm',
   durationMs: chunks.reduce((s, c) => s + c.durationMs, 0),
   chunks,
@@ -110,7 +107,7 @@ describe('RecordingListItem retry-transcribe menu item', () => {
     expect(isMenuItemDisabled('retry-transcribe-button')).toBe(false);
   });
 
-  it('invokes ipcBridge.meetingRecording.transcribe with the recording id on click', async () => {
+  it('invokes transcribeRecording with the recording id on click', async () => {
     mocks.transcribeMock.mockClear();
     render(
       <RecordingListItem
@@ -124,7 +121,7 @@ describe('RecordingListItem retry-transcribe menu item', () => {
     openMoreMenu();
     fireEvent.click(screen.getByTestId('retry-transcribe-button'));
     expect(mocks.transcribeMock).toHaveBeenCalledTimes(1);
-    expect(mocks.transcribeMock).toHaveBeenCalledWith({ id: 'rec-1' });
+    expect(mocks.transcribeMock).toHaveBeenCalledWith('rec-1');
   });
 
   it('offers a 停止转写 item while the retry is running, and cancels on confirm', async () => {
@@ -150,7 +147,7 @@ describe('RecordingListItem retry-transcribe menu item', () => {
     // 确认弹窗的「停止」按钮
     const okButton = await screen.findByRole('button', { name: '停止' });
     fireEvent.click(okButton);
-    expect(mocks.cancelTranscribeMock).toHaveBeenCalledWith({ id: 'rec-1' });
+    expect(mocks.cancelTranscribeMock).toHaveBeenCalledWith('rec-1');
   });
 
   it('spins the Refresh icon while any chunk is pending or failed after a click', async () => {

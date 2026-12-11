@@ -24,20 +24,14 @@ vi.mock('react-i18next', () => ({
 }));
 
 const ipcMocks = vi.hoisted(() => ({
-  readChunkMock: vi.fn(async () => ({
-    base64: Buffer.from('fake-audio').toString('base64'),
+  fetchChunkBytesMock: vi.fn(async (_id: string, _index: number) => ({
+    bytes: new Blob(['fake-audio']),
     mimeType: 'audio/webm',
   })),
 }));
 
-vi.mock('../../__qiankun__/ipc', () => ({
-  ipcBridge: {
-    get meetingRecording() {
-      return {
-        readChunk: { invoke: ipcMocks.readChunkMock },
-      };
-    },
-  },
+vi.mock('../../api/recordings', () => ({
+  fetchChunkBytes: (...args: unknown[]) => ipcMocks.fetchChunkBytesMock(...(args as [string, number])),
 }));
 
 import RecordingListItem from '../RecordingListItem';
@@ -47,27 +41,25 @@ const baseRecording: MeetingRecording = {
   id: 'rec-1',
   name: 'Test',
   createdAt: 1700000000000,
+  updatedAt: 1700000000000,
   mimeType: 'audio/webm',
   durationMs: 90000,
   chunks: [
     {
       index: 0,
       durationMs: 50000,
-      audioUrl: '/tmp/rec-1/chunks/000.webm',
       transcription: '第一段',
       status: 'transcribed',
     },
     {
       index: 1,
       durationMs: 40000,
-      audioUrl: '/tmp/rec-1/chunks/001.webm',
       transcription: '',
       status: 'pending',
     },
     {
       index: 2,
       durationMs: 30000,
-      audioUrl: '/tmp/rec-1/chunks/002.webm',
       transcription: '',
       status: 'failed',
       error: 'HTTP 500',

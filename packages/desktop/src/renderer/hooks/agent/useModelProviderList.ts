@@ -2,7 +2,7 @@ import { ipcBridge } from '@/common';
 import { GOOGLE_AUTH_PROVIDER_ID } from '@/common/config/constants';
 import type { IProvider } from '@/common/config/storage';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import useSWR, { type SWRConfiguration } from 'swr';
+import useSWR, { mutate, type SWRConfiguration } from 'swr';
 import { useGoogleAuthModels } from './useGoogleAuthModels';
 import { hasSpecificModelCapability } from '@/renderer/utils/model/modelCapabilities';
 
@@ -24,6 +24,22 @@ export const PROVIDERS_SWR_OPTIONS: SWRConfiguration<IProvider[], Error> = {
 
 export const fetchProviders = async (): Promise<IProvider[]> => {
   return (await ipcBridge.mode.listProviders.invoke()) ?? [];
+};
+
+/**
+ * Publish a provider list to the cache without a network round-trip.
+ *
+ * `revalidate: false` means the cache is written and the mounted hooks
+ * re-render, but no second `GET /api/providers` is issued — the list the
+ * caller already has is authoritative. The settings modal uses the same
+ * pattern for its optimistic writes.
+ *
+ * The value must be the RAW list (what `listProviders` returns), not the
+ * filtered one: the filter drops providers that are disabled or have no
+ * usable model, and the cache is the only place they stay visible.
+ */
+export const writeProvidersCache = async (providers: IProvider[]): Promise<void> => {
+  await mutate(PROVIDERS_SWR_KEY, providers, { revalidate: false });
 };
 
 export const useProvidersQuery = () => {
