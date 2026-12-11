@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { PREVIEW_SCOPE_KEY_PREFIX } from '@/renderer/pages/conversation/Preview/context/previewScope';
 import { AIPAAS_BASE_URL } from '@/renderer/api';
 import { ensureKnowledgeServerMcp } from '@/renderer/hooks/mcp/ensureDefaultMcpServers';
-import { runNewapiPostLogin } from '@/renderer/services/newapi';
+import { fetchProviders, writeProvidersCache } from '@/renderer/hooks/agent/useModelProviderList';
+import { applyNewapiProvider, prepareNewapiCredentials } from '@/renderer/services/newapi';
 import { ipcBridge } from '@/common';
 import { resetWsForBackendRestart, setBackendPort } from '@/common/adapter/httpBridge';
 import { resetAccountState } from '@/renderer/services/account/resetAccountState';
@@ -292,6 +293,18 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
         tokenExpiresInMs: tokenExpiry === null ? null : tokenExpiry - Date.now(),
       });
 
+      // Fetch the NewAPI key NOW, before the account switch.
+      //
+      // This step only talks to AIPAAS — it does not touch the local backend —
+      // so it can run while the switch below restarts the backend (which
+      // takes seconds). Starting it later would put the external round-trip
+      // behind the restart, and the "系统模型"(默认 / deepseek-v4-flash) is
+      // exactly what the user waits for.
+      //
+      // The promise is handed to `applyNewapiProvider` further down, where
+      // the backend is ready to receive the provider.
+      const preparedCredentials = prepareNewapiCredentials(token).catch((): null => null);
+
       // Switch the backend to this account's data directory before anything
       // talks to it — the backend may have been serving another account's
       // database.
@@ -311,9 +324,11 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
         setConversationListSwitching(true);
       }
       let backendRestarted = false;
+      let accountSwitchFailed = false;
       try {
         backendRestarted = await activateAccount(payload.id, payload.username);
       } catch (error) {
+        accountSwitchFailed = true;
         console.error('Failed to activate the account scope:', error);
         // The app is now signed in but pointing at the previous account's
         // data. Tell the user rather than letting them write into the wrong
@@ -365,9 +380,42 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
         }
       }
 
-      // Fire-and-forget:登录成功后自动从 AIPAAS 取 NewAPI Key 密文并尝试自动建 provider。
-      // 失败静默,不阻塞 /guid 跳转。详见 docs/superpowers/specs/2026-09-24-newapi-postlogin-design.md。
-      void runNewapiPostLogin(token);
+      // The backend now serves this account's data — publish the provider
+      // list, so the model picker is filled in right away.
+      //
+      // This has to happen AFTER `resetAccountState`: that call clears every
+      // SWR key, and SWR does not re-fetch for a key that is already mounted
+      // (the hook only revalidates on mount, focus or reconnect — all of
+      // which are off here). A cleared cache therefore stays cleared until
+      // something writes to it, and the model list would sit empty.
+      //
+      // The list is published even when there is no NewAPI key: the old
+      // implementation returned early in that case and never wrote the
+      // cache, so the model list stayed blank until the user navigated away
+      // and back.
+      //
+      // A failed switch is the one case where this must not run: the backend
+      // still serves the PREVIOUS account, and writing the provider there
+      // would put it in the wrong account's database.
+      if (accountSwitchFailed) {
+        console.warn('Skipping the provider bootstrap: the backend still serves the previous account.');
+      } else {
+        try {
+          const providerList = await fetchProviders().catch((): null => null);
+          if (providerList) {
+            const apiKey = await preparedCredentials;
+            const merged = apiKey ? await applyNewapiProvider(apiKey, providerList) : providerList;
+            // The user may have signed out while the backend was restarting.
+            // Publishing the list then would put the signed-out account's
+            // models back on screen.
+            if (readExternalAuth()?.token === token) {
+              await writeProvidersCache(merged);
+            }
+          }
+        } catch (error) {
+          console.error('Failed to publish the provider list after login:', error);
+        }
+      }
       // Fire-and-forget: ensure the default knowledge-base MCP server exists after login.
       void ensureKnowledgeServerMcp();
     },
