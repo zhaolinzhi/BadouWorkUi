@@ -161,9 +161,39 @@ const collapseToBlockEnd = (range: Range): Range => {
  * 笔记里这样的空行多半是早先的插入操作留下的（替换 / 插入只动选中的部分，
  * 选区之外的空行原封不动）。
  *
- * 所以进编辑器前先收一道：既让界面干净，也让下次保存把干净的内容写回去。
+ * **代码块里不能动** —— 代码块内的空行是代码的一部分（语句之间的视觉分隔），
+ * 压掉它就是悄悄改用户的代码。所以这里逐行扫，认 ```` ``` ```` / `~~~` 围栏，
+ * 只在围栏外面收敛。
+ *
+ * 围栏没闭合时（用户敲了 ```` ``` ```` 还没补回来）**后面一律不收敛**：
+ * 宁可少收几个空行，也不能把代码吃掉。
  */
-export const collapseBlankLines = (markdown: string): string => markdown.replace(/\n{3,}/g, '\n\n');
+export const collapseBlankLines = (markdown: string): string => {
+  if (!markdown.includes('\n\n\n')) return markdown;
+
+  const fenceRe = /^\s{0,3}(```|~~~)/;
+  const lines = markdown.split('\n');
+  const out: string[] = [];
+  // 围栏没闭合时 inFence 会一直为 true —— 后面一律原样保留。
+  let inFence = false;
+
+  for (const line of lines) {
+    if (fenceRe.test(line)) {
+      // 围栏开关：进入 / 退出代码块。围栏内的空行原样保留。
+      inFence = !inFence;
+      out.push(line);
+      continue;
+    }
+    if (inFence) {
+      out.push(line);
+      continue;
+    }
+    // 围栏外的连续空行只留第一个
+    if (line.trim() === '' && out.length > 0 && out[out.length - 1]?.trim() === '') continue;
+    out.push(line);
+  }
+  return out.join('\n');
+};
 
 /**
  * 是不是一个「空段落」—— Vditor 把空段落渲染成 `<p><br></p>`。
@@ -178,17 +208,6 @@ export const isEmptyParagraph = (element: Element): boolean => {
   return !element.querySelector('img, table, hr, input');
 };
 
-/**
- * 把**连续**的空段落收敛成一个。
- *
- * 为什么需要：替换 / 插入是「在段落中间塞进块级内容」，浏览器会把原段落切成
- * 几段，切口可能留下空段落；连续的空段落（Markdown 里是连续空行）在编辑器里
- * 表现为一片空白，而且**退格删不掉**（光标进不去那些空段落，只能用方向键
- * 跳过）—— 用户看着就是「插入完凭空多出一片空行」。
- *
- * Markdown 语义上连续空行与单个空行等价（都只是分段），所以收敛掉多余的
- * 不改变内容 ✓。只在这个操作**之后**跑一次，不在每次输入时跑。
- */
 /**
  * 收敛编辑器里的连续空段落，并把**收敛后的内容回写**给上层。
  *
@@ -211,6 +230,17 @@ const cleanupEmptyParagraphs = (vditor: Vditor, onChanged: (markdown: string) =>
   }
 };
 
+/**
+ * 把**连续**的空段落收敛成一个。
+ *
+ * 为什么需要：替换 / 插入是「在段落中间塞进块级内容」，浏览器会把原段落切成
+ * 几段，切口可能留下空段落；连续的空段落（Markdown 里是连续空行）在编辑器里
+ * 表现为一片空白，而且**退格删不掉**（光标进不去那些空段落，只能用方向键
+ * 跳过）—— 用户看着就是「插入完凭空多出一片空行」。
+ *
+ * Markdown 语义上连续空行与单个空行等价（都只是分段），所以收敛掉多余的
+ * 不改变内容 ✓。只在这个操作**之后**跑一次，不在每次输入时跑。
+ */
 export const collapseEmptyParagraphs = (root: HTMLElement): void => {
   const walk = (parent: Element): void => {
     let previousWasEmpty = false;

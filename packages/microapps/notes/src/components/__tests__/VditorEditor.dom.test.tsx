@@ -392,6 +392,25 @@ describe('VditorEditor 选区上报与回填句柄', () => {
       const md = '第一行\n第二行';
       expect(collapseBlankLines(md)).toBe(md);
     });
+
+    it('代码块里的空行一个不动 —— 那是代码的一部分', () => {
+      // 代码块里的空行是有意义的（语句之间的视觉分隔）。无差别压掉它
+      // 就是悄悄改用户的代码 —— Vditor 自己会原样保留它们。
+      const md = '正文\n\n```js\nconst a = 1;\n\n\nconst b = 2;\n```\n\n结尾';
+      expect(collapseBlankLines(md)).toBe(md);
+    });
+
+    it('代码块外面照旧收敛', () => {
+      const md = '正文\n' + '\n'.repeat(12) + '```js\nconst a = 1;\n```\n结尾';
+      expect(collapseBlankLines(md)).toBe('正文\n\n```js\nconst a = 1;\n```\n结尾');
+    });
+
+    it('没闭合的代码块不会误伤后面的内容', () => {
+      // 用户敲了 ``` 还没补回来 —— 保守一点：把后面当成代码原样留着，
+      // 顶多少留几个空行，不会把代码吃掉。
+      const md = '正文\n```js\nconst a = 1;\n' + '\n'.repeat(6) + 'const b = 2;';
+      expect(collapseBlankLines(md)).toBe(md);
+    });
   });
 
   describe('连续空段落收敛', () => {
