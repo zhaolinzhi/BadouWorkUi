@@ -35,7 +35,8 @@ vi.mock('react-router-dom', () => ({
   }),
 }));
 
-vi.mock('@arco-design/web-react', () => ({
+vi.mock('@arco-design/web-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@arco-design/web-react')>()),
   Image: {
     PreviewGroup: ({ children }: PropsWithChildren) => <>{children}</>,
   },
@@ -54,22 +55,12 @@ vi.mock('@/renderer/pages/conversation/runtime/useConversationRuntimeView', () =
   useConversationRuntimeView: () => ({ isProcessing: mockIsProcessing }),
 }));
 
-vi.mock('@/renderer/pages/conversation/Messages/artifacts', () => ({
-  useConversationArtifacts: () => [],
-}));
+// Stable empty array: a fresh `[]` per render would re-run the processedList
+// memo on every extra render triggered by the (real) useAutoScroll hook.
+const mockArtifacts: unknown[] = [];
 
-vi.mock('@/renderer/pages/conversation/Messages/useAutoScroll', () => ({
-  useAutoScroll: () => ({
-    handleScrollerRef: () => {},
-    handleContentRef: () => {},
-    handleScroll: () => {},
-    handleWheel: () => {},
-    handlePointerDown: () => {},
-    showScrollButton: false,
-    scrollToBottom: () => {},
-    scrollElementIntoView: () => {},
-    hideScrollButton: () => {},
-  }),
+vi.mock('@/renderer/pages/conversation/Messages/artifacts', () => ({
+  useConversationArtifacts: () => mockArtifacts,
 }));
 
 vi.mock('@/renderer/pages/conversation/Messages/components/MessageText', () => ({
@@ -156,7 +147,8 @@ vi.mock('@/renderer/pages/conversation/Messages/components/SelectionReplyButton'
   default: () => null,
 }));
 
-vi.mock('@icon-park/react', () => ({
+vi.mock('@icon-park/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@icon-park/react')>()),
   Down: () => <span>down</span>,
 }));
 

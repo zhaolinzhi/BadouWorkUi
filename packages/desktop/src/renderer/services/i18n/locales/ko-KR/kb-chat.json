@@ -21,7 +21,8 @@
     "no_token": "Please sign in first",
     "http": "Server error: {message}",
     "http_bad_content_type": "Server returned an unexpected content type",
-    "send_failed": "Failed to send request"
+    "send_failed": "Failed to send request",
+    "mcp_unavailable": "지식 기반 검색 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
   },
   "empty": "Start by asking a question to get an answer grounded in the knowledge base."
 }

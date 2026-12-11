@@ -27,10 +27,17 @@
  * - 数据只在内存里:刷新页面即回到种子数据,不会写进用户的真实笔记本。
  */
 import type {
+  AssistantsBridge,
+  ConversationBridge,
   CreateNoteBridgeParams,
+  DatabaseBridge,
   ListNotesBridgeParams,
+  ModeBridge,
   NotebooksBridge,
+  NotesAssistant,
   NotesBridge,
+  NotesConversationStreamEvent,
+  NotesProvider,
   UpdateNoteBridgeParams,
 } from './ipc';
 import type { KnowledgeBaseOption, KnowledgeBaseScope } from '../api/knowledgeBases';
@@ -164,11 +171,30 @@ export function mockUploadDocumentToKnowledgeBase(params: {
 const now = (): string => new Date().toISOString();
 
 /**
+ * 剥掉传输层拼在用户原文后面的**隐藏选区提示**。
+ *
+ * 提示是给模型看的（`以下是用户在笔记中选中的内容…<note_selection>…`），
+ * 假回复复述原文时必须先剥掉 —— 否则隐藏提示会原样出现在聊天气泡里。
+ */
+export const stripSelectionHint = (input: string): string => {
+  const marker = '以下是用户在笔记中选中的内容';
+  const index = input.indexOf(marker);
+  return (index === -1 ? input : input.slice(0, index)).trim();
+};
+
+/**
  * 造一份内存 bridge。方法签名与 `__qiankun__/ipc.ts` 声明的
  * `NotebooksBridge` / `NotesBridge` 严格对齐(宿主那侧由
  * `withResponseMap(fromApi*)` 完成的反序列化,这里直接产出业务对象)。
  */
-export function createStandaloneMockBridge(): { notebooks: NotebooksBridge; notes: NotesBridge } {
+export function createStandaloneMockBridge(): {
+  notebooks: NotebooksBridge;
+  notes: NotesBridge;
+  conversation: ConversationBridge;
+  database: DatabaseBridge;
+  assistants: AssistantsBridge;
+  mode: ModeBridge;
+} {
   const data = createSeedData();
   let sequence = 100;
   const nextId = (prefix: string): string => `${prefix}_mock_${++sequence}`;
@@ -326,7 +352,128 @@ export function createStandaloneMockBridge(): { notebooks: NotebooksBridge; note
     },
   };
 
-  return { notebooks, notes };
+  /*
+   * 假会话桥 —— 让独立运行模式也能看到 AI 帮写的会话流。
+   *
+   * **回复内容带 `[Mock]` 标识** —— 假数据和真数据长得一样，不打标会被
+   * 当成真实回复（页面上还有「独立运行模式」的提示条，两边一起看）。
+   */
+  const streamHandlers: Array<(event: NotesConversationStreamEvent) => void> = [];
+  let conversationSequence = 0;
+
+  const conversation: ConversationBridge = {
+    create: {
+      invoke: async (params) => {
+        const id = `conv_mock_${++conversationSequence}`;
+        return { id, name: params.name ?? id };
+      },
+    },
+    sendMessage: {
+      invoke: async ({ conversation_id, input }) => {
+        const msgId = `msg_mock_${++conversationSequence}`;
+        const turnId = `turn_mock_${++conversationSequence}`;
+        /*
+         * 假回复：把用户问的话复述一遍，并明确标出是假数据。
+         * 分两段推 —— 顺便让打字机效果在独立运行模式下也能看到。
+         *
+         * 复述前先剥掉隐藏的选区提示 —— 那是给模型看的（`<note_selection>` 那段
+         * 是传输层拼在原文后面的），复述到气泡里就是 bug。
+         */
+        const chunks = ['[Mock] ', `这是独立运行模式的假回复。`, `\n\n你问的是：${stripSelectionHint(input)}`];
+        /*
+         * 假数据也要能复现「模型只思考、正文一个字没给」的情况 ——
+         * 问句里带 __empty 就走这条路：推思考、不推正文就结束。
+         */
+        const emptyAnswer = input.includes('__empty');
+        /*
+         * 先推一段「思考」—— 真实后端（aionrs）会先推 thought 帧，面板里
+         * 会出现可折叠的思考块。独立运行模式也推一段，才能验到折叠交互。
+         */
+        setTimeout(() => {
+          streamHandlers.forEach((handler) =>
+            handler({
+              type: 'thought',
+              conversation_id,
+              data: { description: '[Mock] 思考中：先看看这段文字讲了什么，再决定怎么改。' },
+            })
+          );
+        }, 20);
+        /*
+         * 再推一段「工具执行中」—— 真实后端在模型调工具时也会推 tool_call 帧。
+         * 这段时间既没有正文也没有思考，界面要据此提示「正在调用工具」，
+         * 否则只剩一个走秒的计时器，看着像卡死。
+         */
+        setTimeout(() => {
+          streamHandlers.forEach((handler) =>
+            handler({
+              type: 'tool_call',
+              conversation_id,
+              data: { name: 'read_file', status: 'running' },
+            })
+          );
+        }, 80);
+        if (emptyAnswer) {
+          setTimeout(() => {
+            streamHandlers.forEach((handler) => handler({ type: 'finish', conversation_id }));
+          }, 200);
+        }
+        chunks.forEach((content, index) => {
+          if (emptyAnswer) return;
+          setTimeout(
+            () => {
+              streamHandlers.forEach((handler) => handler({ type: 'content', conversation_id, data: { content } }));
+              if (index === chunks.length - 1) {
+                streamHandlers.forEach((handler) => handler({ type: 'finish', conversation_id }));
+              }
+            },
+            120 + index * 60
+          );
+        });
+        return { msg_id: msgId, turn_id: turnId };
+      },
+    },
+    stop: { invoke: async () => undefined },
+    responseStream: {
+      on: (handler) => {
+        streamHandlers.push(handler);
+        return () => {
+          const index = streamHandlers.indexOf(handler);
+          if (index >= 0) streamHandlers.splice(index, 1);
+        };
+      },
+    },
+  };
+
+  const database: DatabaseBridge = {
+    getConversationMessages: { invoke: async () => ({ items: [] }) },
+  };
+
+  const assistants: AssistantsBridge = {
+    list: {
+      invoke: async () =>
+        [
+          {
+            id: 'assistant_mock_aionrs',
+            name: '[Mock] BadouWork 管家',
+            enabled: true,
+            source: 'builtin',
+            agent: { type: 'aionrs', source: 'internal' },
+          },
+        ] satisfies NotesAssistant[],
+    },
+    get: {
+      invoke: async () => ({ defaults: { model: { mode: 'fixed', value: 'gpt-4o-mini' } } }),
+    },
+  };
+
+  const mode: ModeBridge = {
+    listProviders: {
+      invoke: async () =>
+        [{ id: 'mock_provider', name: '[Mock] 演示服务商', models: ['gpt-4o-mini'] }] satisfies NotesProvider[],
+    },
+  };
+
+  return { notebooks, notes, conversation, database, assistants, mode };
 }
 
 /**
@@ -363,7 +510,15 @@ export function installStandaloneMockBridge(): boolean {
 
   const bridge = createStandaloneMockBridge();
   // `...existing`:existing 是 undefined 时展开也不会报错(等价于展开空对象)
-  carrier.ipcBridge = { ...existing, notebooks: bridge.notebooks, notes: bridge.notes };
+  carrier.ipcBridge = {
+    ...existing,
+    notebooks: bridge.notebooks,
+    notes: bridge.notes,
+    conversation: bridge.conversation,
+    database: bridge.database,
+    assistants: bridge.assistants,
+    mode: bridge.mode,
+  };
   standaloneMockActive = true;
   // eslint-disable-next-line no-console
   console.info('[notes] standalone dev: using in-memory mock bridge (data resets on reload)');

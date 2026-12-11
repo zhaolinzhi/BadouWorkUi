@@ -15,7 +15,7 @@ import { Plus } from '@icon-park/react';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { AppIcon } from '@aionui/ui';
+import { AppIcon, buildAiModelGroups } from '@aionui/ui';
 import {
   composeRuntimeSelectorLabel,
   getCurrentThoughtLevelLabel,
@@ -116,18 +116,22 @@ const GuidModelSelector: React.FC<GuidModelSelectorProps> = ({
   if (isGeminiMode) {
     // Provider-grouped models (e.g. aionrs). Build groups + a composite-id lookup
     // so the shared model list can search across providers and map back on select.
+    //
+    // 派生逻辑来自共享层（`@aionui/ui`）—— 知识库微应用的「问知识库」页用同一份，
+    // 两个入口看到的模型集合必须一致。
     const providerModelGroups: RuntimeSelectorModelGroup[] = [];
     const providerModelLookup = new Map<string, { provider: IProvider; modelName: string }>();
-    for (const provider of enabledModelList) {
-      const available_models = getAvailableModels(provider);
-      if (available_models.length === 0) continue;
+    const sharedGroups = buildAiModelGroups(enabledModelList, getAvailableModels);
+    for (const group of sharedGroups) {
+      const provider = enabledModelList.find((item) => item.id === group.key);
+      if (!provider) continue;
       providerModelGroups.push({
-        key: provider.id,
-        title: provider.name,
-        models: available_models.map((modelName) => {
-          const id = providerCompositeId(provider.id, modelName);
-          providerModelLookup.set(id, { provider, modelName });
-          return { id, label: modelName };
+        key: group.key,
+        title: group.title,
+        models: group.models.map((option) => {
+          const id = option.id;
+          providerModelLookup.set(id, { provider, modelName: option.modelName });
+          return { id, label: option.modelName };
         }),
       });
     }

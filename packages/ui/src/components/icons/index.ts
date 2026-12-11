@@ -26,6 +26,7 @@
  */
 import {
   ArrowLeft,
+  ArrowUp,
   Book,
   BookOne,
   Check,
@@ -80,6 +81,7 @@ export type AppIconComponentProps = React.ComponentProps<AppIconComponent>;
 export const ICON_PARK_MAP = {
   // —— 功能类(icon-park 组件名的 kebab-case)——
   'arrow-left': ArrowLeft,
+  'arrow-up': ArrowUp,
   book: Book,
   'book-one': BookOne,
   check: Check,

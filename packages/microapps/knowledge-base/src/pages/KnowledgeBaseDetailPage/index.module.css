@@ -1,0 +1,159 @@
+/**
+ * 知识库详情页 —— 对齐设计稿 BadouWork-Desktop-Handoff 的 `.kb-detail`。
+ *
+ * 设计稿的几何:
+ *   .kb-detail          内边距 12px 16px 24px
+ *   .kb-detail-nav      返回 + 右侧操作,高 32px
+ *   .kb-content         宽 calc(100% - 48px),距顶 16px 居中
+ *   .kb-library-heading 封面 + 库名 + 副标题,间距 20px
+ *   .kb-content-toolbar 上边框 + 内容计数,高 53px
+ *   .kb-file-row        4 列栅格,行高 56px,底边框
+ *
+ * 工具行 / 文档行 / 空态 / 底部已搬进共享组件
+ * `components/KnowledgeBaseDocumentList.module.css`。
+ *
+ * 颜色一律走 `--kb-*` 语义 token(浅色/暗色两套在 default-color-scheme.css 里)。
+ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 12px 16px 24px;
+  overflow: auto;
+}
+
+/* ── 顶部导航 ─────────────────────────────────────── */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.back {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  height: 32px !important;
+  padding: 0 8px !important;
+  border-radius: 4px !important;
+  color: var(--kb-muted) !important;
+  font-size: 14px !important;
+  line-height: 22px !important;
+}
+
+.navSpacer {
+  flex: 1;
+}
+
+.askButton {
+  height: 32px !important;
+  padding: 0 16px !important;
+  border-radius: 8px !important;
+  border-color: var(--kb-brand) !important;
+  background: var(--kb-brand) !important;
+  color: var(--kb-on-brand) !important;
+  font-size: 14px !important;
+  white-space: nowrap;
+}
+
+.askButton:hover {
+  border-color: var(--kb-brand-hover) !important;
+  background: var(--kb-brand-hover) !important;
+}
+
+/* ── 内容区 ───────────────────────────────────────── */
+.content {
+  width: calc(100% - 48px);
+  margin: 16px auto 0;
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.headingTitle {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 34px;
+  color: var(--kb-heading);
+}
+
+.headingSubtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+/* 「添加资料」入口的图标按钮（共享组件的按钮由调用方给 className）。 */
+.iconButton {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+  color: var(--kb-muted) !important;
+}
+
+/* ── 删除确认弹窗里的文件条目 ───────────────────────── */
+/*
+ * 共享的 ConfirmModal 用 Arco 的默认样式：标题居中、header 带一条分隔线。
+ * 设计稿的 `.kb-dialog-header` 是左对齐、无分隔线 —— 这里只在知识库这一处
+ * 覆写，不动共享组件（notes 与「删除知识库」弹窗仍保持原样）。
+ */
+.deleteConfirm :global(.arco-modal-header) {
+  height: auto !important;
+  padding: 24px 24px 16px !important;
+  border-bottom: none !important;
+}
+
+.deleteConfirm :global(.arco-modal-header .arco-modal-title) {
+  text-align: left !important;
+}
+
+.deleteTarget {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--kb-app-bg);
+}
+
+.deleteTargetIcon {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  object-fit: contain;
+}
+
+.deleteTargetName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--kb-heading);
+}
+
+.deleteError {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(var(--danger-1));
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(var(--danger-6));
+}

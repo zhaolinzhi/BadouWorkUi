@@ -186,6 +186,19 @@ describe('apiModelMapper', () => {
 
       expect('model' in body).toBe(false);
     });
+
+    it('defaults extra to an empty object when the caller omits it', () => {
+      // The backend requires the `extra` key to be present in the create body —
+      // without it `POST /api/conversations` answers 400 "Invalid JSON request
+      // body" (verified against a local AionCore). A caller that forgets it
+      // should not take the whole conversation down.
+      const body = buildCreateConversationBody({
+        name: 'hello',
+        assistant: { id: 'bare:aionrs' },
+      });
+
+      expect(body.extra).toEqual({});
+    });
   });
 
   describe('fromApiModel', () => {

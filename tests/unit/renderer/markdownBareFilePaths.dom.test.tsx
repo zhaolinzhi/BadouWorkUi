@@ -50,11 +50,21 @@ vi.mock('@arco-design/web-react', () => ({
   Tooltip: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
 }));
 
-vi.mock('@icon-park/react', () => ({
-  Copy: () => <span data-testid='copy-icon' />,
-  Down: () => <span data-testid='down-icon' />,
-  Up: () => <span data-testid='up-icon' />,
-}));
+/*
+ * icon-park 只需要部分 mock —— 但共享层的 `AppIcon`（`AiMarkdown` 里用到）
+ * 会 import 一整套图标，少一个就会在模块加载时抛「No xxx export」。
+ *
+ * 所以用 `importOriginal` 展开真实实现，只把要断言的换成 stub。
+ */
+vi.mock('@icon-park/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@icon-park/react')>();
+  return {
+    ...actual,
+    Copy: () => <span data-testid='copy-icon' />,
+    Down: () => <span data-testid='down-icon' />,
+    Up: () => <span data-testid='up-icon' />,
+  };
+});
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({

@@ -5,6 +5,7 @@
  */
 
 import type { KnowledgeBaseItem, KnowledgeBaseTab } from '../../types';
+import loadFailedIllustration from '../../assets/illustrations/load-failed.png';
 import KnowledgeBaseCard from './KnowledgeBaseCard';
 import KnowledgeBaseEmptyState from './KnowledgeBaseEmptyState';
 import { AppIcon, AsyncBoundary, cx } from '@aionui/ui';
@@ -115,6 +116,16 @@ const KnowledgeBaseGrid: React.FC<KnowledgeBaseGridProps> = ({
           <KnowledgeBaseEmptyState
             title={loadFailedTitle}
             description={error}
+            /* 失败态用自己的插画（书上带感叹号那张），不是空态那张。 */
+            illustration={
+              <img
+                className={styles.loadFailedIllustration}
+                src={loadFailedIllustration}
+                alt=''
+                aria-hidden='true'
+                data-testid='kb-load-failed-illustration'
+              />
+            }
             action={
               onRetry ? (
                 <Button type='primary' onClick={onRetry} data-testid='btn-kb-retry'>
@@ -155,7 +166,6 @@ const KnowledgeBaseGrid: React.FC<KnowledgeBaseGridProps> = ({
             onDelete={onDelete}
             onStartChat={onStartChat}
             readOnly={!isPersonal}
-            hideDelete={isPersonal}
           />
         ))}
       </div>

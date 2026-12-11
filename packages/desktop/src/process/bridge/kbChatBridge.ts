@@ -16,7 +16,20 @@ import {
 } from '@/common/config/kbChat.config';
 import { createSseParser, type SseEvent } from './kbChatBridge.sse';
 
-export type KbChatSendParams = { requestId: string; kbId: string; question: string; threadId: string; token: string };
+export type KbChatSendParams = {
+  requestId: string;
+  kbId: string;
+  question: string;
+  threadId: string;
+  token: string;
+  /**
+   * 选中的模型 code。
+   *
+   * 问知识库页的模型下拉把用户选中的模型带上来；没带就用配置里的默认值
+   * （`KB_CHAT_MODEL_CODE` 环境变量，默认 `qwen-max`）。
+   */
+  modelCode?: string;
+};
 export type KbChatAbortParams = { requestId: string };
 export type KbChatSendResult = { requestId: string; ok: true } | { ok: false; message: string };
 export type KbChatAbortResult = { ok: true };
@@ -36,13 +49,15 @@ const emitError = (requestId: string, code: KbChatStreamErrorCode, message: stri
 };
 
 const performRequest = (params: KbChatSendParams): Promise<KbChatSendResult> => {
-  const { requestId, kbId, question, threadId, token } = params;
+  const { requestId, kbId, question, threadId, token, modelCode } = params;
 
   const query = new URLSearchParams({
     knowledgeBaseId: kbId,
     userMessage: question,
     threadId,
     ...getKbChatDefaultQueryParams(),
+    // 用户在页面上选的模型优先于配置默认值。
+    ...(modelCode ? { modelCode } : {}),
   });
 
   const fullUrl = `${getKbChatChatStreamUrl()}?${query.toString()}`;

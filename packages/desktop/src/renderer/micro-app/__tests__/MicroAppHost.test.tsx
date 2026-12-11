@@ -69,7 +69,7 @@ describe('MicroAppHost', () => {
 
   /**
    * 子应用的数据通道依赖 `props.token`(AIPaaS 裸 fetch 的 `Token` 头),
-   * 跳转 `/kb-chat/:id` 依赖 `props.navigate`。两者之前都是 noop / 空串,
+   * 跳转 `/knowledge-base` 依赖 `props.navigate`。两者之前都是 noop / 空串,
    * 知识库迁移过来会直接不可用。
    */
   it('hands the shell token and a working navigate to the micro app', async () => {
@@ -92,7 +92,7 @@ describe('MicroAppHost', () => {
     expect(props.isMobile).toBe(true);
     // navigate 真的能驱动 router(不是 noop)
     expect(typeof props.navigate).toBe('function');
-    expect(() => props.navigate('/kb-chat/42')).not.toThrow();
+    expect(() => props.navigate('/knowledge-base')).not.toThrow();
   });
 
   /**

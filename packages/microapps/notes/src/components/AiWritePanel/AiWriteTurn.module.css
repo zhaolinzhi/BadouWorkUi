@@ -1,0 +1,207 @@
+/* 一轮问答 —— 用户气泡靠右，助手回复靠左。 */
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.userBubble {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background-color: var(--notes-search-bg);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--notes-heading);
+  white-space: pre-wrap;
+}
+
+/*
+ * 引用块 —— 用户这一轮引用了哪一段文字，显示在气泡下方。
+ *
+ * 形态对齐设计稿的「已引用所选文字 + 引用卡片」：标签是次要文字，引用原文
+ * 放在浅灰底里。靠右对齐 —— 跟用户气泡同一侧。
+ */
+.quote {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--notes-search-bg);
+}
+
+.quoteLabel {
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+.quoteText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--notes-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/*
+ * 长引用只留三行 —— 「展开」按钮把它放回原样。
+ *
+ * 这条规则是**叠加**在 `.quoteText` 上的（不是二选一）：字体、行高、颜色、
+ * 换行都还在 `.quoteText` 里，这里只管截断。
+ */
+.quoteTextClamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.quoteToggle {
+  align-self: flex-start !important;
+  height: 20px !important;
+  padding: 0 !important;
+  font-size: 12px !important;
+  color: var(--notes-muted) !important;
+}
+
+/*
+ * 思考折叠面板 —— 自己渲染（共享层的 `AiThinkingBlock` 只给一行文字，没有
+ * 展开/收起的视觉标识，用户看不出那行字能点）。
+ *
+ * 折叠的显隐由 `data-expanded` 驱动，箭头的朝向由 React 状态驱动：
+ * 折叠 ▸ / 展开 ▾。
+ */
+.thinkingBlock {
+  display: flex;
+  flex-direction: column;
+}
+
+.thinkingHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--notes-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.thinkingHeader:hover {
+  color: var(--notes-heading);
+}
+
+.thinkingSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 折叠箭头：朝右（▸）；展开时转 90° 朝下（▾）。 */
+.thinkingCaret {
+  flex: 0 0 auto;
+  color: var(--notes-muted);
+  transition: transform 120ms ease;
+}
+
+.thinkingCaretExpanded {
+  transform: rotate(90deg);
+}
+
+/* 折叠态收起正文，展开态给回一块浅底正文区。 */
+.thinkingBody {
+  max-height: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--notes-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.thinkingBody[data-expanded='true'] {
+  max-height: 240px;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--notes-search-bg);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+.identityBrand {
+  flex: 0 0 auto;
+}
+
+.bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bubbleContent {
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--notes-heading);
+}
+
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+/* 「本轮没有生成内容」—— 一轮空转后的明确说法 + 重试入口。 */
+.emptyAnswer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+.interrupted {
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+/* 结果操作 —— 一排图标按钮（尺寸/圆角由共享层 `IconButton` 统一，这里只管排布）。 */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+
+/* 颜色跟设计稿走灰（尺寸不碰 —— 那是共享层的契约）。 */
+.actions :global(.arco-btn) {
+  color: var(--notes-muted) !important;
+}

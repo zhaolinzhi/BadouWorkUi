@@ -107,7 +107,7 @@ describe('knowledge-base micro-app lifecycle', () => {
     );
   });
 
-  /** 知识库的 AIPaaS 请求靠 `Token` 头,跳 `/kb-chat/:id` 靠 `navigate`。 */
+  /** 知识库的 AIPaaS 请求靠 `Token` 头,子应用内跳转靠 `navigate`。 */
   it('把 shell 的 token / navigate / isMobile 原样透传给业务树', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

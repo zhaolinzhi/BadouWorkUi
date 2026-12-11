@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import './ConversationSearchPopover.css';
 import ThumbnailImage from '@/renderer/components/media/ThumbnailImage';
+import { AppIcon } from '@aionui/ui';
 
 const PAGE_SIZE = 20;
 const MAX_RECENT_SEARCHES = 8;
@@ -121,6 +122,15 @@ const ConversationAgentMark: React.FC<{ conversation: IMessageSearchItem['conver
         title={leadingMark.label}
         className='w-18px h-18px rounded-50% flex-shrink-0'
       />
+    );
+  }
+  if (leadingMark.kind === 'brand') {
+    // The builtin agent's own logo is replaced by the shared `assistant-brand`
+    // icon; third-party agents keep their catalog logo above.
+    return (
+      <span className='line-height-0 flex-shrink-0' title={leadingMark.label}>
+        <AppIcon name='assistant-brand' size={18} />
+      </span>
     );
   }
   if (leadingMark.kind === 'assistant_fallback') {

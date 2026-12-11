@@ -16,6 +16,29 @@
   margin-top: 0;
 }
 
+/*
+ * 聊天气泡变体 —— 正文跟气泡同字号(14px/20px)、同颜色。
+ * 放在 MarkdownView 里而不是调用方:内部元素的字号由本模块的类决定,
+ * 调用方拿不到那些哈希类名,也没法可靠地覆盖它。
+ *
+ * 选择器写成 `.kbMarkdown.chat` 而不是 `.chat` —— 后者与下面的 `.kbMarkdown p`
+ * 同优先级,谁生效取决于文件里的先后顺序,不可靠。
+ */
+.kbMarkdown.chat {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--kb-heading);
+}
+
+/* 气泡里的段落默认不要上下外边距(描述预览才有 8px 的段距)。 */
+.kbMarkdown.chat p {
+  margin: 0;
+}
+
+.kbMarkdown.chat p + p {
+  margin-top: 8px;
+}
+
 .kbMarkdown > :last-child {
   margin-bottom: 0;
 }

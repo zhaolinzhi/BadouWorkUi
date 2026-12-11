@@ -27,6 +27,17 @@ const SVG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../i
 
 const SVG_FILES = readdirSync(SVG_DIR).filter((file) => file.endsWith('.svg'));
 
+/**
+ * 例外:颜色是设计本身一部分的图标。
+ *
+ * 「BadouWork管家」品牌标识(`assistant-brand.svg`)是品牌资产 —— 主形是品牌蓝,
+ * 右上角那颗星是黄→青→蓝的渐变。整体去色(改成 currentColor)会把渐变星也
+ * 抹平,跟设计稿不符,所以这里保留它原本的颜色。
+ *
+ * 其余图标一律不许写死颜色。
+ */
+const COLOR_EXEMPT = new Set(['assistant-brand.svg']);
+
 describe('定制图标 SVG', () => {
   it('目录里有 SVG 源文件', () => {
     expect(SVG_FILES.length).toBeGreaterThan(0);
@@ -34,6 +45,7 @@ describe('定制图标 SVG', () => {
 
   for (const file of SVG_FILES) {
     it(`${file} 没有写死的颜色`, () => {
+      if (COLOR_EXEMPT.has(file)) return;
       const source = readFileSync(path.join(SVG_DIR, file), 'utf-8');
       const { warnings } = convertSvgToComponent(source, { name: 'probe', factoryImport: './customIcons' });
 

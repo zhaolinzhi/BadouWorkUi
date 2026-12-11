@@ -82,11 +82,18 @@ const runtime = {
   onStartChat: vi.fn(),
 };
 
-const renderDetail = () =>
+/**
+ * 渲染详情页。
+ *
+ * `askRouteElement` 可选：传入时额外挂一条 `/kb/:knowledgeBaseId/ask` 路由，
+ * 用来验「问知识库」跳的是微应用内路由（而不是 shell 的 `/kb-chat/:id` 旧路由）。
+ */
+const renderDetail = (askRouteElement?: React.ReactElement) =>
   render(
     <MemoryRouter initialEntries={['/kb/kb-1']}>
       <Routes>
         <Route path='/kb/:knowledgeBaseId' element={<KnowledgeBaseDetailPage runtime={runtime} />} />
+        {askRouteElement}
       </Routes>
     </MemoryRouter>
   );
@@ -115,7 +122,7 @@ describe('KnowledgeBaseDetailPage', () => {
     expect(screen.getByTestId('kb-document-d1').textContent).toContain('AppIcon.md');
     expect(screen.getByTestId('kb-document-d1').textContent).toContain('MD');
     expect(screen.getByTestId('kb-document-d1').textContent).toContain('268 条数据');
-    expect(screen.getByTestId('kb-detail-count').textContent).toBe('内容 (1)');
+    expect(screen.getByTestId('kb-doc-list-count').textContent).toBe('内容 (1)');
   });
 
   it('文档更新时间只显示到分钟（空格分隔与带 T 的 ISO 形式都兼容）', async () => {
@@ -151,21 +158,21 @@ describe('KnowledgeBaseDetailPage', () => {
 
     renderDetail();
 
-    await waitFor(() => expect(screen.getByTestId('kb-detail-search-toggle')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('kb-doc-list-search-toggle')).toBeTruthy());
 
     // 展开搜索框
-    fireEvent.click(screen.getByTestId('kb-detail-search-toggle'));
-    await waitFor(() => expect(screen.getByTestId('kb-detail-search')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('kb-doc-list-search-toggle'));
+    await waitFor(() => expect(screen.getByTestId('kb-doc-list-search')).toBeTruthy());
 
     // 输入搜索词
-    const input = screen.getByTestId('kb-detail-search') as HTMLInputElement;
+    const input = screen.getByTestId('kb-doc-list-search') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '设计' } });
 
     // 点「清除搜索」→ 搜索框收起，搜索词清空
-    fireEvent.click(screen.getByTestId('kb-detail-search-close'));
+    fireEvent.click(screen.getByTestId('kb-doc-list-search-close'));
 
-    await waitFor(() => expect(screen.queryByTestId('kb-detail-search')).toBeNull());
-    expect(screen.getByTestId('kb-detail-search-toggle')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('kb-doc-list-search')).toBeNull());
+    expect(screen.getByTestId('kb-doc-list-search-toggle')).toBeTruthy();
   });
 
   it('搜索框里按 Esc 也能收起', async () => {
@@ -176,15 +183,15 @@ describe('KnowledgeBaseDetailPage', () => {
 
     renderDetail();
 
-    await waitFor(() => expect(screen.getByTestId('kb-detail-search-toggle')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('kb-doc-list-search-toggle')).toBeTruthy());
 
-    fireEvent.click(screen.getByTestId('kb-detail-search-toggle'));
-    await waitFor(() => expect(screen.getByTestId('kb-detail-search')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('kb-doc-list-search-toggle'));
+    await waitFor(() => expect(screen.getByTestId('kb-doc-list-search')).toBeTruthy());
 
-    fireEvent.keyDown(screen.getByTestId('kb-detail-search'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByTestId('kb-doc-list-search'), { key: 'Escape' });
 
-    await waitFor(() => expect(screen.queryByTestId('kb-detail-search')).toBeNull());
-    expect(screen.getByTestId('kb-detail-search-toggle')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('kb-doc-list-search')).toBeNull());
+    expect(screen.getByTestId('kb-doc-list-search-toggle')).toBeTruthy();
   });
 
   it('工具行有「时间排序」与「添加资料」按钮', async () => {
@@ -195,7 +202,7 @@ describe('KnowledgeBaseDetailPage', () => {
 
     renderDetail();
 
-    await waitFor(() => expect(screen.getByTestId('kb-detail-sort')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('kb-doc-list-sort')).toBeTruthy());
     expect(screen.getByTestId('kb-detail-add-material')).toBeTruthy();
   });
 
@@ -285,7 +292,7 @@ describe('KnowledgeBaseDetailPage', () => {
     expect(bodyOf(0).get('sortorder')).toBe('desc');
     expect(bodyOf(0).get('sortname')).toBe('createTime');
 
-    fireEvent.click(screen.getByTestId('kb-detail-sort'));
+    fireEvent.click(screen.getByTestId('kb-doc-list-sort'));
 
     // 切到最早在前 → 重新请求第 1 页
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -557,8 +564,8 @@ describe('KnowledgeBaseDetailPage', () => {
     await waitFor(() => expect(screen.getByTestId('kb-document-d1')).toBeTruthy());
 
     // 页面上的搜索词 → 列表请求带上 searchParam 与排序参数
-    fireEvent.click(screen.getByTestId('kb-detail-search-toggle'));
-    const input = screen.getByTestId('kb-detail-search') as HTMLInputElement;
+    fireEvent.click(screen.getByTestId('kb-doc-list-search-toggle'));
+    const input = screen.getByTestId('kb-doc-list-search') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '设计' } });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
@@ -631,8 +638,8 @@ describe('KnowledgeBaseDetailPage', () => {
 
     renderDetail();
 
-    await waitFor(() => expect(screen.getByTestId('kb-detail-error')).toBeTruthy());
-    expect(screen.getByTestId('kb-detail-error').textContent).toContain('加载文档失败');
+    await waitFor(() => expect(screen.getByTestId('kb-doc-list-error')).toBeTruthy());
+    expect(screen.getByTestId('kb-doc-list-error').textContent).toBe('加载文档失败');
     expect(screen.getByTestId('async-boundary-retry')).toBeTruthy();
   });
 
@@ -666,9 +673,9 @@ describe('KnowledgeBaseDetailPage', () => {
     renderDetail();
 
     await waitFor(() => expect(screen.getByTestId('kb-document-d1')).toBeTruthy());
-    expect(screen.getByTestId('kb-detail-load-more')).toBeTruthy();
+    expect(screen.getByTestId('kb-doc-list-load-more')).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId('kb-detail-load-more'));
+    fireEvent.click(screen.getByTestId('kb-doc-list-load-more'));
 
     await waitFor(() => expect(screen.getByTestId('kb-document-d2')).toBeTruthy());
     expect(screen.getByTestId('kb-document-d1')).toBeTruthy();
@@ -683,9 +690,9 @@ describe('KnowledgeBaseDetailPage', () => {
     renderDetail();
 
     await waitFor(() => expect(screen.getByTestId('kb-document-d1')).toBeTruthy());
-    expect(screen.getByTestId('kb-detail-end')).toBeTruthy();
-    expect(screen.getByTestId('kb-detail-end').textContent).toBe('没有更多内容了');
-    expect(screen.queryByTestId('kb-detail-load-more')).toBeNull();
+    expect(screen.getByTestId('kb-doc-list-end')).toBeTruthy();
+    expect(screen.getByTestId('kb-doc-list-end').textContent).toBe('没有更多内容了');
+    expect(screen.queryByTestId('kb-doc-list-load-more')).toBeNull();
   });
 
   it('点放大镜展开搜索框，输入后按文件名查询', async () => {
@@ -698,9 +705,9 @@ describe('KnowledgeBaseDetailPage', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
-    fireEvent.click(screen.getByTestId('kb-detail-search-toggle'));
+    fireEvent.click(screen.getByTestId('kb-doc-list-search-toggle'));
 
-    const input = screen.getByTestId('kb-detail-search') as HTMLInputElement;
+    const input = screen.getByTestId('kb-doc-list-search') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '设计' } });
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 3000 });
@@ -722,28 +729,30 @@ describe('KnowledgeBaseDetailPage', () => {
 
     await waitFor(() => expect(screen.getByTestId('empty-state-title')).toBeTruthy());
 
-    fireEvent.click(screen.getByTestId('kb-detail-search-toggle'));
-    const input = screen.getByTestId('kb-detail-search') as HTMLInputElement;
+    fireEvent.click(screen.getByTestId('kb-doc-list-search-toggle'));
+    const input = screen.getByTestId('kb-doc-list-search') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '不存在的文档' } });
 
-    await waitFor(() => expect(screen.getByTestId('kb-detail-count').textContent).toBe('搜索结果 (0)'), {
+    await waitFor(() => expect(screen.getByTestId('kb-doc-list-count').textContent).toBe('搜索结果 (0)'), {
       timeout: 3000,
     });
     expect(screen.getByTestId('empty-state-title').textContent).toBe('暂无搜索结果');
   });
 
-  it('「问知识库」跳到 shell 的 /kb-chat/:id', async () => {
+  it('「问知识库」跳到微应用内的 /kb/:id/ask', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => jsonResponse({ Total: 0, Rows: [] }))
     );
 
-    renderDetail();
+    renderDetail(<Route path='/kb/:knowledgeBaseId/ask' element={<div data-testid='kb-ask-page'>问知识库</div>} />);
 
     await waitFor(() => expect(screen.getByTestId('kb-detail-ask')).toBeTruthy());
     fireEvent.click(screen.getByTestId('kb-detail-ask'));
 
-    expect(shellNavigate).toHaveBeenCalledWith('/kb-chat/kb-1');
+    await waitFor(() => expect(screen.getByTestId('kb-ask-page')).toBeTruthy());
+    // 微应用内跳转 —— 不该再走 shell 的 navigate。
+    expect(shellNavigate).not.toHaveBeenCalled();
   });
 
   it('个人与共享知识库都有「更多」菜单（上传文件 / 新建文本 / 文件处理队列）', async () => {

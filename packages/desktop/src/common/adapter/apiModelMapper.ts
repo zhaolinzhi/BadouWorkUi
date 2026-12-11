@@ -60,7 +60,12 @@ export function buildCreateConversationBody(p: CreateConversationBodyInput): Rec
     id: p.id,
     name: p.name,
     assistant: p.assistant,
-    extra: p.extra,
+    /*
+     * `extra` 必须是对象 —— 后端要求请求体里有这个键，缺了整个请求会被拒
+     * （400 "Invalid JSON request body"）。调用方忘了带时兜一个空对象，
+     * 免得整条建会话链路挂掉。
+     */
+    extra: p.extra ?? {},
   };
   const model = p.type === 'acp' ? undefined : toApiModelOptional(p.model);
   if (model) body.model = model;

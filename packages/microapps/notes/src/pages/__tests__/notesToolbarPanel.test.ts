@@ -57,3 +57,50 @@ describe('笔记工具栏的下拉面板', () => {
     expect(decl(body, 'position')).toBe('relative');
   });
 });
+
+/**
+ * 「AI 帮写」入口按钮占着工具栏最右端 —— 这几条是它的布局不变量。
+ *
+ * 1. 工具栏右侧要让出一条给按钮(`margin-right` 缩的是工具栏**盒子**,
+ *    滚动视口才不会伸到按钮底下、把末尾的工具项盖住);
+ * 2. 面板展开、按钮隐藏时,这条让位要收回;
+ * 3. 按钮是**固定宽**而不是 min-width —— 非中文语种下文案更长,
+ *    按钮一变宽就会长进让出的那条里;
+ * 4. 按钮的 `top` 按工具栏内容盒算 —— 与工具栏图标上下居中;
+ * 5. 工具栏的分隔线改由容器画(`.editorContainer::after`),要跨过按钮那条。
+ */
+describe('AI 帮写按钮与工具栏的让位', () => {
+  it('工具栏右侧让出一条给按钮', () => {
+    const body = ruleBody('.editorContainer :global(.vditor-toolbar)');
+    expect(decl(body, 'margin-right')).toContain('--notes-ai-write-gutter');
+  });
+
+  it('让位宽度 = 按钮宽 + 右边距 + 左侧留白(按钮不能贴着工具栏)', () => {
+    const body = ruleBody('.editorContainer');
+    // 104(按钮) + 12(右边距) + 16(左侧留白)
+    expect(decl(body, '--notes-ai-write-gutter')).toContain('132px');
+  });
+
+  it('面板展开(按钮隐藏)时收回让位', () => {
+    const body = ruleBody('.editorContainerPanelOpen :global(.vditor-toolbar)');
+    expect(decl(body, 'margin-right')).toBe('0');
+  });
+
+  it('按钮是固定宽,文案再长也不会长进让位区', () => {
+    const body = ruleBody('.aiWriteToggle');
+    expect(decl(body, 'width')).toContain('104px');
+    expect(decl(body, 'min-width')).toBeUndefined();
+  });
+
+  it('按钮的纵向位置按工具栏内容盒算 —— 与图标居中对齐', () => {
+    const body = ruleBody('.aiWriteToggle');
+    expect(decl(body, 'top')).toContain('--notes-toolbar-content-height');
+  });
+
+  it('分隔线由容器画,跨整个编辑区宽度', () => {
+    const body = ruleBody('.editorContainer::after');
+    expect(decl(body, 'left')).toBe('0');
+    expect(decl(body, 'right')).toBe('0');
+    expect(decl(body, 'background-color')).toContain('--notes-panel-border');
+  });
+});

@@ -24,6 +24,7 @@ import { Brain, Down } from '@icon-park/react';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
+import { buildAiModelGroups } from '@aionui/ui';
 
 /** Composite id for a provider+model pair, so the shared flat model list can track selection. */
 const compositeId = (providerId: string, modelName: string) => `${providerId}::${modelName}`;
@@ -85,18 +86,22 @@ const AionrsModelSelector: React.FC<{
 
   // aionrs models are grouped by provider. Use a composite id (see compositeId)
   // so the shared model list can track selection, and map it back on select.
+  //
+  // 派生逻辑来自共享层（`@aionui/ui`）—— 知识库微应用的「问知识库」页用同一份，
+  // 两个入口看到的模型集合必须一致。
   const modelGroups: RuntimeSelectorModelGroup[] = [];
   const modelLookup = new Map<string, { provider: (typeof providers)[number]; modelName: string }>();
-  for (const provider of providers) {
-    const models = getAvailableModels(provider);
-    if (!models.length) continue;
+  const sharedGroups = buildAiModelGroups(providers, getAvailableModels);
+  for (const group of sharedGroups) {
+    const provider = providers.find((item) => item.id === group.key);
+    if (!provider) continue;
     modelGroups.push({
-      key: provider.id,
-      title: provider.name,
-      models: models.map((modelName) => {
-        const id = compositeId(provider.id, modelName);
-        modelLookup.set(id, { provider, modelName });
-        return { id, label: modelName };
+      key: group.key,
+      title: group.title,
+      models: group.models.map((option) => {
+        const id = option.id;
+        modelLookup.set(id, { provider, modelName: option.modelName });
+        return { id, label: option.modelName };
       }),
     });
   }
