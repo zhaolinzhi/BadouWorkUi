@@ -55,12 +55,8 @@ import {
   loadSavedWindowBounds,
   resolveInitialBounds,
 } from './process/utils/windowBounds';
-import {
-  clearPendingDeepLinkUrl,
-  getPendingDeepLinkUrl,
-  handleDeepLinkUrl,
-  PROTOCOL_SCHEME,
-} from './process/utils/deepLink';
+import { clearPendingDeepLinkUrl, getPendingDeepLinkUrl, handleDeepLinkUrl } from './process/utils/deepLink';
+import { PROTOCOL_SCHEME, registerProtocolClient } from './process/services/protocolClient';
 import {
   bindMainWindowReferences,
   showAndFocusMainWindow,
@@ -1114,13 +1110,15 @@ const handleAppReady = async (): Promise<void> => {
 };
 
 // ============ Protocol Registration ============
-// Register badouwork:// as the default protocol client
-if (process.defaultApp) {
-  // Dev mode: need to pass execPath explicitly
-  app.setAsDefaultProtocolClient(PROTOCOL_SCHEME, process.execPath, [path.resolve(process.argv[1])]);
-} else {
-  app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);
-}
+// Register badouwork:// as the default protocol client.
+//
+// The macOS dev case needs the preparation that runs before Electron starts
+// (see `packages/shared-scripts/src/prepare-dev-protocol-handler.js`): there,
+// the running bundle is the shared `node_modules/electron/dist/Electron.app`,
+// whose bundle id every checkout shares — without a checkout-unique id the
+// callback is routed to another checkout's Electron.app, which then runs
+// Electron's default app instead of this one.
+registerProtocolClient();
 
 // macOS: handle badouwork:// URLs via the open-url event
 app.on('open-url', (event, url) => {
