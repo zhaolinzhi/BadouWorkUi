@@ -511,6 +511,35 @@
     "cachedRead": "Önbellek okuma",
     "cachedWrite": "Önbellek yazma"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "İşleniyor {{running}} / {{total}}",
+      "title": "Görev dökümü",
+      "progress": "İlerleme {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "Beklemede",
+      "in_progress": "İşleniyor",
+      "completed": "Tamamlandı",
+      "deleted": "İptal edildi"
+    },
+    "active": {
+      "summary": "{{count}} etkin",
+      "title": "Etkin ajanlar",
+      "empty": "Bu sohbette etkin alt ajan yok",
+      "state": {
+        "running": "Çalışıyor",
+        "starting": "Başlıyor",
+        "queued": "Sırada",
+        "paused": "Duraklatıldı",
+        "blocked": "Engellendi"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "Bağlam kullanımı yükleniyor"
+    }
+  },
   "skill_generator": {
     "title": "Yetenek/Kural Oluştur",
     "generate": "Oluştur",

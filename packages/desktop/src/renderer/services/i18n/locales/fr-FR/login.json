@@ -9,6 +9,8 @@
   "rememberMe": "Se souvenir de moi",
   "submit": "Se connecter avec AIPaSS",
   "submitting": "Ouverture de la page de connexion...",
+  "webSubmit": "Se connecter",
+  "webSetupHint": "Première utilisation : le mot de passe initial s'affiche dans le terminal qui a lancé WebUI",
   "success": "Connexion réussie ! Redirection...",
   "showPassword": "Afficher le mot de passe",
   "hidePassword": "Masquer le mot de passe",

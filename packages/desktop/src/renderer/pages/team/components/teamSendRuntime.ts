@@ -1,5 +1,7 @@
 import { ipcBridge } from '@/common';
 import { isBackendHttpError } from '@/common/adapter/httpBridge';
+import { buildActiveAgents } from '@/renderer/components/agent/subagent/subagentStatus';
+import type { SubagentActiveView } from '@/renderer/components/agent/subagent/types';
 import type { ConversationCommandQueueRuntimeGate } from '@/renderer/pages/conversation/platforms/useConversationCommandQueue';
 import type { ITeamSlotWork, TeamSlotBlockedReason } from '@/common/types/team/teamTypes';
 import type { TeamRunViewState } from '../hooks/useTeamRunView';
@@ -20,6 +22,10 @@ export type TeamSendBoxRuntime = {
   isActive?: boolean;
   /** Called when this slot's sendbox gains focus, to sync tab selection. */
   onFocus?: () => void;
+  /** Team id; undefined in a standalone conversation. Drives the task list. */
+  team_id?: string;
+  /** Team members currently working; drives the "active agents" indicator. */
+  subagents?: SubagentActiveView[];
 };
 
 /**
@@ -45,6 +51,10 @@ type BuildTeamSendRuntimeOptions = {
    * shown, regardless of any stale `session_stopped` slot work.
    */
   sessionStopped?: boolean;
+  /** Team id — propagated so the send box can load the task list. */
+  team_id?: string;
+  /** Slot id → display name, used to label the active agents. */
+  nameBySlot?: Record<string, string>;
 };
 
 type PauseSlotWorkParams = {
@@ -168,6 +178,8 @@ export const buildTeamSendRuntime = ({
   statusText,
   onStop,
   sessionStopped,
+  team_id,
+  nameBySlot,
 }: BuildTeamSendRuntimeOptions): TeamSendBoxRuntime => {
   const work = runView.slotWorkBySlot[slot_id];
   const queuedCount = getTeamWorkQueuedCount(work);
@@ -176,6 +188,9 @@ export const buildTeamSendRuntime = ({
   // and suppress the spinner, overriding any residual fatal block or active work.
   const effectiveFatalBlock = sessionStopped ? false : fatalBlock;
   const loading = sessionStopped ? false : hasActiveTeamWork(work) || (!fatalBlock && queuedCount > 0);
+  // The "active agents" indicator counts every member working in the team —
+  // not just this slot's own work.
+  const subagents = buildActiveAgents(Object.values(runView.slotWorkBySlot), nameBySlot ?? {});
   return {
     loading,
     queuedCount,
@@ -187,5 +202,7 @@ export const buildTeamSendRuntime = ({
       isProcessing: false,
     },
     onStop,
+    team_id,
+    subagents,
   };
 };

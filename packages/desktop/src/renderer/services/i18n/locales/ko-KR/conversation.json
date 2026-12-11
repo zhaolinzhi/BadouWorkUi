@@ -526,6 +526,35 @@
     "cachedRead": "캐시 읽기",
     "cachedWrite": "캐시 쓰기"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "처리 중 {{running}} / {{total}}",
+      "title": "작업 분해",
+      "progress": "진행 {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "대기 중",
+      "in_progress": "진행 중",
+      "completed": "완료",
+      "deleted": "취소됨"
+    },
+    "active": {
+      "summary": "활성 {{count}}",
+      "title": "활성 에이전트",
+      "empty": "이 대화에는 활성 하위 에이전트가 없습니다",
+      "state": {
+        "running": "실행 중",
+        "starting": "시작 중",
+        "queued": "대기 중",
+        "paused": "일시 중지",
+        "blocked": "차단됨"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "컨텍스트 사용량 불러오는 중"
+    }
+  },
   "skill_generator": {
     "title": "스킬/규칙 생성",
     "generate": "생성",

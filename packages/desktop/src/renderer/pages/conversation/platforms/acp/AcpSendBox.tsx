@@ -5,6 +5,7 @@ import { isSideQuestionSupported } from '@/common/chat/sideQuestion';
 import { parseError, uuid } from '@/common/utils';
 import AgentModeSelector from '@/renderer/components/agent/AgentModeSelector';
 import ContextUsageIndicator from '@/renderer/components/agent/ContextUsageIndicator';
+import { SubagentActiveIndicator, SubagentTaskList, useSubagentStatus } from '@/renderer/components/agent/subagent';
 import CommandQueuePanel from '@/renderer/components/chat/CommandQueuePanel';
 import MobileActionSheet, {
   type MobileActionSheetEntry,
@@ -23,6 +24,7 @@ import { useAutoTitle } from '@/renderer/hooks/chat/useAutoTitle';
 import { getSendBoxDraftHook, type FileOrFolderItem } from '@/renderer/hooks/chat/useSendBoxDraft';
 import { createSetUploadFile, useSendBoxFiles } from '@/renderer/hooks/chat/useSendBoxFiles';
 import { useConversationContextSafe } from '@/renderer/hooks/context/ConversationContext';
+import { useContextUsage } from '@/renderer/hooks/context/ContextUsageContext';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import { useOpenFileSelector } from '@/renderer/hooks/file/useOpenFileSelector';
 import { useLatestRef } from '@/renderer/hooks/ui/useLatestRef';
@@ -131,18 +133,16 @@ const AcpSendBox: React.FC<{
   teamRuntime?: TeamSendBoxRuntime;
 }> = ({ conversation_id, backend, session_mode, agent_name, messageState, teamSendMessage, teamRuntime }) => {
   const sendBoxRef = useRef<SendBoxHandle>(null);
-  const {
-    aiProcessing,
-    setAiProcessing,
-    turnStartedAtMs,
-    resetState,
-    hasThinkingMessage,
-    slashCommands,
-    tokenUsage,
-    context_limit,
-  } = messageState;
+  const { aiProcessing, setAiProcessing, turnStartedAtMs, resetState, hasThinkingMessage, slashCommands } =
+    messageState;
   const { t } = useTranslation();
   const teamPermission = useTeamPermission();
+  const contextUsage = useContextUsage();
+  const teamId = teamRuntime?.team_id;
+  const subagentStatus = useSubagentStatus({
+    team_id: teamId,
+    subagents: teamRuntime?.subagents,
+  });
   // In team mode, all agents show the permission mode selector (members don't propagate)
   const showModeSelector = true;
   const isLeaderInTeam = teamPermission && conversation_id === teamPermission.leaderConversationId;
@@ -849,6 +849,21 @@ Please check your local CLI tool authentication status`,
                 })}
               </div>
             )}
+            {(subagentStatus.tasks.length > 0 || subagentStatus.activeAgents.length > 0) && (
+              <div className='flex flex-wrap items-center gap-8px mb-8px'>
+                {subagentStatus.tasks.length > 0 && (
+                  <SubagentTaskList
+                    tasks={subagentStatus.tasks}
+                    runningCount={subagentStatus.runningCount}
+                    totalCount={subagentStatus.totalCount}
+                  />
+                )}
+                <SubagentActiveIndicator
+                  agents={subagentStatus.activeAgents}
+                  activeCount={subagentStatus.activeCount}
+                />
+              </div>
+            )}
           </>
         }
         onSend={onSendHandler}
@@ -860,8 +875,12 @@ Please check your local CLI tool authentication status`,
           // Agents reporting a window size (UsageUpdate.size) get a progress
           // ring; agents reporting only a token count get a hollow ring whose
           // popover shows the raw count — never a percentage against a
-          // guessed denominator. No usage report at all → nothing.
-          tokenUsage ? <ContextUsageIndicator tokenUsage={tokenUsage} context_limit={context_limit} /> : undefined
+          // guessed denominator. No usage report at all → a loading spinner.
+          <ContextUsageIndicator
+            tokenUsage={contextUsage.tokenUsage}
+            context_limit={contextUsage.context_limit}
+            loading
+          />
         }
       ></SendBox>
       {isMobile && (

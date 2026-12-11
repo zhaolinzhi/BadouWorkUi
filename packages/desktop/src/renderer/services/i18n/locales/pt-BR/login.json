@@ -9,6 +9,8 @@
   "rememberMe": "Lembrar-me",
   "submit": "Entrar com AIPaSS",
   "submitting": "Abrindo a página de login...",
+  "webSubmit": "Entrar",
+  "webSetupHint": "Primeiro uso: a senha inicial é exibida no terminal que iniciou o WebUI",
   "success": "Login bem-sucedido! Redirecionando...",
   "showPassword": "Mostrar senha",
   "hidePassword": "Ocultar senha",

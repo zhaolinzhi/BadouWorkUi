@@ -530,6 +530,35 @@
     "cachedRead": "缓存读",
     "cachedWrite": "缓存写"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "处理中 {{running}} / {{total}}",
+      "title": "任务拆解",
+      "progress": "进度 {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "待处理",
+      "in_progress": "进行中",
+      "completed": "已完成",
+      "deleted": "已取消"
+    },
+    "active": {
+      "summary": "活跃中 {{count}}",
+      "title": "活跃智能体",
+      "empty": "当前会话没有活跃的子智能体",
+      "state": {
+        "running": "运行中",
+        "starting": "启动中",
+        "queued": "排队中",
+        "paused": "已暂停",
+        "blocked": "阻塞"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "正在加载上下文用量"
+    }
+  },
   "skill_generator": {
     "title": "生成 Skill/规则",
     "generate": "生成",
