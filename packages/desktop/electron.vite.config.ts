@@ -69,6 +69,27 @@ const mainAliases = {
 
 export default defineConfig(({ mode }) => {
   const isDevelopment = mode === 'development';
+
+  /**
+   * 开发时用浏览器打开 Vite dev server（而不是 Electron 窗口）需要后端。
+   *
+   * 浏览器里没有 preload，渲染层拿不到 `window.__backendPort`，于是
+   * `getBaseUrl()` 返回空串——所有 /api 请求都打到 Vite 自己身上，404。
+   * WebUI 模式没这个问题：web-host 的静态服务器自带反向代理。
+   *
+   * 这里给 dev server 补一份同样的代理，目标端口由
+   * `AIONUI_DEV_BACKEND_PORT` 指定；没设这个变量就不配代理——桌面端开发
+   * 不受影响（它走 preload 注入的端口直连）。
+   */
+  const devBackendPort = process.env.AIONUI_DEV_BACKEND_PORT;
+  const devProxy = devBackendPort
+    ? {
+        '/api': { target: `http://127.0.0.1:${devBackendPort}`, changeOrigin: true },
+        '/login': { target: `http://127.0.0.1:${devBackendPort}`, changeOrigin: true },
+        '/logout': { target: `http://127.0.0.1:${devBackendPort}`, changeOrigin: true },
+        '/ws': { target: `ws://127.0.0.1:${devBackendPort}`, ws: true, changeOrigin: true },
+      }
+    : undefined;
   const enableSentrySourceMaps =
     !isDevelopment &&
     !!process.env.SENTRY_AUTH_TOKEN &&
@@ -221,6 +242,8 @@ export default defineConfig(({ mode }) => {
         hmr: {
           host: 'localhost',
         },
+        // 见上面 devProxy：浏览器直连 dev server 时，把 API 流量转给后端。
+        proxy: devProxy,
       },
       resolve: {
         alias: {

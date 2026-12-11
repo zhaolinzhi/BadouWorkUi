@@ -7,7 +7,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppIcon, ConfirmModal, MoreMenu, type MoreMenuItem } from '@aionui/ui';
 import { Button, Tooltip, Typography } from '@arco-design/web-react';
-import { ipcBridge } from '../__qiankun__/ipc';
+import { cancelTranscribe, fetchChunkBytes, transcribeRecording } from '../api/recordings';
 import type { MeetingRecording } from '@common/types/meetingRecording';
 import { buildTranscriptSummary } from './transcriptSummary';
 import TranscriptSummaryModal from './TranscriptSummaryModal';
@@ -62,8 +62,7 @@ export const formatCreatedAt = (createdAt: number, locale: string | undefined, t
   }
 };
 
-const base64ToBlobUrl = (base64: string, mimeType: string): string => {
-  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+const bytesToBlobUrl = (bytes: Blob, mimeType: string): string => {
   const blob = new Blob([bytes], { type: mimeType });
   return URL.createObjectURL(blob);
 };
@@ -112,11 +111,8 @@ const RecordingListItem: React.FC<RecordingListItemProps> = ({ recording, onDele
       setAudioLoading(true);
       setOpenAudioIndex(chunkIndex);
       try {
-        const { base64, mimeType } = await ipcBridge.meetingRecording.readChunk.invoke({
-          id: recording.id,
-          chunkIndex,
-        });
-        const url = base64ToBlobUrl(base64, mimeType);
+        const { bytes, mimeType } = await fetchChunkBytes(recording.id, chunkIndex);
+        const url = bytesToBlobUrl(bytes, mimeType);
         setAudioUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return url;
@@ -149,7 +145,7 @@ const RecordingListItem: React.FC<RecordingListItemProps> = ({ recording, onDele
 
   const handleRetryTranscribe = React.useCallback(() => {
     setIsRetrying(true);
-    void ipcBridge.meetingRecording.transcribe.invoke({ id: recording.id });
+    void transcribeRecording(recording.id);
   }, [recording.id]);
 
   const menuItems = React.useMemo(() => {
@@ -323,7 +319,7 @@ const RecordingListItem: React.FC<RecordingListItemProps> = ({ recording, onDele
         onOk={() => {
           setIsCancelOpen(false);
           setIsRetrying(false);
-          void ipcBridge.meetingRecording.cancelTranscribe.invoke({ id: recording.id });
+          void cancelTranscribe(recording.id);
         }}
       />
       <ConfirmModal

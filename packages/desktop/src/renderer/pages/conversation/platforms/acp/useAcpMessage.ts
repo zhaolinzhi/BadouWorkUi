@@ -11,6 +11,7 @@ import { mapAcpCommandsToSlashCommands } from '@/common/chat/slash/acpMapping';
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
 import type { TokenUsageBreakdown, TokenUsageData } from '@/common/config/storage';
+import { useContextUsage } from '@/renderer/hooks/context/ContextUsageContext';
 import { useMergeLiveMessage } from '@/renderer/pages/conversation/Messages/hooks';
 import { logStreamTerminalObserved } from '@/renderer/pages/conversation/runtime/useConversationRuntimeView';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
@@ -121,6 +122,14 @@ export const useAcpMessage = (
   const [tokenUsage, setTokenUsage] = useState<TokenUsageData | null>(null);
   const [context_limit, setContextLimit] = useState<number>(0);
   const [slashCommands, setSlashCommands] = useState<SlashCommandItem[]>([]);
+  const { setUsage } = useContextUsage();
+
+  // Publish the latest usage so the header pill (rendered by an ancestor of
+  // this component) can read it. The local state stays the source of truth
+  // for existing consumers.
+  useEffect(() => {
+    setUsage(tokenUsage, context_limit);
+  }, [tokenUsage, context_limit, setUsage]);
 
   // Use refs to sync state for immediate access in event handlers
   const runningRef = useRef(running);

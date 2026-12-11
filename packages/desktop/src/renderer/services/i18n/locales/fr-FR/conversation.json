@@ -526,6 +526,35 @@
     "cachedRead": "Lecture du cache",
     "cachedWrite": "Écriture du cache"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "En cours {{running}} / {{total}}",
+      "title": "Découpage des tâches",
+      "progress": "Progression {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "En attente",
+      "in_progress": "En cours",
+      "completed": "Terminé",
+      "deleted": "Annulé"
+    },
+    "active": {
+      "summary": "{{count}} actif(s)",
+      "title": "Agents actifs",
+      "empty": "Aucun sous-agent actif dans cette conversation",
+      "state": {
+        "running": "En cours",
+        "starting": "Démarrage",
+        "queued": "En file",
+        "paused": "En pause",
+        "blocked": "Bloqué"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "Chargement de l'utilisation du contexte"
+    }
+  },
   "skill_generator": {
     "title": "Générer une compétence/règle",
     "generate": "Générer",

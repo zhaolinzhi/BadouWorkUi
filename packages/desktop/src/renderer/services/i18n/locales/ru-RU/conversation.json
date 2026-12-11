@@ -526,6 +526,35 @@
     "cachedRead": "Чтение кэша",
     "cachedWrite": "Запись кэша"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "В работе {{running}} / {{total}}",
+      "title": "Разбиение задач",
+      "progress": "Прогресс {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "Ожидает",
+      "in_progress": "В работе",
+      "completed": "Завершено",
+      "deleted": "Отменено"
+    },
+    "active": {
+      "summary": "активно: {{count}}",
+      "title": "Активные агенты",
+      "empty": "В этом диалоге нет активных субагентов",
+      "state": {
+        "running": "Выполняется",
+        "starting": "Запускается",
+        "queued": "В очереди",
+        "paused": "Приостановлено",
+        "blocked": "Заблокировано"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "Загрузка использования контекста"
+    }
+  },
   "skill_generator": {
     "title": "Создать навык/правило",
     "generate": "Создать",

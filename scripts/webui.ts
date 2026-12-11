@@ -200,8 +200,14 @@ async function fetchAdminUsername(backendPort: number): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  augmentPathWithNvm();
+  // 构建必须在 augmentPathWithNvm() 之前跑：后者会把所有 nvm 版本目录
+  // （按字典序，最老的排在最前面，比如 Node 10）拼到 PATH 最前面。构建
+  // 的 bin（electron-vite）靠 `#!/usr/bin/env node` 解析，在 Node 10 下
+  // 动态 import ESM 直接报 "Not supported"——而且 Node 10 对未捕获的
+  // promise rejection 只警告、退出码还是 0，构建就这样**静默失败**了，
+  // 之后 webui 一直 serve 一份陈旧的 out/renderer。
   runPackageIfNeeded();
+  augmentPathWithNvm();
   const port = resolvePort();
   const allowRemote = resolveAllowRemote();
   const autoOpenBrowser = shouldAutoOpenBrowser({

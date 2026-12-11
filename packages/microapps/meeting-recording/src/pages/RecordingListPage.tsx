@@ -7,8 +7,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Message } from '@arco-design/web-react';
 import { AppIcon } from '@aionui/ui';
-import { ipcBridge } from '../__qiankun__/ipc';
-import type { MeetingRecording } from '../__qiankun__/ipc';
+import { deleteRecording, listRecordings } from '../api/recordings';
+import type { MeetingRecording } from '@common/types/meetingRecording';
+import { useRecordingPolling } from '../hooks/useRecordingPolling';
 import RecorderPanel from '../components/RecorderPanel';
 import RecordingList from '../components/RecordingList';
 import { useMeetingRecorder } from '../hooks/useMeetingRecorder';
@@ -37,7 +38,7 @@ const RecordingListPage: React.FC = () => {
 
   const refresh = useCallback(async () => {
     try {
-      const list = await ipcBridge.meetingRecording.list.invoke();
+      const list = await listRecordings();
       setRecordings(list);
     } catch (error) {
       console.error('Failed to load recordings', error);
@@ -51,74 +52,20 @@ const RecordingListPage: React.FC = () => {
     void refresh();
   }, [refresh]);
 
-  // Subscribe to per-chunk transcription updates so the list reflects the
-  // STT endpoint's progress without a manual refresh. We previously
-  // tracked a "first-time-finished" transition here to auto-open the
-  // transcript modal on the just-finished recording, but that UX was
-  // removed — the user opens the modal themselves via the row button
-  // when they want to read the transcript.
-  useEffect(() => {
-    const off = ipcBridge.meetingRecording.chunkTranscribed.on(({ id, chunkIndex, status, transcription, error }) => {
-      setRecordings((current) =>
-        current.map((rec) => {
-          if (rec.id !== id) return rec;
-          return {
-            ...rec,
-            chunks: rec.chunks.map((c) => {
-              if (c.index !== chunkIndex) return c;
-              // Merge only the fields the event actually carries. The
-              // payload includes `transcription` on success and `error` on
-              // failure; missing fields leave the prior chunk value intact
-              // so a partial race doesn't blank out an earlier good result.
-              return {
-                ...c,
-                status,
-                ...(transcription !== undefined ? { transcription } : {}),
-                ...(error !== undefined ? { error } : {}),
-              };
-            }),
-          };
-        })
-      );
-    });
-    return off;
+  // 转写进度：后端是后台任务，没有推送通道 —— 对还有 pending 切片的录音
+  // 轮询单条详情，拿到更新后替换列表里对应的那一条。
+  const handlePolledUpdate = useCallback((fresh: MeetingRecording) => {
+    setRecordings((current) => current.map((rec) => (rec.id === fresh.id ? fresh : rec)));
   }, []);
 
+  useRecordingPolling(recordings, handlePolledUpdate);
+
   const handleRecorded = useCallback(async () => {
-    // Pull the freshly-saved recording from disk, but keep any
-    // chunkTranscribed updates we've already applied so the row doesn't
-    // flash back to 'pending' between save and the first emit.
+    // stop() 已经触发后端写入 —— 这里重新拉一次列表，把新录音带上。
     try {
-      const list = await ipcBridge.meetingRecording.list.invoke();
-      setRecordings((current) => {
-        const byId = new Map(current.map((r) => [r.id, r]));
-        return list.map((next) => {
-          const prev = byId.get(next.id);
-          if (!prev) return next;
-          const prevByIndex = new Map(prev.chunks.map((c) => [c.index, c]));
-          return {
-            ...next,
-            chunks: next.chunks.map((c) => {
-              const prevChunk = prevByIndex.get(c.index);
-              if (!prevChunk) return c;
-              // Preserve a status that's already progressed beyond what
-              // disk reports — disk only updates after the background
-              // walker writes back, so refresh races behind the emit.
-              if ((prevChunk.status === 'transcribed' || prevChunk.status === 'failed') && c.status === 'pending') {
-                return {
-                  ...c,
-                  status: prevChunk.status,
-                  error: prevChunk.error,
-                  transcription: prevChunk.transcription,
-                };
-              }
-              return c;
-            }),
-          };
-        });
-      });
+      setRecordings(await listRecordings());
     } catch (error) {
-      console.error('Failed to refresh after record', error);
+      console.error('Failed to refresh recordings', error);
     }
   }, []);
 
@@ -127,7 +74,7 @@ const RecordingListPage: React.FC = () => {
       const previous = recordings;
       setRecordings((current) => current.filter((r) => r.id !== id));
       try {
-        await ipcBridge.meetingRecording.delete.invoke({ id });
+        await deleteRecording(id);
       } catch (error) {
         console.error('Delete failed', error);
         setRecordings(previous);

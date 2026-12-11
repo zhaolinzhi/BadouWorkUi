@@ -526,6 +526,35 @@
     "cachedRead": "Читання кешу",
     "cachedWrite": "Запис кешу"
   },
+  "subagent": {
+    "taskList": {
+      "summary": "У роботі {{running}} / {{total}}",
+      "title": "Розподіл завдань",
+      "progress": "Прогрес {{completed}} / {{total}} · {{percent}}%"
+    },
+    "status": {
+      "pending": "Очікує",
+      "in_progress": "У роботі",
+      "completed": "Завершено",
+      "deleted": "Скасовано"
+    },
+    "active": {
+      "summary": "активно: {{count}}",
+      "title": "Активні агенти",
+      "empty": "У цій розмові немає активних субагентів",
+      "state": {
+        "running": "Виконується",
+        "starting": "Запускається",
+        "queued": "У черзі",
+        "paused": "Призупинено",
+        "blocked": "Заблоковано"
+      }
+    },
+    "context": {
+      "pill": "{{used}} / {{limit}}",
+      "loading": "Завантаження використання контексту"
+    }
+  },
   "skill_generator": {
     "title": "Створити Навичку/Правило",
     "generate": "Створити",

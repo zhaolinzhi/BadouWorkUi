@@ -7,8 +7,13 @@
 import type { BrowserWindow } from 'electron';
 import { ipcBridge } from '@/common';
 import { handleExternalLoginDeepLink, isExternalLoginAction } from '@/process/auth';
+import { PROTOCOL_SCHEME } from '@/process/services/protocolClient';
 
-export const PROTOCOL_SCHEME = 'badouwork';
+// The scheme is owned by the protocol client (that is where it is registered
+// with the OS); it is re-exported here because the deep-link parsing below —
+// and everything that talks about `badouwork://` — reaches for it through this
+// module.
+export { PROTOCOL_SCHEME };
 
 /**
  * Parse a badouwork:// URL into action and params.

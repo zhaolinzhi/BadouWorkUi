@@ -133,7 +133,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
   onRunStateStale,
 }) => {
   const { t } = useTranslation();
-  const { activeSlotId, switchTab } = useTeamTabs();
+  const { activeSlotId, switchTab, assistants } = useTeamTabs();
   const { info: presetAssistantInfo } = usePresetAssistantInfo(conversation);
   const capabilitySnapshot = conversation.extra as TeamConversationCapabilitySnapshot | undefined;
   // Single source of truth for the team greeting. Each *Chat simply forwards
@@ -198,6 +198,8 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
             runView: teamRunView,
             statusText: teamWorkStatusText,
             sessionStopped: teamRunView.sessionStopped,
+            team_id,
+            nameBySlot: Object.fromEntries((assistants ?? []).map((a) => [a.slot_id, a.assistant_name])),
             onStop: buildTeamStopHandler({
               team_id,
               slot_id,

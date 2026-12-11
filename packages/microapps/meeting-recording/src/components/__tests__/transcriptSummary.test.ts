@@ -10,7 +10,6 @@ import type { MeetingRecording, RecordingChunk } from '@common/types/meetingReco
 const chunk = (overrides: Partial<RecordingChunk>): RecordingChunk => ({
   index: 0,
   durationMs: 1000,
-  audioUrl: '/tmp/x.webm',
   transcription: '',
   status: 'pending',
   ...overrides,
@@ -20,6 +19,7 @@ const rec = (chunks: RecordingChunk[]): MeetingRecording => ({
   id: 'r',
   name: 'n',
   createdAt: 0,
+  updatedAt: 0,
   mimeType: 'audio/webm',
   durationMs: chunks.reduce((s, c) => s + c.durationMs, 0),
   chunks,

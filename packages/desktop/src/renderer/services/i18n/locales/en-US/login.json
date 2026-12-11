@@ -9,6 +9,8 @@
   "rememberMe": "Remember me",
   "submit": "Sign in with AIPaSS",
   "submitting": "Opening sign-in page...",
+  "webSubmit": "Sign in",
+  "webSetupHint": "First run? The initial password is printed in the terminal that started WebUI",
   "success": "Sign-in successful! Redirecting...",
   "showPassword": "Show password",
   "hidePassword": "Hide password",

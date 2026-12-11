@@ -9,6 +9,8 @@
   "rememberMe": "로그인 상태 유지",
   "submit": "AIPaSS 로 로그인",
   "submitting": "로그인 페이지를 여는 중...",
+  "webSubmit": "로그인",
+  "webSetupHint": "최초 실행 시 WebUI를 시작한 터미널에서 초기 비밀번호를 확인하세요",
   "success": "로그인 성공! 리디렉션 중...",
   "showPassword": "비밀번호 표시",
   "hidePassword": "비밀번호 숨기기",

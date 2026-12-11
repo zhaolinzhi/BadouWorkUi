@@ -14,17 +14,14 @@ vi.mock('react-i18next', () => ({
 }));
 
 const ipcMocks = vi.hoisted(() => ({
-  readChunkMock: vi.fn(async () => ({ base64: 'AAAA', mimeType: 'audio/webm' })),
+  fetchChunkBytesMock: vi.fn(async (_id: string, _index: number) => ({
+    bytes: new Blob(['x']),
+    mimeType: 'audio/webm',
+  })),
 }));
 
-vi.mock('../../__qiankun__/ipc', () => ({
-  ipcBridge: {
-    get meetingRecording() {
-      return {
-        readChunk: { invoke: ipcMocks.readChunkMock },
-      };
-    },
-  },
+vi.mock('../../api/recordings', () => ({
+  fetchChunkBytes: (...args: unknown[]) => ipcMocks.fetchChunkBytesMock(...(args as [string, number])),
 }));
 
 import RecordingListItem from '../RecordingListItem';
@@ -33,7 +30,6 @@ import type { MeetingRecording, RecordingChunk } from '@common/types/meetingReco
 const chunk = (overrides: Partial<RecordingChunk>): RecordingChunk => ({
   index: 0,
   durationMs: 1000,
-  audioUrl: '/tmp/x.webm',
   transcription: '',
   status: 'pending',
   ...overrides,
@@ -43,6 +39,7 @@ const makeRecording = (chunks: RecordingChunk[]): MeetingRecording => ({
   id: 'rec-1',
   name: 'Test',
   createdAt: 0,
+  updatedAt: 0,
   mimeType: 'audio/webm',
   durationMs: chunks.reduce((s, c) => s + c.durationMs, 0),
   chunks,

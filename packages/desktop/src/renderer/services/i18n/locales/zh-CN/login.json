@@ -9,6 +9,8 @@
   "rememberMe": "记住我",
   "submit": "使用 AIPaSS 平台登录",
   "submitting": "正在打开登录页...",
+  "webSubmit": "登录",
+  "webSetupHint": "首次使用请在启动 WebUI 的终端查看初始密码",
   "success": "登录成功！正在跳转...",
   "showPassword": "显示密码",
   "hidePassword": "隐藏密码",

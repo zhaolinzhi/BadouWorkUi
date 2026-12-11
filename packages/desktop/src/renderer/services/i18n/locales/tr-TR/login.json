@@ -9,6 +9,8 @@
   "rememberMe": "Beni hatırla",
   "submit": "AIPaSS ile Giriş Yap",
   "submitting": "Giriş sayfası açılıyor...",
+  "webSubmit": "Giriş yap",
+  "webSetupHint": "İlk kullanımda başlangıç parolası WebUI başlatıldığı terminalde yazdırılır",
   "success": "Giriş başarılı! Yönlendiriliyor...",
   "showPassword": "Şifreyi göster",
   "hidePassword": "Şifreyi gizle",
