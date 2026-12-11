@@ -6,8 +6,7 @@
 
 import {
   assistantRuntimeKey,
-  isAionrsAssistant,
-  isInternalAionrsAssistant,
+  pickDefaultAssistantSelectionKey as commonPickDefaultAssistantSelectionKey,
   type Assistant,
 } from '@/common/types/agent/assistantTypes';
 import { configService } from '@/common/config/configService';
@@ -76,6 +75,12 @@ export function buildAssistantModelInfo(models: string[]): AcpModelInfo | null {
   return null;
 }
 
+function readPersistedGuidAssistantSelectionKey(assistants: Assistant[]): string | undefined {
+  const savedKey = configService.get('guid.lastAssistantId');
+  const enabledAssistants = assistants.filter((assistant) => assistant.enabled !== false);
+  return resolveAssistantSelectionKey(savedKey, enabledAssistants);
+}
+
 export function resolveAssistantSelectionKey(
   savedKey: string | undefined,
   assistants: Assistant[]
@@ -94,12 +99,6 @@ export function resolveAssistantSelectionKey(
   return undefined;
 }
 
-function readPersistedGuidAssistantSelectionKey(assistants: Assistant[]): string | undefined {
-  const savedKey = configService.get('guid.lastAssistantId');
-  const enabledAssistants = assistants.filter((assistant) => assistant.enabled !== false);
-  return resolveAssistantSelectionKey(savedKey, enabledAssistants);
-}
-
 function persistGuidAssistantSelectionKey(assistantId: string): void {
   void configService.set('guid.lastAssistantId', assistantId).catch((error) => {
     console.error('[Guid] Failed to persist selected assistant:', error);
@@ -107,15 +106,7 @@ function persistGuidAssistantSelectionKey(assistantId: string): void {
 }
 
 export function pickDefaultAssistantSelectionKey(assistants: Assistant[]): string | null {
-  const enabledAssistants = assistants.filter((assistant) => assistant.enabled !== false);
-  const preferred =
-    // Badou Cli — the internal aionrs runtime — is the product's own agent, so it
-    // wins over any other aionrs-backed assistant.
-    enabledAssistants.find((assistant) => isInternalAionrsAssistant(assistant)) ??
-    enabledAssistants.find((assistant) => assistant.source === 'generated' && isAionrsAssistant(assistant)) ??
-    enabledAssistants.find((assistant) => isAionrsAssistant(assistant)) ??
-    enabledAssistants[0];
-  return preferred?.id ?? null;
+  return commonPickDefaultAssistantSelectionKey(assistants);
 }
 
 type UseGuidAssistantSelectionOptions = {

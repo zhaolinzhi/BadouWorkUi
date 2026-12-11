@@ -11,6 +11,7 @@ import { CronJobIndicator } from '@/renderer/pages/cron';
 import { resolveConversationLeadingMark } from '@/renderer/pages/conversation/utils/conversationAssistantIdentity';
 import { cleanupSiderTooltips } from '@/renderer/utils/ui/siderTooltip';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
+import { AppIcon } from '@aionui/ui';
 import { Checkbox, Dropdown, Menu, Spin, Tooltip } from '@arco-design/web-react';
 import { DeleteOne, EditOne, Export, MessageOne, MoreOne, Pushpin, Robot, Timer } from '@icon-park/react';
 import ForkBranchIcon from '@renderer/components/base/ForkBranchIcon';
@@ -87,6 +88,11 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
           className={classNames('w-16px h-16px rounded-50% flex-shrink-0', composedClass)}
         />
       );
+    }
+    if (leadingMark.kind === 'brand') {
+      // The builtin agent's own logo is replaced by the shared `assistant-brand`
+      // icon; third-party agents keep their catalog logo above.
+      return <AppIcon name='assistant-brand' size={16} className={classNames('flex-shrink-0', composedClass)} />;
     }
     if (leadingMark.kind === 'assistant_fallback') {
       return (

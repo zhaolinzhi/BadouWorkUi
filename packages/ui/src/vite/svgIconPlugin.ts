@@ -74,6 +74,17 @@ const COMPONENT_QUERY = 'component';
 
 const FACTORY_EXTENSIONS = ['.tsx', '.ts'];
 
+/**
+ * 允许「写死颜色」的定制图标 —— 品牌标识这类多色资产。
+ *
+ * 「BadouWork管家」品牌标识的主形是品牌蓝、右上角那颗星是黄→青→蓝渐变 ——
+ * 颜色本身就是设计的一部分，整体改成 currentColor 会把渐变也抹平。
+ *
+ * 与 `components/__tests__/customIconSvgColor.test.ts` 的白名单是同一份约定，
+ * 两边要一起改。
+ */
+const BRAND_ICONS_WITH_OWN_COLORS = new Set(['assistant-brand']);
+
 /** 向上找工厂文件的层数上限。 */
 const FACTORY_SEARCH_DEPTH = 5;
 
@@ -141,7 +152,13 @@ export function aionuiSvgIconPlugin(options: SvgIconPluginOptions = {}): Plugin 
       const factoryImport = resolveFactoryImport(filePath, factoryFileName);
 
       const { code, warnings } = convertSvgToComponent(source, { name, factoryImport });
-      for (const warning of warnings) this.warn(warning);
+      // 品牌标识这类「颜色就是设计」的图标允许写死颜色 —— 别把它当问题反复报。
+      // 与 `customIconSvgColor.test.ts` 的白名单是同一份约定。
+      const exempt = BRAND_ICONS_WITH_OWN_COLORS.has(name);
+      for (const warning of warnings) {
+        if (exempt && warning.includes('写死了颜色')) continue;
+        this.warn(warning);
+      }
 
       return { code, map: null };
     },

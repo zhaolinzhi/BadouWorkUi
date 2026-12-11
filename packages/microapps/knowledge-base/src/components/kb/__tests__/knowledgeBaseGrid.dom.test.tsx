@@ -61,6 +61,9 @@ describe('KnowledgeBaseGrid 接入 AsyncBoundary', () => {
     expect(screen.getByTestId('empty-state')).toBeTruthy();
     expect(screen.getByTestId('empty-state-title').textContent).toBe('加载个人知识库失败');
     expect(screen.getByTestId('empty-state-description').textContent).toBe('boom');
+    // 失败态用自己的插画（书上带感叹号那张），不是空态那张
+    expect(screen.getByTestId('kb-load-failed-illustration')).toBeTruthy();
+    expect(screen.queryByTestId('kb-empty-illustration')).toBeNull();
 
     fireEvent.click(screen.getByTestId('btn-kb-retry'));
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -71,6 +74,8 @@ describe('KnowledgeBaseGrid 接入 AsyncBoundary', () => {
 
     expect(screen.getByTestId('empty-state')).toBeTruthy();
     expect(screen.getByTestId('empty-state-title').textContent).toBe('还没有个人知识库');
+    // 空态用的是默认那张插画
+    expect(screen.getByTestId('kb-empty-illustration')).toBeTruthy();
   });
 
   it('共享库为空时给出共享库的引导', () => {

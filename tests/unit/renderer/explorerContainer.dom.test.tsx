@@ -110,6 +110,35 @@ describe('ExplorerContainer data integration', () => {
     expect(screen.queryByText('Root Alpha')).not.toBeInTheDocument();
   });
 
+  it('re-polls while the detail reports zero entries, then stops once entries arrive', async () => {
+    // Real timers on purpose: SWR's polling timer chain under fake timers
+    // leaks into the rest of this file (every later test times out). The
+    // extra wall-clock seconds are the price of a truthful end-to-end poll.
+    const emptyDetail = detail([], 'p1');
+    const filledDetail = detail([entry({ pe_id: 'peA', display_name: 'Root Alpha' })], 'p1');
+    let calls = 0;
+    projectGet.mockImplementation(() => {
+      calls += 1;
+      // The brand-new project's workspace row lands in the backend a beat
+      // later than the conversation exists — the exact race this polling
+      // exists to paper over.
+      return Promise.resolve(calls < 2 ? emptyDetail : filledDetail);
+    });
+
+    renderContainer('p1');
+    // Initial fetch returns an empty detail; the 1s poll re-fetches and the
+    // second response carries the workspace entry → the root renders.
+    await screen.findByText('Root Alpha', {}, { timeout: 5000 });
+    expect(projectGet.mock.calls.length).toBeGreaterThanOrEqual(2);
+
+    // Polling stops once entries exist (refreshInterval → 0): the call count
+    // settles instead of climbing.
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    const settled = projectGet.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    expect(projectGet.mock.calls.length).toBe(settled);
+  }, 15000);
+
   it('greys and caution-marks a root whose folder is unreachable (runtime_status != available)', async () => {
     projectGet.mockResolvedValue(
       detail([entry({ pe_id: 'peA', display_name: 'Broken Root', runtime_status: 'missing' })])

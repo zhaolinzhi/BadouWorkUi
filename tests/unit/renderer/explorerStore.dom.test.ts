@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DirRef, Entry, PeKey, TreeNode } from '@/renderer/pages/conversation/explorer/explorerModel';
 import { peKey, refToKey } from '@/renderer/pages/conversation/explorer/explorerModel';
@@ -445,6 +445,45 @@ describe('collapse while subscribe is in flight (runReconcile .then guard)', () 
 });
 
 describe('subscribe rejection (offline) path', () => {
+  it('warns loudly when reconcile runs with no monitor port wired', async () => {
+    // No configureExplorerStore() — port stays null after resetExplorerStore().
+    // This is the "tree never populates and nothing says why" black hole; the
+    // warn is what makes it diagnosable from the logs.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      openProject('proj1', roots);
+      await flush();
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('[explorer] reconcile skipped: monitor port not wired')
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('warns when a rejected subscribe is rolled back', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const rejecting: MonitorPort = {
+      subscribe: async () => {
+        throw new Error('offline');
+      },
+      unsubscribe: () => {},
+    };
+    try {
+      configureExplorerStore(rejecting);
+      openProject('proj1', roots);
+      await flush();
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('[explorer] subscribe failed'),
+        expect.objectContaining({ message: 'offline' })
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('rolls a rejected subscribe back out of current so it is not stranded as falsely-declared', async () => {
     const rejecting: MonitorPort = {
       subscribe: async () => {

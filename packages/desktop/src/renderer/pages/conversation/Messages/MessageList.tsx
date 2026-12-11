@@ -13,6 +13,7 @@ import { getChatSurfaceWidthClass } from '@/renderer/pages/conversation/utils/ch
 import { iconColors } from '@/renderer/styles/colors';
 import { CHAT_MESSAGE_JUMP_EVENT, type ChatMessageJumpDetail } from '@/renderer/utils/chat/chatMinimapEvents';
 import { collectAiCopyRows, type TurnCopyItem } from '@/renderer/utils/chat/turnCopy';
+import { aionrsWriteToFileChangeInfo, extractAionrsWrittenFile } from '@/renderer/utils/file/aionrsWriteFile';
 import { Image } from '@arco-design/web-react';
 import { Down } from '@icon-park/react';
 import { PerfProfiler } from '@/renderer/utils/perf';
@@ -21,6 +22,7 @@ import MessageQuestion from './MessageQuestion';
 import MessagePermission from './components/MessagePermission';
 import MessageAcpTerminalOutput from '@renderer/pages/conversation/Messages/acp/MessageAcpTerminalOutput';
 import MessageAcpToolCall from '@renderer/pages/conversation/Messages/acp/MessageAcpToolCall';
+import { GeneratedFilesContext } from './generatedFilesContext';
 import classNames from 'classnames';
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -50,7 +52,7 @@ import MessageSkillSuggest from './components/MessageSkillSuggest';
 import MessageText from './components/MessageText';
 import MessageThinking from './components/MessageThinking';
 import type { WriteFileResult } from './types';
-import { useAutoScroll } from './useAutoScroll';
+import { useAutoScroll } from '@aionui/ui';
 import SelectionReplyButton from './components/SelectionReplyButton';
 
 type IMessageVO =
@@ -469,6 +471,16 @@ const MessageListInner: React.FC<{ className?: string; emptySlot?: React.ReactNo
           pushStandaloneMessage(message);
           continue;
         }
+        // The aionrs engine's `Write` tool carries the file on the message
+        // itself (args.file_path + args.content, no result_display/diff).
+        // Route it into the file-card pipeline like WriteFile so the user
+        // gets a clickable card in the chat instead of a line buried in the
+        // collapsed "View Steps" list.
+        const written = extractAionrsWrittenFile(message);
+        if (written) {
+          pushFileDiffChanges(aionrsWriteToFileChangeInfo(written), message.id, message.created_at ?? 0);
+          continue;
+        }
         pushToolList(message);
         continue;
       }
@@ -491,6 +503,39 @@ const MessageListInner: React.FC<{ className?: string; emptySlot?: React.ReactNo
       (a, b) => getProcessedItemCreatedAt(a) - getProcessedItemCreatedAt(b)
     );
   }, [artifacts, list]);
+
+  // Files the assistant actually wrote in this conversation, keyed by their
+  // lower-cased base name. The assistant often reports a file by name only
+  // ("文件路径：`aioncore-notes.md`"), which cannot be resolved to a path on its
+  // own — but the tool messages carry the real path, so a bare name that
+  // matches a written file can become a link to its true location.
+  const generatedFiles = useMemo(() => {
+    const map = new Map<string, string>();
+    const add = (path: unknown): void => {
+      if (typeof path !== 'string' || !path) return;
+      const base = path.split(/[\\/]/).pop();
+      if (base) map.set(base.toLowerCase(), path);
+    };
+    for (const message of list) {
+      if (message.type === 'tool_call') {
+        const { name, args } = message.content ?? {};
+        // The aionrs engine's file tools both carry the target on args.
+        if ((name === 'Write' || name === 'Edit') && args) add(args.file_path);
+      } else if (message.type === 'tool_group') {
+        for (const item of message.content ?? []) {
+          if (
+            item.name === 'WriteFile' &&
+            item.result_display &&
+            typeof item.result_display === 'object' &&
+            'file_name' in item.result_display
+          ) {
+            add(item.result_display.file_name);
+          }
+        }
+      }
+    }
+    return map;
+  }, [list]);
 
   // An AI reply can be split into several messages (thinking / multiple text /
   // tool blocks). The hover copy + timestamp row should appear once per turn,
@@ -768,54 +813,58 @@ const MessageListInner: React.FC<{ className?: string; emptySlot?: React.ReactNo
   }
 
   return (
-    <div className='relative flex-1 h-full'>
-      {/* Use PreviewGroup to wrap all messages for cross-message image preview */}
-      <Image.PreviewGroup actionsLayout={['zoomIn', 'zoomOut', 'originalSize', 'rotateLeft', 'rotateRight']}>
-        <ImagePreviewContext.Provider value={{ inPreviewGroup: true }}>
-          <div
-            ref={setScrollerRef}
-            data-testid='message-list-scroller'
-            // Break out of the parent's 20px horizontal padding so the scrollbar hugs the
-            // window edge, while re-applying that padding inside to keep message content inset.
-            className='flex-1 h-full overflow-y-auto pb-10px box-border -mx-20px px-20px'
-            style={{ overflowAnchor: 'none' }}
-            onPointerDown={handlePointerDown}
-            onScroll={handleMessageListScroll}
-            onWheel={handleWheel}
-          >
-            <div ref={setContentRef} data-testid='message-list-content' style={{ overflowAnchor: 'none' }}>
-              <div className='h-10px' />
-              {processedList.map((item, index) => (
-                <React.Fragment key={getProcessedItemAnchorId(item) || index}>{renderItem(index, item)}</React.Fragment>
-              ))}
-              <div className='h-20px' />
-            </div>
-          </div>
-        </ImagePreviewContext.Provider>
-      </Image.PreviewGroup>
-
-      {showScrollButton && (
-        <>
-          {/* Gradient mask */}
-          <div className='absolute bottom-0 left-0 right-0 h-100px pointer-events-none' />
-          {/* Scroll button */}
-          <div className='absolute bottom-20px left-50% transform -translate-x-50% z-100'>
+    <GeneratedFilesContext.Provider value={generatedFiles}>
+      <div className='relative flex-1 h-full'>
+        {/* Use PreviewGroup to wrap all messages for cross-message image preview */}
+        <Image.PreviewGroup actionsLayout={['zoomIn', 'zoomOut', 'originalSize', 'rotateLeft', 'rotateRight']}>
+          <ImagePreviewContext.Provider value={{ inPreviewGroup: true }}>
             <div
-              className='flex items-center justify-center w-40px h-40px rd-full bg-base shadow-lg cursor-pointer hover:bg-1 transition-all hover:scale-110 border-1 border-solid border-3'
-              onClick={handleScrollButtonClick}
-              title={t('messages.scrollToBottom')}
-              style={{ lineHeight: 0 }}
+              ref={setScrollerRef}
+              data-testid='message-list-scroller'
+              // Break out of the parent's 20px horizontal padding so the scrollbar hugs the
+              // window edge, while re-applying that padding inside to keep message content inset.
+              className='flex-1 h-full overflow-y-auto pb-10px box-border -mx-20px px-20px'
+              style={{ overflowAnchor: 'none' }}
+              onPointerDown={handlePointerDown}
+              onScroll={handleMessageListScroll}
+              onWheel={handleWheel}
             >
-              <Down theme='filled' size='20' fill={iconColors.secondary} style={{ display: 'block' }} />
+              <div ref={setContentRef} data-testid='message-list-content' style={{ overflowAnchor: 'none' }}>
+                <div className='h-10px' />
+                {processedList.map((item, index) => (
+                  <React.Fragment key={getProcessedItemAnchorId(item) || index}>
+                    {renderItem(index, item)}
+                  </React.Fragment>
+                ))}
+                <div className='h-20px' />
+              </div>
             </div>
-          </div>
-        </>
-      )}
+          </ImagePreviewContext.Provider>
+        </Image.PreviewGroup>
 
-      <SelectionReplyButton messages={list} />
+        {showScrollButton && (
+          <>
+            {/* Gradient mask */}
+            <div className='absolute bottom-0 left-0 right-0 h-100px pointer-events-none' />
+            {/* Scroll button */}
+            <div className='absolute bottom-20px left-50% transform -translate-x-50% z-100'>
+              <div
+                className='flex items-center justify-center w-40px h-40px rd-full bg-base shadow-lg cursor-pointer hover:bg-1 transition-all hover:scale-110 border-1 border-solid border-3'
+                onClick={handleScrollButtonClick}
+                title={t('messages.scrollToBottom')}
+                style={{ lineHeight: 0 }}
+              >
+                <Down theme='filled' size='20' fill={iconColors.secondary} style={{ display: 'block' }} />
+              </div>
+            </div>
+          </>
+        )}
 
-      <MessageAnchorRail />
-    </div>
+        <SelectionReplyButton messages={list} />
+
+        <MessageAnchorRail />
+      </div>
+    </GeneratedFilesContext.Provider>
   );
 };
 

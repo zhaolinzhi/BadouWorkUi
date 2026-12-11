@@ -19,7 +19,12 @@ afterEach(() => {
 
 describe('uploadNoteToKnowledgeBase', () => {
   it('导出前把正文里的图片换成 data URL', async () => {
-    const fetchMock = vi.fn(async (url: string) => {
+    /*
+     * 回调要接住第二个参数（RequestInit）—— 下面要读 `call[1].body` 拿
+     * FormData。只声明 `(url: string)` 的话，调用元组类型就是 `[url: string]`，
+     * 读 `[1]` 会报「越界」。
+     */
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
       if (String(url).includes('/notes/assets/')) {
         return new Response(new Uint8Array([1, 2, 3]), {
           status: 200,

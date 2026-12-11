@@ -14,6 +14,8 @@ import ChatSlider from '@renderer/pages/conversation/components/ChatSlider.tsx';
 import { useTeamPendingPermissions } from './hooks/useTeamPendingPermissions';
 import { buildTeamRetryStartHandler } from './components/teamSendRuntime';
 import AcpModelSelector, { type AcpWarmupStatus } from '@/renderer/components/agent/AcpModelSelector';
+import ContextUsagePill from '@/renderer/components/agent/ContextUsagePill';
+import { ContextUsageProvider } from '@/renderer/hooks/context/ContextUsageContext';
 import AionrsModelSelector from '@/renderer/pages/conversation/platforms/aionrs/AionrsModelSelector';
 import { useAionrsModelSelection } from '@/renderer/pages/conversation/platforms/aionrs/useAionrsModelSelection';
 import { CronJobManager } from '@/renderer/pages/cron';
@@ -165,72 +167,79 @@ const AssistantChatSlot: React.FC<{
   // 抬头不叠身份色底（避免压低彩色名字的可读性）；成员身份仅由抬头里的“彩色名字”承担。
   // 列身体保留极淡身份色底作弱提示，不影响气泡阅读。
   return (
-    <div className='flex flex-col h-full' style={{ background: `color-mix(in srgb, ${color} 4%, var(--bg-base))` }}>
-      <div className='flex items-center justify-between gap-8px px-12px h-40px shrink-0 border-b border-solid border-[color:var(--border-base)] relative z-10 bg-1'>
-        <TeamAgentIdentity
-          assistant_name={assistant.assistant_name}
-          assistant_backend={assistant.assistant_backend}
-          icon={assistant.icon}
-          conversation_id={assistant.conversation_id}
-          isLeader={isLeader}
-          className='min-w-0'
-          nameClassName='text-13px font-600'
-          nameStyle={{ color }}
-        />
-        <div className='flex items-center gap-8px shrink-0'>
-          {conversation && <CronJobManager conversation_id={conversation.id} cron_job_id={cronJobId} />}
-          {!isMobile && assistant.conversation_id && !isAionrs && isAcpLike && (
-            <div className='min-w-0 max-w-140px [&_button]:max-w-full [&_button_span]:truncate'>
-              <AcpModelSelector
-                key={assistant.conversation_id}
-                conversation_id={assistant.conversation_id}
-                backend={assistant.assistant_backend}
-                initialModelId={initialModelId}
-                prepareSetRuntime={teamPermission?.warmupSession}
-                loadConfigOptions={teamPermission?.loadConfigOptions}
-                warmup={warmup}
-              />
-            </div>
-          )}
-          {!isMobile && isAionrs && assistant.conversation_id && (
-            <div className='min-w-0 max-w-140px [&_button]:max-w-full [&_button_span]:truncate'>
-              <AionrsHeaderModelSelector
-                key={assistant.conversation_id}
-                conversation_id={assistant.conversation_id}
-                initialModel={conversation?.model as TProviderWithModel | undefined}
-              />
-            </div>
-          )}
-          {/* 移除入口统一到顶部胶囊（team-tab-remove-*），抬头这里不再重复放 X。 */}
-          <div
-            className='shrink-0 flex items-center justify-center leading-none cursor-pointer hover:bg-[var(--fill-3)] p-4px rd-4px text-[color:var(--color-text-3)] hover:text-[color:var(--color-text-1)] transition-colors'
-            onClick={() => onToggleFullscreen?.()}
-          >
-            {isFullscreen ? <OffScreen size='16' fill='currentColor' /> : <FullScreen size='16' fill='currentColor' />}
-          </div>
-        </div>
-      </div>
-      <div className='relative flex flex-col flex-1 min-h-0'>
-        {conversation ? (
-          <TeamChatView
-            conversation={conversation as TChatConversation}
-            team_id={team_id}
-            slot_id={assistant.slot_id}
+    <ContextUsageProvider>
+      <div className='flex flex-col h-full' style={{ background: `color-mix(in srgb, ${color} 4%, var(--bg-base))` }}>
+        <div className='flex items-center justify-between gap-8px px-12px h-40px shrink-0 border-b border-solid border-[color:var(--border-base)] relative z-10 bg-1'>
+          <TeamAgentIdentity
             assistant_name={assistant.assistant_name}
             assistant_backend={assistant.assistant_backend}
-            agent_icon={assistant.icon}
+            icon={assistant.icon}
+            conversation_id={assistant.conversation_id}
             isLeader={isLeader}
-            teamRunView={teamRunView}
-            onTeamRunAck={onTeamRunAck}
-            onRunStateStale={() => onRunStateStale('pause.stale')}
+            className='min-w-0'
+            nameClassName='text-13px font-600'
+            nameStyle={{ color }}
           />
-        ) : (
-          <div className='flex flex-1 items-center justify-center'>
-            <Spin loading />
+          <div className='flex items-center gap-8px shrink-0'>
+            {conversation && <CronJobManager conversation_id={conversation.id} cron_job_id={cronJobId} />}
+            {!isMobile && assistant.conversation_id && !isAionrs && isAcpLike && (
+              <div className='min-w-0 max-w-140px [&_button]:max-w-full [&_button_span]:truncate'>
+                <AcpModelSelector
+                  key={assistant.conversation_id}
+                  conversation_id={assistant.conversation_id}
+                  backend={assistant.assistant_backend}
+                  initialModelId={initialModelId}
+                  prepareSetRuntime={teamPermission?.warmupSession}
+                  loadConfigOptions={teamPermission?.loadConfigOptions}
+                  warmup={warmup}
+                />
+              </div>
+            )}
+            {!isMobile && isAionrs && assistant.conversation_id && (
+              <div className='min-w-0 max-w-140px [&_button]:max-w-full [&_button_span]:truncate'>
+                <AionrsHeaderModelSelector
+                  key={assistant.conversation_id}
+                  conversation_id={assistant.conversation_id}
+                  initialModel={conversation?.model as TProviderWithModel | undefined}
+                />
+              </div>
+            )}
+            <ContextUsagePill />
+            {/* 移除入口统一到顶部胶囊（team-tab-remove-*），抬头这里不再重复放 X。 */}
+            <div
+              className='shrink-0 flex items-center justify-center leading-none cursor-pointer hover:bg-[var(--fill-3)] p-4px rd-4px text-[color:var(--color-text-3)] hover:text-[color:var(--color-text-1)] transition-colors'
+              onClick={() => onToggleFullscreen?.()}
+            >
+              {isFullscreen ? (
+                <OffScreen size='16' fill='currentColor' />
+              ) : (
+                <FullScreen size='16' fill='currentColor' />
+              )}
+            </div>
           </div>
-        )}
+        </div>
+        <div className='relative flex flex-col flex-1 min-h-0'>
+          {conversation ? (
+            <TeamChatView
+              conversation={conversation as TChatConversation}
+              team_id={team_id}
+              slot_id={assistant.slot_id}
+              assistant_name={assistant.assistant_name}
+              assistant_backend={assistant.assistant_backend}
+              agent_icon={assistant.icon}
+              isLeader={isLeader}
+              teamRunView={teamRunView}
+              onTeamRunAck={onTeamRunAck}
+              onRunStateStale={() => onRunStateStale('pause.stale')}
+            />
+          ) : (
+            <div className='flex flex-1 items-center justify-center'>
+              <Spin loading />
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </ContextUsageProvider>
   );
 };
 

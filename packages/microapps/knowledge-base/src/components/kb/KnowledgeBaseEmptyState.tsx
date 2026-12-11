@@ -22,11 +22,23 @@ export type KnowledgeBaseEmptyStateProps = {
   description?: React.ReactNode;
   /** 操作入口。省略时整块不渲染。 */
   action?: React.ReactNode;
+  /**
+   * 插画。省略时用默认的「空态」插画。
+   *
+   * 失败态要换成「加载失败」那张（书上带一个红色感叹号）—— 版式共用，
+   * 只是插画不同，所以做成可替换的 prop 而不是另写一个组件。
+   */
+  illustration?: React.ReactNode;
 };
 
-const KnowledgeBaseEmptyState: React.FC<KnowledgeBaseEmptyStateProps> = ({ title, description, action }) => (
+const KnowledgeBaseEmptyState: React.FC<KnowledgeBaseEmptyStateProps> = ({
+  title,
+  description,
+  action,
+  illustration,
+}) => (
   <div className={styles.empty} data-testid='empty-state'>
-    <KnowledgeBaseEmptyIllustration />
+    {illustration ?? <KnowledgeBaseEmptyIllustration />}
     <h2 className={styles.title} data-testid='empty-state-title'>
       {title}
     </h2>

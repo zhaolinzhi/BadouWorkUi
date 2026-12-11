@@ -5,42 +5,9 @@
  */
 
 /**
- * Copy text to clipboard with fallback for non-secure contexts (e.g. WebUI over HTTP).
- * Uses navigator.clipboard when available, otherwise falls back to document.execCommand('copy').
+ * 兼容转发 —— 实现已下沉到共享层 `@aionui/ui`（`copyTextToClipboard`），
+ * 微应用不能 import `@renderer`，桌面端沿用旧名字 `copyText` 即可，
+ * 调用点（SendBox / CodeBlock / MermaidBlock / LocalFileLink /
+ * useConversationExport …）不用改，逻辑只有一份。
  */
-export const copyText = async (text: string): Promise<void> => {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    throw new Error('copyText requires a browser environment');
-  }
-
-  if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-
-  // Fallback for non-secure contexts (WebUI over HTTP)
-  const previousActiveElement = document.activeElement as HTMLElement | null;
-  const textArea = document.createElement('textarea');
-  textArea.value = text;
-  textArea.style.position = 'fixed';
-  textArea.style.left = '-9999px';
-  textArea.style.top = '-9999px';
-  document.body.appendChild(textArea);
-  textArea.focus();
-  textArea.select();
-  try {
-    const success = document.execCommand('copy');
-    if (!success) {
-      throw new Error('execCommand copy returned false');
-    }
-  } finally {
-    document.body.removeChild(textArea);
-    if (
-      previousActiveElement &&
-      typeof previousActiveElement.focus === 'function' &&
-      document.contains(previousActiveElement)
-    ) {
-      previousActiveElement.focus();
-    }
-  }
-};
+export { copyTextToClipboard as copyText } from '@aionui/ui';

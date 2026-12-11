@@ -53,6 +53,15 @@ export type ConversationLeadingMark =
       label: string;
     }
   | {
+      /**
+       * 品牌标识 —— 仅内置 agent（Badou Cli，`aionrs` 运行时）。
+       * 它自带的 badoucli.svg 是旧视觉，侧栏改画共享层的 `assistant-brand` 图标；
+       * Claude 等第三方 agent 仍展示各自下发的 logo（`image`）。
+       */
+      kind: 'brand';
+      label: string;
+    }
+  | {
       kind: 'fallback';
       label: string;
     }
@@ -60,6 +69,15 @@ export type ConversationLeadingMark =
       kind: 'assistant_fallback';
       label: string;
     };
+
+/**
+ * 内置 agent 的运行时标识 —— 会话的 assistant/backend 落在这个 key 上时，
+ * 图标位画 `assistant-brand`（见 {@link ConversationLeadingMark} 的 `brand`）。
+ */
+const BUILTIN_BRAND_BACKEND = 'aionrs';
+
+const isBuiltinBrandBackend = (backend: string | undefined | null): boolean =>
+  backend?.trim().toLowerCase() === BUILTIN_BRAND_BACKEND;
 
 export function resolveConversationLeadingMark(
   conversation: TChatConversation,
@@ -74,17 +92,24 @@ export function resolveConversationLeadingMark(
       };
     }
 
-    return assistantInfo.isEmoji
-      ? {
-          kind: 'emoji',
-          value: assistantInfo.logo,
-          label: assistantInfo.name,
-        }
-      : {
-          kind: 'image',
-          value: assistantInfo.logo,
-          label: assistantInfo.name,
-        };
+    if (assistantInfo.isEmoji) {
+      return {
+        kind: 'emoji',
+        value: assistantInfo.logo,
+        label: assistantInfo.name,
+      };
+    }
+    if (isBuiltinBrandBackend(assistantInfo.backend)) {
+      return {
+        kind: 'brand',
+        label: assistantInfo.name,
+      };
+    }
+    return {
+      kind: 'image',
+      value: assistantInfo.logo,
+      label: assistantInfo.name,
+    };
   }
 
   if (conversation.assistant) {
@@ -98,6 +123,12 @@ export function resolveConversationLeadingMark(
       };
     }
     if (assistantAvatar.kind === 'image') {
+      if (isBuiltinBrandBackend(conversation.assistant.backend)) {
+        return {
+          kind: 'brand',
+          label: assistantLabel,
+        };
+      }
       return {
         kind: 'image',
         value: assistantAvatar.value,
@@ -114,6 +145,12 @@ export function resolveConversationLeadingMark(
   const backendKey = resolveConversationBackend(conversation)?.trim() || 'agent';
   const logo = resolveAgentLogo(logos, { backend: backendKey });
   if (logo) {
+    if (isBuiltinBrandBackend(backendKey)) {
+      return {
+        kind: 'brand',
+        label: backendKey,
+      };
+    }
     return {
       kind: 'image',
       value: logo,

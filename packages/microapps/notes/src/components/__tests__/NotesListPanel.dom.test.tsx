@@ -16,6 +16,8 @@
  *   3. 「收藏」筛选只留 `star` 为真的条目。
  *   4. 底部状态行给出笔记总数,新建按钮把事件抛给上层。
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -127,6 +129,7 @@ describe('笔记列表面板', () => {
 
   it('分组不再把笔记嵌套进去 —— 分组区只是单列,列表仍是平铺的', () => {
     renderPanel();
+    openGroupMenu();
 
     // 分组区列出了这个分组,但它不把笔记收进自己底下 —— 笔记仍在上面的平铺列表里。
     const groupRow = screen.getByTestId('notes-notebook-nb-1');
@@ -227,43 +230,40 @@ describe('笔记列表面板', () => {
   });
 });
 
-describe('笔记列表下方的分组区', () => {
-  it('标题是「笔记分组」,而且能收起来', () => {
+/** 打开头部的分组选择下拉 —— 分组功能现在收在这里面。 */
+const openGroupMenu = () => {
+  fireEvent.click(screen.getByTestId('notes-group-trigger'));
+};
+
+describe('头部的分组选择器', () => {
+  it('标题「笔记」本身就是分组选择器', () => {
     renderPanel();
 
-    const toggle = screen.getByTestId('notes-groups-toggle');
-    const collapse = screen.getByTestId('notes-groups-collapse');
-    expect(toggle.textContent).toContain('Note Groups');
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(collapse.getAttribute('aria-hidden')).toBe('false');
-
-    // 收起 = 分组列表藏起来(内容留在 DOM 里做动画,但对读屏 / 键盘不可见)
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(collapse.getAttribute('aria-hidden')).toBe('true');
-    // 标题还在
-    expect(screen.getByText('Note Groups')).toBeTruthy();
-
-    // 再点一次展开回来
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(collapse.getAttribute('aria-hidden')).toBe('false');
+    // 没有选中分组时，标题还是「笔记」。
+    const trigger = screen.getByTestId('notes-group-trigger');
+    expect(trigger).toBeTruthy();
+    expect(screen.getByTestId('notes-group-trigger-label').textContent).toBe('Notes');
   });
 
-  it('收起的时候点「+」新建分组,会自动展开', () => {
+  it('列表下方不再有「笔记分组」区', () => {
     renderPanel();
 
-    fireEvent.click(screen.getByTestId('notes-groups-toggle'));
-    expect(screen.getByTestId('notes-groups-collapse').getAttribute('aria-hidden')).toBe('true');
+    // 分组功能收进头部下拉了 —— 底部那块整块去掉。
+    expect(screen.queryByTestId('notes-groups-toggle')).toBeNull();
+    expect(screen.queryByText('Note Groups')).toBeNull();
+  });
+
+  it('下拉里能新建分组(行内输入)', () => {
+    renderPanel();
+    openGroupMenu();
 
     fireEvent.click(screen.getByTestId('notes-create-notebook'));
-    expect(screen.getByTestId('notes-groups-toggle').getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByTestId('notes-groups-collapse').getAttribute('aria-hidden')).toBe('false');
     expect(screen.getByTestId('notes-notebook-name-input')).toBeTruthy();
   });
 
   it('列出全部分组和每组的笔记数', () => {
     renderPanel();
+    openGroupMenu();
 
     expect(screen.getByText('工作笔记')).toBeTruthy();
     expect(screen.getByText('灵感收集')).toBeTruthy();
@@ -274,6 +274,7 @@ describe('笔记列表下方的分组区', () => {
 
   it('点分组行只留这一组的笔记,再点一次取消筛选', () => {
     renderPanel();
+    openGroupMenu();
 
     fireEvent.click(screen.getByTestId('notes-notebook-nb-2'));
     expect(screen.queryByText('竞品体验观察')).toBeNull();
@@ -284,6 +285,7 @@ describe('笔记列表下方的分组区', () => {
 
   it('选中的分组行上有「✕」,点它取消筛选', () => {
     renderPanel();
+    openGroupMenu();
 
     // 没选中的分组上没有「✕」
     expect(screen.queryByTestId('notes-notebook-clear-nb-1')).toBeNull();
@@ -299,6 +301,7 @@ describe('笔记列表下方的分组区', () => {
 
   it('「✕」紧跟在分组名后面,不在行尾', () => {
     renderPanel();
+    openGroupMenu();
 
     fireEvent.click(screen.getByTestId('notes-notebook-nb-1'));
     const row = screen.getByTestId('notes-notebook-nb-1').parentElement;
@@ -311,20 +314,34 @@ describe('笔记列表下方的分组区', () => {
     expect(clearIndex).toBeLessThan(countIndex);
   });
 
-  it('顶部「全部」同时清掉分组筛选', () => {
+  it('下拉里的「全部」清掉分组筛选', () => {
     renderPanel();
+    openGroupMenu();
+
+    fireEvent.click(screen.getByTestId('notes-notebook-nb-2'));
+    expect(screen.queryByText('竞品体验观察')).toBeNull();
+
+    // 下拉里的「全部」—— 把分组筛选也一起清掉。
+    openGroupMenu();
+    fireEvent.click(screen.getByTestId('notes-group-all'));
+    expect(screen.getByText('竞品体验观察')).toBeTruthy();
+  });
+
+  it('顶部筛选行的「全部」也清掉分组筛选', () => {
+    renderPanel();
+    openGroupMenu();
 
     fireEvent.click(screen.getByTestId('notes-notebook-nb-2'));
     expect(screen.queryByText('竞品体验观察')).toBeNull();
 
     fireEvent.click(screen.getByTestId('notes-filter-all'));
-    expect(screen.queryByTestId('notes-notebook-clear-nb-2')).toBeNull();
     expect(screen.getByText('竞品体验观察')).toBeTruthy();
   });
 
   it('「+」新建分组:行内输入,回车提交', () => {
     const onCreateNotebook = vi.fn();
     renderPanel({ onCreateNotebook });
+    openGroupMenu();
 
     fireEvent.click(screen.getByTestId('notes-create-notebook'));
     const input = screen.getByTestId('notes-notebook-name-input');
@@ -338,6 +355,7 @@ describe('笔记列表下方的分组区', () => {
   it('「⋯」里能重命名分组', () => {
     const onRenameNotebook = vi.fn();
     renderPanel({ onRenameNotebook });
+    openGroupMenu();
 
     fireEvent.click(screen.getByTestId('notes-notebook-menu-nb-1'));
     fireEvent.click(screen.getByText('Rename'));
@@ -351,6 +369,7 @@ describe('笔记列表下方的分组区', () => {
   it('「⋯」里能删分组,删之前要二次确认', () => {
     const onDeleteNotebook = vi.fn();
     renderPanel({ onDeleteNotebook });
+    openGroupMenu();
 
     fireEvent.click(screen.getByTestId('notes-notebook-menu-nb-1'));
     fireEvent.click(screen.getByText('Delete group'));
@@ -363,7 +382,42 @@ describe('笔记列表下方的分组区', () => {
 
   it('一个分组都没有时给个空提示', () => {
     renderPanel({ notebooks: [] });
+    openGroupMenu();
 
     expect(screen.getByText('No groups yet')).toBeTruthy();
+  });
+
+  it('各行的笔记数对齐 —— 「全部」行要给「⋯」按钮留同样的位置', () => {
+    renderPanel();
+    openGroupMenu();
+
+    /*
+     * 「⋯」按钮平时透明但**一直占位** —— 「全部」行没有它，它的计数就会比
+     * 分组行的计数偏右（活跃态的数字对不齐）。
+     *
+     * jsdom 没有布局（量 rect 恒为 0，断言会变成空断言），所以这里查结构：
+     * 「全部」行里必须有一个占位元素，且占位宽度与「⋯」按钮一致。
+     */
+    const allRow = screen.getByTestId('notes-group-all').parentElement;
+    const spacer = allRow?.querySelector('[class*="groupRowMenuSpacer"]');
+    expect(spacer).toBeTruthy();
+
+    // 宽度一致 —— 从样式表里读（CSS Module 的类名带 hash，按名字匹配）。
+    const css = fs
+      .readFileSync(path.resolve(__dirname, '../NotesListPanel.module.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const widthOf = (selector: string): string | undefined =>
+      // 注意：模板字符串里反斜杠要双写 —— `\s` 才是正则的 \s（单写会被吃掉）。
+      new RegExp(`${selector}\\s*\\{[^}]*flex:\\s*0 0 (\\d+)px`).exec(css)?.[1];
+    expect(widthOf('.groupRowMenuSpacer')).toBe(widthOf('.groupRowMenu'));
+    expect(widthOf('.groupRowMenuSpacer')).toBeDefined();
+  });
+
+  it('选中分组后,标题变成该分组名', () => {
+    renderPanel();
+    openGroupMenu();
+
+    fireEvent.click(screen.getByTestId('notes-notebook-nb-1'));
+    expect(screen.getByTestId('notes-group-trigger-label').textContent).toBe('工作笔记');
   });
 });

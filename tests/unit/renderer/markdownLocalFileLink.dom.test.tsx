@@ -38,26 +38,34 @@ vi.mock('@/renderer/utils/ui/clipboard', () => ({
   copyText: copyTextMock,
 }));
 
-vi.mock('@arco-design/web-react', () => ({
-  Button: ({
-    children,
-    icon,
-    ...props
-  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon?: React.ReactNode }) => (
-    <button type='button' {...props}>
-      {icon}
-      {children}
-    </button>
-  ),
-  Message: {
-    error: vi.fn(),
-  },
-  Tooltip: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-}));
+vi.mock('@arco-design/web-react', async (importOriginal) => {
+  // Markdown 组件现在经 `@aionui/ui` 引入共享层（ConfirmModal / MoreMenu 等），
+  // 这里的桩只覆盖本测试关心的三个 API，其余用真实实现兜底。
+  const actual = await importOriginal<typeof import('@arco-design/web-react')>();
+  return {
+    ...actual,
+    Button: ({
+      children,
+      icon,
+      ...props
+    }: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon?: React.ReactNode }) => (
+      <button type='button' {...props}>
+        {icon}
+        {children}
+      </button>
+    ),
+    Message: {
+      error: vi.fn(),
+    },
+    Tooltip: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  };
+});
 
-vi.mock('@icon-park/react', () => ({
-  Copy: () => <span data-testid='copy-icon' />,
-}));
+vi.mock('@icon-park/react', async (importOriginal) => {
+  // 同上 —— 共享层会引入其余 icon-park 图标，不能只留 Copy 一个导出。
+  const actual = await importOriginal<typeof import('@icon-park/react')>();
+  return { ...actual, Copy: () => <span data-testid='copy-icon' /> };
+});
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({

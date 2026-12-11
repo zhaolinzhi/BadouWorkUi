@@ -8,7 +8,7 @@ import type { UIEvent } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TMessage } from '@/common/chat/chatLib';
-import { useAutoScroll } from '@/renderer/pages/conversation/Messages/useAutoScroll';
+import { useAutoScroll } from '@aionui/ui';
 
 let resizeObserverCallback: ResizeObserverCallback | null = null;
 

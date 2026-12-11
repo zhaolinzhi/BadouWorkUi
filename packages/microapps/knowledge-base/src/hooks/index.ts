@@ -12,3 +12,5 @@ export { useKnowledgeBaseCreate } from './useKnowledgeBaseCreate';
 export { useKnowledgeBaseUpload } from './useKnowledgeBaseUpload';
 export { useKnowledgeBaseDocumentDelete } from './useKnowledgeBaseDocumentDelete';
 export { useKnowledgeBaseDocumentReparse } from './useKnowledgeBaseDocumentReparse';
+export { useKbConversation } from './useKbConversation';
+export type { UseKbConversationOptions, UseKbConversationResult } from './useKbConversation';

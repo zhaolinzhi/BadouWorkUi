@@ -85,6 +85,9 @@ if (isQiankunHost()) {
         // 只在 dev 装:生产产物由宿主提供真 bridge,脱离宿主直接打开时宁可报错,
         // 也不要拿假数据糊弄人(见 `__qiankun__/standaloneMock.ts` 的注释)。
         installStandaloneMockBridge();
+        // 问知识库页走 `ipcBridge.conversation.sendMessage` + `responseStream`,
+        // 不再直连后端 —— 假回答由 standaloneMock 里的 conversation 桥直接产出,
+        // 这里不需要再拦 fetch。
 
         // shell 提供的样式(Arco 基础样式 + 主题变量 + 主题覆盖)在独立运行时
         // 全部缺席,页面就是一堆没上妆的 HTML。这里把它们补上。

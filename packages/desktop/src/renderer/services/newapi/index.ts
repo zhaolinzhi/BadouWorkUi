@@ -1,1 +1,1 @@
-export { runNewapiPostLogin } from './postLoginBootstrap';
+export { applyNewapiProvider, prepareNewapiCredentials } from './postLoginBootstrap';

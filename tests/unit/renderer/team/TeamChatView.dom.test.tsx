@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TeamAssistant } from '@/common/types/team/teamTypes';
 
 const usePresetAssistantInfoMock = vi.fn();
 const acpChatMock = vi.fn(() => <div data-testid='mock-acp-chat' />);
@@ -32,7 +33,8 @@ vi.mock('@/renderer/pages/conversation/platforms/legacy/LegacyReadOnlyConversati
 }));
 
 const switchTabMock = vi.fn();
-const teamTabsState = { activeSlotId: 'slot-a', switchTab: switchTabMock };
+// `assistants` names the team members for the "active agents" indicator.
+const teamTabsState = { activeSlotId: 'slot-a', switchTab: switchTabMock, assistants: [] as TeamAssistant[] };
 vi.mock('@/renderer/pages/team/hooks/TeamTabsContext', () => ({
   useTeamTabs: () => teamTabsState,
 }));

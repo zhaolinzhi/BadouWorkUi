@@ -21,7 +21,8 @@
     "no_token": "Please sign in first",
     "http": "Server error: {message}",
     "http_bad_content_type": "Server returned an unexpected content type",
-    "send_failed": "Failed to send request"
+    "send_failed": "Failed to send request",
+    "mcp_unavailable": "Bilgi tabanı arama servisi kullanılamıyor. Lütfen daha sonra tekrar deneyin."
   },
   "empty": "Start by asking a question to get an answer grounded in the knowledge base."
 }

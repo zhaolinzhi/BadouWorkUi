@@ -30,13 +30,14 @@ describe('flavor-conditional URLs in api/config.ts', () => {
 
   it('EXTERNAL_LOGIN_FLAG identifies the app to AIPaaS as badouwork', () => {
     // The `from` value doubles as the deep-link scheme AIPaaS redirects to,
-    // so it must stay in sync with PROTOCOL_SCHEME in process/utils/deepLink.ts.
+    // so it must stay in sync with PROTOCOL_SCHEME in
+    // process/services/protocolClient.ts.
     expect(EXTERNAL_LOGIN_FLAG).toBe('from=badouwork');
   });
 
   it('getExternalLoginUrl composes the base with the from flag', () => {
     expect(getExternalLoginUrl()).toBe(`${EXTERNAL_LOGIN_URL_BASE}?${EXTERNAL_LOGIN_FLAG}`);
-//    expect(getExternalLoginUrl()).toBe(`${EXTERNAL_LOGIN_URL_BASE}?from=badouwork`);
+    //    expect(getExternalLoginUrl()).toBe(`${EXTERNAL_LOGIN_URL_BASE}?from=badouwork`);
   });
 
   it('enterprise and public values are distinct', () => {

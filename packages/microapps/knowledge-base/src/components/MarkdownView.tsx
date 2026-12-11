@@ -33,9 +33,15 @@ export type MarkdownViewProps = {
    * 这里保留同名同义 —— 代码块本就不渲染复制按钮,无需处理。
    */
   hiddenCodeCopyButton?: boolean;
+  /**
+   * 排版变体:
+   * - `default` —— 知识库描述预览(13px/22px)
+   * - `chat`    —— 问答气泡正文(14px/20px,颜色跟气泡一致)
+   */
+  variant?: 'default' | 'chat';
 };
 
-const MarkdownView: React.FC<MarkdownViewProps> = ({ children }) => {
+const MarkdownView: React.FC<MarkdownViewProps> = ({ children, variant = 'default' }) => {
   const components = useMemo(
     () => ({
       a: ({ children: linkChildren, ...rest }: { children?: React.ReactNode }) => (
@@ -48,7 +54,7 @@ const MarkdownView: React.FC<MarkdownViewProps> = ({ children }) => {
   );
 
   return (
-    <div className={styles.kbMarkdown}>
+    <div className={`${styles.kbMarkdown} ${variant === 'chat' ? styles.chat : ''}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkBreaks, remarkMath]}
         rehypePlugins={[rehypeRaw, rehypeKatex]}

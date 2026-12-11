@@ -131,7 +131,9 @@ export const useKnowledgeBaseList = () => {
       try {
         data = JSON.parse(text) as ListEnvelope<TRow>;
       } catch (parseError) {
-        throw new Error(parseError instanceof Error ? parseError.message : 'Invalid JSON response');
+        throw new Error(parseError instanceof Error ? parseError.message : 'Invalid JSON response', {
+          cause: parseError,
+        });
       }
       const rows = Array.isArray(data?.Rows) ? data.Rows : [];
       setItems(rows.map(map));

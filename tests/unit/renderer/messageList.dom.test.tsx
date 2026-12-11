@@ -35,7 +35,8 @@ vi.mock('react-router-dom', () => ({
   }),
 }));
 
-vi.mock('@arco-design/web-react', () => ({
+vi.mock('@arco-design/web-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@arco-design/web-react')>()),
   Image: {
     PreviewGroup: ({ children }: PropsWithChildren) => <>{children}</>,
   },
@@ -54,22 +55,12 @@ vi.mock('@/renderer/pages/conversation/runtime/useConversationRuntimeView', () =
   useConversationRuntimeView: () => ({ isProcessing: mockIsProcessing }),
 }));
 
-vi.mock('@/renderer/pages/conversation/Messages/artifacts', () => ({
-  useConversationArtifacts: () => [],
-}));
+// Stable empty array: a fresh `[]` per render would re-run the processedList
+// memo on every extra render triggered by the (real) useAutoScroll hook.
+const mockArtifacts: unknown[] = [];
 
-vi.mock('@/renderer/pages/conversation/Messages/useAutoScroll', () => ({
-  useAutoScroll: () => ({
-    handleScrollerRef: () => {},
-    handleContentRef: () => {},
-    handleScroll: () => {},
-    handleWheel: () => {},
-    handlePointerDown: () => {},
-    showScrollButton: false,
-    scrollToBottom: () => {},
-    scrollElementIntoView: () => {},
-    hideScrollButton: () => {},
-  }),
+vi.mock('@/renderer/pages/conversation/Messages/artifacts', () => ({
+  useConversationArtifacts: () => mockArtifacts,
 }));
 
 vi.mock('@/renderer/pages/conversation/Messages/components/MessageText', () => ({
@@ -156,7 +147,8 @@ vi.mock('@/renderer/pages/conversation/Messages/components/SelectionReplyButton'
   default: () => null,
 }));
 
-vi.mock('@icon-park/react', () => ({
+vi.mock('@icon-park/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@icon-park/react')>()),
   Down: () => <span>down</span>,
 }));
 
@@ -226,6 +218,21 @@ function createToolGroup(content: IMessageToolGroup['content'], id = 'tool-group
     position: 'left',
     content,
     created_at: 2,
+  };
+}
+
+function createToolCall(
+  args: Record<string, unknown>,
+  { name = 'Write', id = 'tool-call-1' }: { name?: string; id?: string } = {}
+): IMessageToolCall {
+  return {
+    id,
+    msg_id: id,
+    conversation_id: 'conversation-1',
+    type: 'tool_call',
+    position: 'left',
+    content: { call_id: `call-${id}`, name, args, status: 'completed' },
+    created_at: 3,
   };
 }
 
@@ -603,5 +610,43 @@ describe('MessageList', () => {
     expect(screen.getByTestId('tool-summary')).toHaveTextContent(message.id);
     expect(screen.queryByTestId('file-changes')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tool-group')).not.toBeInTheDocument();
+  });
+
+  it('renders the aionrs Write tool as a file card instead of burying it in View Steps', () => {
+    const message = createToolCall({ file_path: '/ws/make_doc.py', content: 'print(1)\nprint(2)' });
+
+    render(<MessageList />, {
+      wrapper: ({ children }) => <Wrapper messages={[message]}>{children}</Wrapper>,
+    });
+
+    expect(screen.getByTestId('file-changes')).toHaveAttribute('data-file-count', '1');
+    expect(screen.queryByTestId('tool-summary')).not.toBeInTheDocument();
+  });
+
+  it('aggregates consecutive aionrs Write calls into one file card', () => {
+    const first = createToolCall({ file_path: '/ws/a.py', content: 'a\nb' }, { id: 'write-1' });
+    const second = createToolCall({ file_path: '/ws/b.py', content: 'c' }, { id: 'write-2' });
+
+    render(<MessageList />, {
+      wrapper: ({ children }) => <Wrapper messages={[first, second]}>{children}</Wrapper>,
+    });
+
+    expect(screen.getByTestId('file-changes')).toHaveAttribute('data-file-count', '2');
+    expect(screen.queryByTestId('tool-summary')).not.toBeInTheDocument();
+  });
+
+  it('splits the aionrs Write card when a non-write tool call interrupts the run', () => {
+    const first = createToolCall({ file_path: '/ws/a.py', content: 'a' }, { id: 'write-1' });
+    const exec = createToolCall({ command: 'ls' }, { name: 'ExecCommand', id: 'exec-1' });
+    const second = createToolCall({ file_path: '/ws/b.py', content: 'b' }, { id: 'write-2' });
+
+    render(<MessageList />, {
+      wrapper: ({ children }) => <Wrapper messages={[first, exec, second]}>{children}</Wrapper>,
+    });
+
+    // One standalone card before the interruption…
+    expect(screen.getAllByTestId('file-changes')).toHaveLength(2);
+    // …and the non-write tool stays in View Steps.
+    expect(screen.getByTestId('tool-summary')).toBeInTheDocument();
   });
 });

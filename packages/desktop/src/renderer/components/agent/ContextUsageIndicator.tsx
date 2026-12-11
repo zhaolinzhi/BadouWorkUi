@@ -10,6 +10,8 @@ import { useTranslation } from 'react-i18next';
 
 import type { TokenUsageCost, TokenUsageData } from '@/common/config/storage';
 
+import { RuntimeSelectorLoadingIndicator } from './RuntimeSelectorPill';
+
 interface ContextUsageIndicatorProps {
   tokenUsage: TokenUsageData | null;
   /**
@@ -18,6 +20,11 @@ interface ContextUsageIndicatorProps {
    * percentage — never a percentage against a guessed denominator.
    */
   context_limit: number;
+  /**
+   * Show a spinner instead of nothing while the usage has not arrived yet.
+   * The send box shows this while the first acp_context_usage frame is pending.
+   */
+  loading?: boolean;
   className?: string;
   size?: number;
 }
@@ -25,6 +32,7 @@ interface ContextUsageIndicatorProps {
 const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
   tokenUsage,
   context_limit,
+  loading = false,
   className = '',
   size = 20,
 }) => {
@@ -66,7 +74,17 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
   }, [tokenUsage, context_limit, hasWindow]);
 
   if (!tokenUsage) {
-    return null;
+    // No usage yet: render the spinner so the slot doesn't silently vanish and
+    // jump, but only when the caller asked for the loading state.
+    if (!loading) return null;
+    return (
+      <div
+        className={`context-usage-indicator cursor-pointer flex items-center justify-center ${className}`}
+        style={{ width: 32, height: 32 }}
+      >
+        <RuntimeSelectorLoadingIndicator />
+      </div>
+    );
   }
 
   // 计算圆环参数

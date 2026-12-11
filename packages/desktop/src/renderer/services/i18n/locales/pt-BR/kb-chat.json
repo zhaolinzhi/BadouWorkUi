@@ -21,7 +21,8 @@
     "no_token": "Please sign in first",
     "http": "Server error: {message}",
     "http_bad_content_type": "Server returned an unexpected content type",
-    "send_failed": "Failed to send request"
+    "send_failed": "Failed to send request",
+    "mcp_unavailable": "O serviço de busca da base de conhecimento está indisponível. Tente novamente mais tarde."
   },
   "empty": "Start by asking a question to get an answer grounded in the knowledge base."
 }

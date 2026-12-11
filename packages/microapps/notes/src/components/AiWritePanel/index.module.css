@@ -1,0 +1,275 @@
+/**
+ * 「AI 帮写」面板的样式 —— 对齐设计稿 BadouWork-Desktop-Handoff 的 `.notes-ai-panel`。
+ *
+ * 设计稿关键几何：
+ *   .notes-ai-panel        360px 宽、20px 内边距、12px 间距、左侧 1px 分隔线
+ *   .notes-ai-heading      32px 高，品牌标识 + 标题 + 右侧「收起」
+ *   .notes-ai-tabs         36px 高、圆角 999px、底色浅灰、内边距 2px
+ *   .notes-ai-tab          选中态白底 + 浅蓝描边 + 500 字重
+ *   .notes-ai-form         高 104px、圆角 16px、浅蓝描边、12px 内边距
+ *
+ * 颜色一律走 `--notes-*` 语义 token，明暗主题自动跟随。
+ * Arco 的 Button / Input 会注入运行时样式，同优先级下会盖掉这里的声明，
+ * 所以按钮与输入框的关键属性都带 `!important`（与 NotesListPanel.module.css 一致）。
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 360px;
+  flex: 0 0 360px;
+  min-height: 0;
+  padding: 20px;
+  box-sizing: border-box;
+  background-color: var(--notes-panel-bg);
+  border-left: 1px solid var(--notes-panel-border);
+}
+
+/* 头部：品牌标识 + 标题 + 右侧「收起」 */
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.brand {
+  flex: 0 0 auto;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 26px;
+  color: var(--notes-heading);
+}
+
+.collapseButton {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  border: 1px solid var(--notes-panel-border) !important;
+  border-radius: 8px !important;
+  background: var(--notes-panel-bg) !important;
+  color: var(--notes-heading) !important;
+  font-size: 14px !important;
+}
+
+/* 三个能力 tab 的胶囊底条 */
+.tabs {
+  display: flex;
+  gap: 8px;
+  height: 36px;
+  padding: 2px;
+  border-radius: 999px;
+  background-color: var(--notes-search-bg);
+  flex-shrink: 0;
+}
+
+.tab {
+  flex: 1 !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--notes-muted) !important;
+  font-size: 14px !important;
+}
+
+.tabActive {
+  border-color: var(--notes-brand-border) !important;
+  background-color: var(--notes-panel-bg) !important;
+  color: var(--notes-heading) !important;
+  font-weight: 500 !important;
+}
+
+/* 消息列表 —— 共享层的列表容器自带滚动，这里只给高度约束。 */
+/*
+ * 消息列表 —— 滚动容器是 `AiMessageList` 的**内层** div。
+ *
+ * 共享层 `AiMessageList` 的结构是「外层 wrapper（className 落这里）+ 内层
+ * scroller」，自动滚动的 hook（`useAutoScroll`）盯的是**内层**那个元素。
+ * 滚动能力必须落在内层身上：把 `overflow` 加在外层的话，真正滚动的是外层，
+ * 内层的 `scrollHeight` 恒等于 `clientHeight` —— hook 量到的「离底部距离」
+ * 永远是 0，`scrollToBottom` 什么也滚不动，回复再长也不会自动跟随。
+ *
+ * 与问知识库页（`KnowledgeBaseAskPage/index.module.css`）同一套写法。
+ */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.scroll > div {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--notes-panel-border) transparent;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 8px;
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--notes-heading);
+}
+
+.emptyDescription {
+  margin: 0;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--notes-search-bg);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-heading);
+}
+
+.errorDetail {
+  color: var(--notes-muted);
+}
+
+.stopped {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--notes-search-bg);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+/* 引用 chip —— 显示当前这一轮会带上的选区。 */
+.quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--notes-search-bg);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+  flex-shrink: 0;
+}
+
+/* 「已引用所选文字」标签 —— 让这个框一眼看出是什么。 */
+.quoteLabel {
+  flex: 0 0 100%;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notes-muted);
+}
+
+.quoteText {
+  flex: 1;
+  min-width: 0;
+  /* 长引用自己滚动，不把面板撑长 */
+  max-height: 60px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.quoteRemove {
+  flex: 0 0 auto !important;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  color: var(--notes-muted) !important;
+}
+
+/* 「新会话」—— 只有图标，挨着「收起」。
+   尺寸/圆角交给共享层 `IconButton`，这里只调颜色。
+   不设 margin-left:auto —— 「收起」上的 auto 外边距会把这两个按钮一起推到右边。 */
+.newSessionButton {
+  color: var(--notes-muted) !important;
+}
+
+/* 输入区 —— 网格：上 textarea、下工具条（模型选择器）+ 发送键。 */
+.composer {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  height: 104px;
+  padding: 12px;
+  border: 1px solid var(--notes-brand-border);
+  border-radius: 16px;
+  flex-shrink: 0;
+}
+
+.composer :global(.arco-textarea) {
+  box-sizing: border-box;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  padding: 4px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 14px !important;
+  line-height: 22px !important;
+  color: var(--notes-heading) !important;
+  resize: none !important;
+  overflow-y: auto !important;
+}
+
+.composerInput {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.composer :global(.ai-send-box-toolbar) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  grid-column: 1;
+  grid-row: 2;
+  height: 32px;
+  min-width: 0;
+}
+
+.composerAction {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  justify-self: end;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 50% !important;
+}

@@ -43,6 +43,10 @@ export default defineConfig({
     // CI runners (especially windows-2022) can be slow enough that dom tests
     // rendering heavy components occasionally exceed the local 10s budget.
     testTimeout: process.env.CI ? 30000 : 10000,
+    // 钩子同样要放宽:重型 dom 测试的 `beforeEach` 里会 `await import('../App')`,
+    // 测试文件一多、并行压满时 10s 不够 —— 表现为「Hook timed out in 10000ms」,
+    // 断言根本没跑到。与上面的 testTimeout 对齐到 CI 的 30s。
+    hookTimeout: 30000,
     // Use projects to run different environments (Vitest 4+)
     projects: [
       // Node environment tests (existing tests)
@@ -69,6 +73,10 @@ export default defineConfig({
             'tests/unit/**/*.dom.test.tsx',
             'packages/microapps/**/*.dom.test.ts',
             'packages/microapps/**/*.dom.test.tsx',
+            // `packages/ui/src/**/*.test.ts` 也匹配 `*.dom.test.ts` —— 不排除的话
+            // 这些需要 DOM 的用例会在 node 环境里跑，报 `document is not defined`。
+            'packages/ui/src/**/*.dom.test.ts',
+            'packages/ui/src/**/*.dom.test.tsx',
           ],
           setupFiles: ['./tests/vitest.setup.ts'],
         },

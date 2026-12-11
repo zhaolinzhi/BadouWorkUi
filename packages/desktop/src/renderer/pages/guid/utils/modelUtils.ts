@@ -5,45 +5,15 @@
  */
 
 import type { IProvider } from '@/common/config/storage';
-import { hasSpecificModelCapability } from '@/renderer/utils/model/modelCapabilities';
+import { getAvailableModels } from '@/common/utils/modelCapabilities';
 
 /**
- * Cache for provider available models to avoid repeated computation.
+ * Get all available primary models for a provider.
+ *
+ * 实现收敛到 `@/common/utils/modelCapabilities` —— 知识库微应用的模型下拉要用
+ * 同一份过滤规则（它拿不到 renderer 的模块），两边共用一份实现才不会漂移。
  */
-const available_modelsCache = new Map<string, string[]>();
-
-/**
- * Get all available primary models for a provider (with cache).
- * Filters out disabled models based on model_enabled state.
- * @param provider - Provider configuration
- * @returns Array of available primary model names
- */
-export const getAvailableModels = (provider: IProvider): string[] => {
-  // 包含 model_enabled 状态到缓存 key 中
-  const model_enabledKey = provider.model_enabled ? JSON.stringify(provider.model_enabled) : 'all-enabled';
-  const cacheKey = `${provider.id}-${(provider.models || []).join(',')}-${model_enabledKey}`;
-
-  if (available_modelsCache.has(cacheKey)) {
-    return available_modelsCache.get(cacheKey)!;
-  }
-
-  const result: string[] = [];
-  for (const modelName of provider.models || []) {
-    // 检查模型是否被禁用（默认为启用）
-    const isModelEnabled = provider.model_enabled?.[modelName] !== false;
-    if (!isModelEnabled) continue;
-
-    const functionCalling = hasSpecificModelCapability(provider, modelName, 'function_calling');
-    const excluded = hasSpecificModelCapability(provider, modelName, 'excludeFromPrimary');
-
-    if ((functionCalling === true || functionCalling === undefined) && excluded !== true) {
-      result.push(modelName);
-    }
-  }
-
-  available_modelsCache.set(cacheKey, result);
-  return result;
-};
+export { getAvailableModels };
 
 /**
  * Check if a provider has any available primary conversation models (efficient version).

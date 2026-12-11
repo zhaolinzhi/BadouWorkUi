@@ -1,20 +1,14 @@
-const KB_MCP_ID_PREFIX = 'kb-';
-const ID_BOUNDARY_RE = /\s/;
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * 知识库 id ↔ MCP server id 换算的**桌面侧转发口**。
+ *
+ * 实现收敛在共享层 `packages/ui/src/ai/kb/kbMcp.ts`（主应用与知识库微应用都要用）。
+ *
+ * 注意：产出的 `kb-<kbId>` 是**前端约定的标记 id**，后端 AionCore 不解析它 ——
+ * 后端按 `mcp_servers` 表的真实行 id 查库，`kb-` 前缀查不到行会被静默丢弃。
+ */
 
-const checkId = (raw: string): string | null => {
-  if (!raw || ID_BOUNDARY_RE.test(raw)) return null;
-  return raw;
-};
-
-export const kbIdToMcpServerId = (kbId: string): string | null => {
-  const checked = checkId(kbId);
-  if (!checked) return null;
-  return checked.startsWith(KB_MCP_ID_PREFIX) ? checked : `${KB_MCP_ID_PREFIX}${checked}`;
-};
-
-export const mcpServerIdToKbId = (serverId: string): string | null => {
-  const checked = checkId(serverId);
-  if (!checked) return null;
-  if (!checked.startsWith(KB_MCP_ID_PREFIX)) return null;
-  return checked.slice(KB_MCP_ID_PREFIX.length);
-};
+export { kbIdToMcpServerId, mcpServerIdToKbId } from '@aionui/ui';

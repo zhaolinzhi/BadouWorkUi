@@ -21,6 +21,13 @@
 }
 
 /* 空状态区域:高度由内容决定（不再固定 520px），由父容器居中。 */
+/* 加载失败插画 —— 80×80 的整图（蓝紫书本 + 红色感叹号）。 */
+.loadFailedIllustration {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+
 .emptyZone {
   display: flex;
   align-items: center;

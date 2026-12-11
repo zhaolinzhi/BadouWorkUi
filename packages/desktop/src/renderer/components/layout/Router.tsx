@@ -23,7 +23,6 @@ const ComponentsShowcase = React.lazy(() => import('@renderer/pages/TestShowcase
 const ScheduledTasksPage = React.lazy(() => import('@renderer/pages/cron/ScheduledTasksPage'));
 const TaskDetailPage = React.lazy(() => import('@renderer/pages/cron/ScheduledTasksPage/TaskDetailPage'));
 const TeamIndex = React.lazy(() => import('@renderer/pages/team'));
-const KbChatPage = React.lazy(() => import('@renderer/pages/kb-chat/KbChatPage'));
 const WorkbenchPage = React.lazy(() => import('@renderer/pages/workbench/WorkbenchPage'));
 const TaskCenterPage = React.lazy(() => import('@renderer/pages/task-center'));
 const InAppBrowserDemo = React.lazy(() => import('@renderer/pages/_dev/InAppBrowserDemo'));
@@ -111,7 +110,6 @@ const PanelRoute: React.FC<{ layout: React.ReactElement }> = ({ layout }) => {
           <Route path='/scheduled' element={withRouteFallback(ScheduledTasksPage)} />
           <Route path='/scheduled/:job_id' element={withRouteFallback(TaskDetailPage)} />
           <Route path='/knowledge-base' element={<MicroAppPlaceholder microAppName='knowledge-base' />} />
-          <Route path='/kb-chat/:kbId' element={withRouteFallback(KbChatPage)} />
           <Route path='/notes' element={<MicroAppPlaceholder microAppName='notes' />} />
           <Route path='/workbench' element={withRouteFallback(WorkbenchPage)} />
           <Route path='/task-center' element={withRouteFallback(TaskCenterPage)} />

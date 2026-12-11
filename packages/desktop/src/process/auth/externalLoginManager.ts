@@ -6,6 +6,7 @@
 
 import { shell } from 'electron';
 import { ipcBridge } from '@/common';
+import { registerProtocolClient } from '@/process/services/protocolClient';
 import { EXTERNAL_LOGIN_DEEPLINK_PATH, getExternalLoginUrl } from '@/renderer/api/config';
 
 export interface ExternalLoginLaunchResult {
@@ -56,6 +57,15 @@ export function startExternalLogin(): Promise<ExternalLoginLaunchResult> {
       resolve({ success: false, message: `Invalid URL: ${url}` });
       return;
     }
+
+    // Re-assert ownership of `badouwork://` right before the browser opens.
+    //
+    // The OS keeps one default handler per scheme. Another checkout of this
+    // repo (or the installed build) may have claimed it after this app
+    // started, and then the callback would land on that one instead of here.
+    // Registering again right before the redirect makes this app the handler
+    // the callback comes back to.
+    registerProtocolClient();
 
     shell
       .openExternal(url)

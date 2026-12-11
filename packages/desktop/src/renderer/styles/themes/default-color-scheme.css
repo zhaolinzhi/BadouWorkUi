@@ -137,6 +137,12 @@
   --kb-border: #e8ebf2; /* 卡片描边 */
   --kb-brand: #2764ff; /* 品牌蓝(主按钮、选中态文字) */
   --kb-on-brand: #ffffff; /* 品牌色按钮上的文字色 */
+  --kb-brand-gradient: linear-gradient(
+    140deg,
+    #54a1ff,
+    #2764ff
+  ); /* 圆形发送/停止键的渐变底(设计稿 .send-button/.stop-button) */
+  --kb-on-brand-gradient: #ffffff; /* 渐变键上的图形色(停止键中心的小方块) */
   --kb-brand-hover: #2058ed; /* 主按钮悬停 */
   --kb-brand-border: #b4d7ff; /* 浅蓝描边(选中胶囊、卡片悬停描边) */
   --kb-brand-tint: #ecf3ff; /* 品牌色淡底(拖拽上传高亮) */
@@ -284,6 +290,8 @@
   --kb-border: #333333;
   --kb-brand: #7ea6e0;
   --kb-on-brand: #0d0d0d; /* 品牌色按钮上的文字色（浅蓝底配深字） */
+  --kb-brand-gradient: linear-gradient(140deg, #5b91ff, #4070ed); /* 暗色下的圆形发送/停止键渐变(设计稿 dark.css) */
+  --kb-on-brand-gradient: #ffffff; /* 渐变键上的图形色 */
   --kb-brand-hover: #527ff0;
   --kb-brand-border: #536c91;
   --kb-brand-tint: #1d2a44;

@@ -489,6 +489,34 @@ This sets `AIONUI_MULTI_INSTANCE=1`, which:
 
 > **Note:** The multi-instance WebUI defaults to port 25810 (instead of 25809). When accessing WebUI in a browser, use an **incognito/private window** for the second instance — both instances share the `localhost` cookie jar, and their JWT secrets differ, causing authentication failures if the same browser session is reused.
 
+## External Login Deep Link (macOS Dev)
+
+The external login hands the token back through the custom scheme `badouwork://auth/callback?token=...`. On macOS the OS routes that URL to whichever app bundle is registered as the scheme's handler, so the callback only arrives if the right bundle is registered.
+
+That is the easy part in a packaged build — the app declares `badouwork` in its `CFBundleURLTypes` and owns the bundle id `com.badouwork.app`. In development it is not:
+
+- The bundle that runs is `node_modules/electron/dist/Electron.app`, and **every clone of this repo on the machine ships the same bundle id** (`com.github.Electron`). LaunchServices resolves the scheme by bundle id, so it can hand the callback to a _different_ clone's Electron.app.
+- macOS launches that other copy **without an app path**, so Electron runs its own default app and shows a page reading `To run a local app, execute the following on the command line: <electron> path-to-app` — the login callback is silently lost.
+
+The dev scripts therefore run a preparation step before Electron starts:
+
+```bash
+bun run dev   # runs `predev` → packages/shared-scripts/src/prepare-dev-protocol-handler.js
+```
+
+It rewrites `node_modules/electron/dist/Electron.app/Contents/Info.plist` so the dev bundle has
+
+- a **clone-unique** `CFBundleIdentifier` (`com.badouwork.dev.<hash of the bundle path>`), and
+- a `CFBundleURLTypes` entry declaring `badouwork`,
+
+then re-registers the bundle with LaunchServices (`lsregister -f`). The step is idempotent and only runs on macOS — Windows and Linux deliver the URL on the command line and need none of it.
+
+Things worth knowing:
+
+- **The first patch needs a restart.** NSBundle reads `Info.plist` when the process starts, so an app that was already running keeps its old bundle id. Restart the dev app after the first `bun run dev`.
+- **It edits `node_modules`.** Reinstalling `electron` restores the original plist; the next dev start re-applies the patch.
+- **Verify it end to end** with `open "badouwork://auth/callback?token=test"` — the main process logs `[DeepLink] auth/callback rejected: token-missing-or-empty` when the payload is incomplete, and the full flow signs in.
+
 ## Code Checks (prek)
 
 The project uses [prek](https://github.com/j178/prek) (a Rust implementation of pre-commit) for code checks, configured in `.pre-commit-config.yaml`:

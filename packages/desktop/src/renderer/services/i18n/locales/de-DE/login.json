@@ -9,6 +9,8 @@
   "rememberMe": "Angemeldet bleiben",
   "submit": "Mit AIPaSS anmelden",
   "submitting": "Anmeldeseite wird geöffnet...",
+  "webSubmit": "Anmelden",
+  "webSetupHint": "Beim ersten Start steht das Initialpasswort im Terminal, in dem WebUI gestartet wurde",
   "success": "Anmeldung erfolgreich! Weiterleitung...",
   "showPassword": "Passwort anzeigen",
   "hidePassword": "Passwort ausblenden",

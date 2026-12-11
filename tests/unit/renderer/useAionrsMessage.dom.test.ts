@@ -24,6 +24,8 @@ const { addOrUpdateMessageMock, conversationUpdateInvokeMock, responseStreamOnMo
 vi.mock('@/renderer/pages/conversation/Messages/hooks', () => ({
   useAddOrUpdateMessage: () => addOrUpdateMessageMock,
   useMergeLiveMessage: () => addOrUpdateMessageMock,
+  // Consumed by useSubagentStatus to read the latest ACP plan message.
+  useMessageList: () => [],
 }));
 
 vi.mock('@/renderer/pages/conversation/utils/conversationCache', () => ({

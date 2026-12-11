@@ -1,0 +1,607 @@
+/**
+ * 「问知识库」页面 —— 对齐设计稿 BadouWork-Desktop-Handoff 的 `.kb-ask`。
+ *
+ * 几何：
+ *   .kb-ask            左右两栏 flex,撑满高度
+ *   .kb-doc-panel      左栏 360px（窄屏 288px），右边一条分隔线
+ *   .kb-question-main  右栏 flex:1，内容宽 min(800px, 100%) 居中
+ *   .kb-question-body  标题栏下 24px，问答流与输入框之间 24px
+ *
+ * 颜色一律走 `--kb-*` 语义 token（浅色/暗色两套在 default-color-scheme.css 里）。
+ */
+
+.page {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ── 左栏 ─────────────────────────────────────────── */
+/*
+ * `box-sizing: border-box` 是必须的 —— 微应用的 UnoCSS 没开 preflight,
+ * shell 侧也没有全局 reset,所有盒子都按 content-box 渲染。
+ * 不写的话 `width: 360px` + `padding: 20px` + `border-right: 1px`
+ * 会算成 401px,比设计稿的 `.kb-doc-panel`(360px)宽 41px。
+ */
+.panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  flex: 0 0 360px;
+  min-height: 0;
+  padding: 20px;
+  border-right: 1px solid var(--kb-border);
+}
+
+.back {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  height: 32px !important;
+  padding: 0 8px !important;
+  margin-bottom: 24px;
+  border-radius: 4px !important;
+  color: var(--kb-muted) !important;
+  font-size: 14px !important;
+  line-height: 22px !important;
+  align-self: flex-start;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.headingText {
+  min-width: 0;
+}
+
+.headingTitle {
+  margin: 0 0 6px;
+  /* 设计稿的 `--font-size-title` = 18px */
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 26px;
+  color: var(--kb-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headingSubtitle {
+  margin: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+/* ── 右栏 ─────────────────────────────────────────── */
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 24px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  flex-shrink: 0;
+}
+
+.headerSpacer {
+  flex: 1;
+}
+
+.headerHeading {
+  margin-right: auto;
+  min-width: 0;
+}
+
+.headerTitle {
+  margin: 0;
+  /* 设计稿的 `--font-size-title` = 18px */
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 26px;
+  color: var(--kb-heading);
+}
+
+.headerSubtitle {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+.headerButton {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+}
+
+/*
+ * 「新会话」按钮 —— 设计稿的 `.kb-button[data-kb="new-question"]`：
+ * 白底 + 浅蓝描边 + 品牌蓝文字（Arco 的 `type='secondary'` 默认是灰底，
+ * 这里显式覆盖掉）。
+ */
+.newSessionButton {
+  background: var(--kb-surface) !important;
+  border-color: var(--kb-brand-border) !important;
+  color: var(--kb-brand) !important;
+}
+
+.newSessionButton:hover {
+  background: var(--kb-app-bg) !important;
+  border-color: var(--kb-focus-ring) !important;
+  color: var(--kb-brand) !important;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: min(800px, 100%);
+  flex: 1;
+  min-height: 0;
+  margin: 24px auto 0;
+}
+
+/*
+ * 问答流的滚动容器 —— 共享层 `AiMessageList` 的外壳。
+ *
+ * 共享层把滚动交给了它内部的滚动层（`useAutoScroll` 挂在那一层上），
+ * 所以这里只负责「外壳占满剩余空间 + 内部滚动层吃掉剩余高度」：
+ * 外层是 flex 列容器，内部那层 `> div` 才是真正 overflow:auto 的元素。
+ */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.scroll > div {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--kb-border) transparent;
+}
+
+/* ── 空态 ─────────────────────────────────────────── */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  text-align: center;
+}
+
+/*
+ * 空态 —— 设计稿里标题上方还有一个 88×88 的插画位，素材还没出，
+ * 先整块不展示（不留灰色占位块）。等素材到位再补。
+ */
+.emptyTitle {
+  margin: 0;
+  /* 设计稿的 `--font-size-title` = 18px */
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 26px;
+  color: var(--kb-heading);
+}
+
+.emptySubtitle {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+/* ── 问答流 ───────────────────────────────────────── */
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  margin-bottom: 32px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.userBubble {
+  /* 同 .panel：无全局 reset，固定宽度 + padding 必须显式 border-box，否则溢出。 */
+  box-sizing: border-box;
+  align-self: flex-end;
+  /*
+   * 按内容收缩 —— 短消息不再占满 362px 留一大片空白。
+   * 下限 60px（再短也得像个气泡），上限 362px（设计稿的 `.kb-chat-user`）。
+   */
+  width: fit-content;
+  min-width: 60px;
+  max-width: min(362px, 100%);
+  padding: 12px 16px;
+  background: var(--kb-app-bg);
+  border-radius: 16px;
+  white-space: pre-wrap;
+}
+
+.reply {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--kb-heading);
+}
+
+/*
+ * 品牌标识 —— 定制图标是 20×14.25 的画布，AppIcon 会把它塞进 20×20 的方框里，
+ * 视觉上居中。这里去掉行内基线带来的空隙，让它跟文字真正对齐。
+ */
+.identityBrand {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/*
+ * 共享层消息气泡的样式覆写 —— 结构由 @aionui/ui 的 AiMessageText 提供。
+ *
+ * 共享层只给语义 class、不带视觉样式，版式仍归本页。
+ * `.bubble` 现在同时包住思考面板、正文与断流提示（KB 的思考与正文同属一条消息）。
+ */
+.bubble {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bubbleContent {
+  min-width: 0;
+  word-break: break-word;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--kb-heading);
+}
+
+/* 正文里的段落首尾不留外边距，段间距走 8px（与描述预览同一套排版）。 */
+.bubbleContent :global(p) {
+  margin: 0;
+}
+
+.bubbleContent :global(p + p) {
+  margin-top: 8px;
+}
+
+.bubbleContent :global(ul),
+.bubbleContent :global(ol) {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+
+.bubbleContent :global(li) {
+  margin: 4px 0;
+}
+
+.bubbleContent :global(a) {
+  color: rgb(var(--primary-6));
+  text-decoration: none;
+}
+
+.bubbleContent :global(a:hover) {
+  text-decoration: underline;
+}
+
+.bubbleContent :global(code) {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--kb-app-bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.bubbleContent :global(pre) {
+  margin: 10px 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--kb-app-bg);
+  overflow-x: auto;
+}
+
+.bubbleContent :global(pre code) {
+  padding: 0;
+  background: transparent;
+  font-size: 12px;
+}
+
+.bubbleContent :global(blockquote) {
+  margin: 10px 0;
+  padding: 4px 0 4px 12px;
+  border-left: 3px solid var(--kb-border);
+  color: var(--kb-muted);
+}
+
+/* 断流提示 —— 已经收到正文但连接提前断了（KB 在自己的渲染器里输出）。 */
+.interrupted {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+/*
+ * 思考折叠面板 —— 共享层的 AiThinkingBlock 同样只给语义 class。
+ *
+ * 生成中自动展开、完成后折叠是组件内部的行为，这里只补外观。
+ */
+.bubble :global(.ai-thinking-header) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+  text-align: left;
+}
+
+.bubble :global(.ai-thinking-header:hover) {
+  background: transparent;
+  color: var(--kb-heading);
+}
+
+.bubble :global(.ai-thinking-summary) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 折叠态收起正文，展开态给回一块浅底正文区（与主应用会话消息流同一套观感）。 */
+.bubble :global(.ai-thinking-body) {
+  max-height: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--kb-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubble :global(.ai-thinking-body[data-expanded='true']) {
+  max-height: 320px;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--kb-app-bg);
+}
+
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-muted);
+}
+
+/*
+ * 失败态 —— 设计稿是「重新生成」按钮在左、灰字提示在右。
+ * 文案用 muted（灰），不是 danger（红）。
+ */
+.error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: var(--kb-muted);
+}
+
+.errorText {
+  color: var(--kb-muted);
+}
+
+.errorDetail {
+  color: var(--kb-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.stopped {
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: var(--kb-muted);
+}
+
+/* ── 输入框 ───────────────────────────────────────── */
+/*
+ * 设计稿的 `.kb-question-composer .composer`：一个 114px 高、24px 圆角的浅色盒子，
+ * 里面上半部分是 textarea、下半部分是工具条行（发送键靠右）。
+ *
+ * 共享层 `AiSendBox` 的结构是「textarea / 工具条插槽 / 发送-停止键」三个兄弟节点 ——
+ * 发送键不在工具条插槽内部，所以这里用 grid 把它们排进同一行：
+ * 第一行整行是 textarea，第二行左列是工具条（模型选择器）、右列是发送-停止键。
+ */
+.composer {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  width: 100%;
+  height: 114px;
+  padding: 12px;
+  border: 1px solid var(--kb-border);
+  border-radius: 24px;
+  background: var(--kb-surface);
+  flex-shrink: 0;
+}
+
+/*
+ * textarea 本身是「裸」的 —— 没有底色、没有描边、没有圆角，
+ * 盒子（上面的 `.composer`）已经提供了这些。
+ *
+ * Arco 的 `.arco-textarea` 自带底色 / 描边 / 圆角 / 固定高度，
+ * 而它的样式表在微应用里不一定晚于本模块 —— 只能靠 `!important` 盖住
+ * （与 `KnowledgeBaseDocumentList.module.css` 里的 `.search` 同一套路）。
+ */
+.composer :global(.arco-textarea) {
+  box-sizing: border-box;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  padding: 4px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 16px !important;
+  line-height: 22px !important;
+  color: var(--kb-heading) !important;
+  resize: none !important;
+}
+
+/* Arco 把 `className` 落在 textarea 上 —— 布局相关的声明也放一份在这儿。 */
+.composerInput {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.composer :global(.arco-textarea::placeholder) {
+  color: var(--kb-placeholder) !important;
+}
+
+/*
+ * 工具条插槽的外壳 —— 共享层给的语义 class（`ai-send-box-toolbar`），
+ * 里面装模型选择器。右对齐，紧贴右列的发送键。
+ */
+.composer :global(.ai-send-box-toolbar) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  grid-column: 1;
+  grid-row: 2;
+  height: 36px;
+  min-width: 0;
+}
+
+/*
+ * 发送 / 停止键 —— 设计稿的 `.send-button` / `.stop-button`：
+ * 36px 品牌渐变圆（发送键中心是箭头、停止键中心是白色小方块）。
+ */
+.composerAction {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  justify-self: end;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 50% !important;
+  background: var(--kb-brand-gradient) !important;
+  color: var(--kb-on-brand-gradient) !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  transition:
+    filter 140ms ease,
+    transform 100ms ease;
+}
+
+.composerAction:hover {
+  background: var(--kb-brand-gradient) !important;
+  filter: brightness(0.94);
+}
+
+.composerAction:active {
+  filter: brightness(0.86);
+  transform: scale(0.96);
+}
+
+/* 禁用态（问题为空 / 没有可用助手）：设计稿是同色降透明度，不是变成灰色。 */
+.composerAction:disabled,
+.composerAction:global(.arco-btn-disabled) {
+  background: var(--kb-brand-gradient) !important;
+  color: var(--kb-on-brand-gradient) !important;
+  opacity: 0.48;
+  filter: none;
+  transform: none;
+}
+
+/* 停止键中心的小方块。 */
+.stopGlyph {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--kb-on-brand-gradient);
+}
+
+/* ── 窄屏 ─────────────────────────────────────────── */
+/* 数值对齐设计稿 @container app-window (max-width:1439px)。 */
+@media (max-width: 1439px) {
+  .panel {
+    width: 288px;
+    flex-basis: 288px;
+    padding: 16px;
+  }
+
+  .main {
+    padding: 16px;
+  }
+
+  .composer {
+    height: 108px;
+    padding: 10px;
+    border-radius: 20px;
+  }
+
+  .composer :global(.arco-textarea) {
+    font-size: 14px !important;
+  }
+
+  /* 窄屏下圆形发送/停止键缩到 32px（设计稿 .send-button/.stop-button）。 */
+  .composerAction {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+  }
+}
