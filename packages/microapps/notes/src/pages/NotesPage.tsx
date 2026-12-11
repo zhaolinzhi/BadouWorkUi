@@ -12,6 +12,7 @@ import { useAppContext } from '../AppContext';
 import { useKnowledgeBaseOptions } from '../hooks/useKnowledgeBaseOptions';
 import { useNotebookList } from '../hooks/useNotebookList';
 import { useNotesEditor } from '../hooks/useNotesEditor';
+import { isSelectionSnapshotAlive } from '../hooks/notesAiSelection';
 import { uploadDocumentToKnowledgeBase, type KnowledgeBaseOption } from '../api/knowledgeBases';
 import type { NoteItem } from '../api/types';
 import { isStandaloneMockActive, mockUploadDocumentToKnowledgeBase } from '../__qiankun__/standaloneMock';
@@ -34,15 +35,26 @@ const NotesPage: React.FC = () => {
   const [noteSelection, setNoteSelection] = useState<NoteSelection | null>(null);
 
   /*
-   * 选区上报的**快照**处理 —— 用户划词后点进面板输入框打字，编辑器里的选区
-   * 会被清空（折叠成光标），selectionchange 会以「空上报」触发。不能让它把
-   * 面板已经拿到的引用冲掉：空 / null 上报一律保留上一次非空选区。
-   * 真正的「没有引用」由面板在发送 / 新会话时通过 onQuoteConsumed 告诉我们。
+   * 选区上报的**快照**处理。
+   *
+   * 用户划词后点进面板输入框打字，编辑器里的选区会被清空（折叠成光标），
+   * selectionchange 会以「空上报」触发。空上报一律清掉的话，面板已经拿到的
+   * 引用会被冲掉 —— 所以不能无条件清。
+   *
+   * 但**也不能无条件留**：用户把选中的文字**删掉**，同样是空上报。
+   * 无条件留就会让引用框继续显示「已经被删掉的那段文字」，而且那个快照的
+   * Range 已经悬空 —— 点「替换选中内容」会替换掉残留的别的文字，
+   * 插入位置也不对。
+   *
+   * 判据 = 快照是否**仍然指向它当初引用的内容**（见 isSelectionSnapshotAlive）。
+   * 真机量测过：光标折叠时快照内容没变 → 留 ✓；删除后内容变了 → 清 ✓。
+   * 真正的「没有引用」仍由面板在发送 / 新会话时通过 onQuoteConsumed 告诉我们。
    */
   const handleNoteSelectionChange = useCallback((next: NoteSelection | null) => {
     setNoteSelection((prev) => {
-      if (!next || !next.text.trim()) return prev;
-      return next;
+      if (next && next.text.trim()) return next;
+      // 空上报：快照还活着就留着（用户只是点了别处），悬空了就清掉（内容被删了）。
+      return isSelectionSnapshotAlive(prev) ? prev : null;
     });
   }, []);
 

@@ -13,7 +13,12 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { buildNoteSelectionHint, collapseSelectionWhitespace, parseNoteSelectionHint } from '../notesAiSelection';
+import {
+  buildNoteSelectionHint,
+  collapseSelectionWhitespace,
+  isSelectionSnapshotAlive,
+  parseNoteSelectionHint,
+} from '../notesAiSelection';
 
 describe('引用提示', () => {
   it('没有选区时不拼提示', () => {

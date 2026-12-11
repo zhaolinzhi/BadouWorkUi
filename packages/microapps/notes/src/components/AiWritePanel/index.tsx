@@ -34,7 +34,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotesAiAssistant } from '../../hooks/useNotesAiAssistant';
 import { useNotesAiConversation } from '../../hooks/useNotesAiConversation';
-import { collapseSelectionWhitespace } from '../../hooks/notesAiSelection';
+import { collapseSelectionWhitespace, isSelectionSnapshotAlive } from '../../hooks/notesAiSelection';
 import type { NotesAiTurnSelection } from '../../hooks/notesAiSelection';
 import { useNotesAiModelOptions } from '../../hooks/useNotesAiModelOptions';
 import type { NoteSelection, VditorEditorHandle } from '../VditorEditor';
@@ -157,7 +157,12 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
    * 当前要引用的选区 —— 用户去掉引用 / 选区是空白 / 已经消费掉之后就没有了。
    * 空文本守卫：编辑器上报的空字符串选区（旧版本编辑器）或折叠光标都不算引用。
    */
-  const quote = quoteRemoved || !selection?.text?.trim() ? null : selection;
+  /*
+   * 快照失效的引用一律不认 —— 用户把选中的文字删掉之后，引用框还显示着
+   * 「已经被删掉的那段文字」，而点「替换选中内容」会替换掉残留的别的文字。
+   * 判据见 isSelectionSnapshotAlive。
+   */
+  const quote = quoteRemoved || !selection?.text?.trim() || !isSelectionSnapshotAlive(selection) ? null : selection;
 
   /**
    * chip 上**显示**的引用文本 —— 压掉冗余空白后的原文。
@@ -226,6 +231,17 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
     (selectionToReplace: NotesAiTurnSelection, text: string) => {
       const range = selectionToReplace.range;
       if (!range) return;
+      /*
+       * 快照还指向当初引用的那段内容吗？—— 不指向就别动编辑器。
+       *
+       * 用户删掉选中的文字后，这个快照的 Range **仍然连着文档**（Vditor 只改
+       * 节点的 data、不换节点），编辑器那层「Range 属于本编辑器」的校验拦不住
+       * 它 —— 于是替换会落到**残留的别的文字**上，插入位置也不对。
+       */
+      if (!isSelectionSnapshotAlive(selectionToReplace)) {
+        message.error(t('settings.notesAiWriteReplaceFailed', { defaultValue: '选中的内容已变化，无法替换' }));
+        return;
+      }
       let html: string;
       try {
         html = renderMarkdownHtml(text);
@@ -246,6 +262,11 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
   /** 把 AI 的正文插到选区下面。 */
   const handleInsertAfter = useCallback(
     (selectionToInsert: NotesAiTurnSelection | null, text: string) => {
+      // 快照失效（引用的内容被删/被改）→ 别按那个位置插入。
+      if (selectionToInsert && !isSelectionSnapshotAlive(selectionToInsert)) {
+        message.error(t('settings.notesAiWriteInsertFailed', { defaultValue: '插入失败' }));
+        return;
+      }
       let html: string;
       try {
         html = renderMarkdownHtml(text);

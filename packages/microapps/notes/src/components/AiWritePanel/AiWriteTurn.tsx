@@ -19,7 +19,11 @@ import { Button, Spin, Tooltip } from '@arco-design/web-react';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { collapseSelectionWhitespace, type NotesAiTurnSelection } from '../../hooks/notesAiSelection';
+import {
+  collapseSelectionWhitespace,
+  isSelectionSnapshotAlive,
+  type NotesAiTurnSelection,
+} from '../../hooks/notesAiSelection';
 import type { NotesAiListMessage } from './notesAiMessages';
 import styles from './AiWriteTurn.module.css';
 
@@ -116,6 +120,16 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
   };
 
   const selection = message.selection;
+  /*
+   * 这一轮能不能「替换选中内容」—— 除了要有 Range，还要 Range **仍然指向
+   * 当初引用的那段内容**。
+   *
+   * 用户把选中的文字删掉之后，这个快照的 Range 仍然连着文档（Vditor 只改
+   * 节点的 data、不换节点），编辑器那层「Range 属于本编辑器」的校验拦不住它 ——
+   * 真去替换就会替换掉**残留的别的文字**，插入位置也不对。
+   * 判据见 isSelectionSnapshotAlive。
+   */
+  const replaceable = Boolean(selection?.range) && isSelectionSnapshotAlive(selection);
   /*
    * 引用原文（显示用）—— 压掉冗余空白：选区横跨表格或大段空行时，原始文本
    * 里一堆换行会把正文顶出可视区，引用块看着像个空框。压完还为空 →
@@ -353,7 +367,7 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
                  */}
                 <Tooltip
                   content={
-                    selection?.range
+                    replaceable
                       ? t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })
                       : t('settings.notesAiWriteReplaceUnavailable', { defaultValue: 'No selection to replace' })
                   }
@@ -361,7 +375,7 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
                   <IconButton
                     icon={<AppIcon name='text-replace' size={16} />}
                     label={t('settings.notesAiWriteReplace', { defaultValue: 'Replace selection' })}
-                    disabled={!selection?.range}
+                    disabled={!replaceable}
                     onClick={() => selection && onReplace(selection, visible)}
                     data-testid='notes-ai-action-replace'
                   />

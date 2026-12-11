@@ -67,6 +67,50 @@ export type NotesAiTurnSelection = {
 };
 
 /**
+ * 选区快照**是否还指向它当初引用的那段内容**。
+ *
+ * 为什么需要这个判据
+ * ==================
+ * Range 是 clone 出来的**快照**，不会跟着 DOM 走。用户划选一段文字后把它删掉，
+ * 这个快照**仍然指着那个节点** —— 于是：
+ *
+ * - 界面上的引用框还显示着**已经被删掉**的文字；
+ * - 「替换选中内容」拿着这个快照去回填，替换掉的是**残留的别的文字**，
+ *   插入位置也不是用户以为的那个。
+ *
+ * 判据不能只看「节点还在不在」
+ * ============================
+ * 真机量测（Playwright 驱动真实 Vditor）：删除后 selectionchange 上报空选区的
+ * 那一刻，`range.startContainer.isConnected` **仍然是 true** —— Vditor 常常只改
+ * 文本节点的 data、不换节点，所以「节点是否脱离文档」判不出来。
+ *
+ * 真正可靠的判据是**内容比对**：`range.toString()` 现在的内容是否还等于当初
+ * 引用时的文本。内容没动（用户只是点了别处、光标折叠）→ 仍然有效 ✓；
+ * 内容被删或被改 → 失效 ✗。
+ *
+ * 节点整个被移除的情况另算 —— 那时 `toString()` 拿到的还是旧内容，
+ * 要靠 `isConnected` 兜住。
+ */
+export const isSelectionSnapshotAlive = (
+  selection: { text: string; range?: Range | null } | null | undefined
+): boolean => {
+  const text = selection?.text;
+  if (!text) return false;
+  const range = selection?.range;
+  /*
+   * 没有 Range —— **不是失效**，是「拿不回位置」。
+   *
+   * 恢复的历史轮次就是这样：后端不存 Range，引用原文还在（从后端存的原文里
+   * 剥出来的），只是没法回填。引用框该照常显示，只是「替换选中内容」不可用。
+   */
+  if (!range) return true;
+  // 节点已经被移除 —— 快照悬空。
+  if (!range.startContainer.isConnected || !range.endContainer.isConnected) return false;
+  // 内容比对 —— 节点还在，但里面已经不是当初引用的那段了。
+  return range.toString() === text;
+};
+
+/**
  * 拼出引用选区的隐藏提示（给模型看）。
  *
  * 选区为空时返回 `null` —— 调用方据此不改用户原文。

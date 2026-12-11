@@ -310,6 +310,63 @@ describe('AI 帮写面板', () => {
     });
   });
 
+  /**
+   * 选中的内容被删掉之后，引用必须跟着消失。
+   *
+   * 复现路径（用户报告）：选中笔记里的文字 → 删除 → 打开「AI 帮写」→
+   * 引用框还在显示**已经被删掉**的那段文字 → 点「替换选中内容」→
+   * 替换掉的是残留的别的文字，插入位置也不对。
+   *
+   * 判据是 isSelectionSnapshotAlive：Range 是快照，删掉之后它**仍然连着文档**
+   * （Vditor 只改节点的 data、不换节点），所以「是否脱离文档」判不出来 ——
+   * 要靠内容比对。
+   */
+  it('选中的内容被删掉后，引用 chip 消失 —— 不给用户一个「看着还在」的引用', () => {
+    const node = document.createElement('p');
+    node.textContent = '被选中的原文';
+    document.body.appendChild(node);
+    const range = document.createRange();
+    range.setStart(node.firstChild as Text, 0);
+    range.setEnd(node.firstChild as Text, 6);
+
+    const { unmount } = renderPanel({ selection: { text: '被选中的原文', range } });
+    expect(screen.getByTestId('notes-ai-write-quote')).toBeTruthy();
+
+    // 删掉这 6 个字 —— 节点还在，内容已经变了。
+    node.firstChild!.textContent = '';
+    unmount();
+
+    const rerendered = renderPanel({ selection: { text: '被选中的原文', range } });
+    expect(rerendered.queryByTestId('notes-ai-write-quote')).toBeNull();
+  });
+
+  it('选中的内容被删掉后，「替换选中内容」按钮禁用 —— 不去替换残留的别的文字', () => {
+    chatState.messages = [
+      { role: 'user', content: '帮我润色' },
+      { role: 'assistant', content: '润色好的内容' },
+    ];
+    const node = document.createElement('p');
+    node.textContent = '被选中的原文';
+    document.body.appendChild(node);
+    const range = document.createRange();
+    range.setStart(node.firstChild as Text, 0);
+    range.setEnd(node.firstChild as Text, 6);
+    chatState.turnSelections = [{ text: '被选中的原文', range }];
+
+    // 先看一眼：内容还在时按钮是可用的。
+    const first = renderPanel();
+    const button = screen.getByRole('button', { name: 'settings.notesAiWriteReplace' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    first.unmount();
+
+    // 用户把那 6 个字删掉了 —— 节点还在，内容已经变了。
+    node.firstChild!.textContent = '';
+
+    renderPanel();
+    const disabledButton = screen.getByRole('button', { name: 'settings.notesAiWriteReplace' }) as HTMLButtonElement;
+    expect(disabledButton.disabled).toBe(true);
+  });
+
   it('「收起」按钮回调 onClose', () => {
     const onClose = vi.fn();
     renderPanel({ onClose });
@@ -755,7 +812,13 @@ describe('AI 帮写面板', () => {
       { role: 'user', content: '帮我润色' },
       { role: 'assistant', content: '润色好的内容' },
     ];
+    // Range 必须真的覆盖住那 6 个字 —— 判据是「range 里现在的文本 == 快照文本」。
+    const node = document.createElement('p');
+    node.textContent = '被选中的原文';
+    document.body.appendChild(node);
     const range = document.createRange();
+    range.setStart(node.firstChild as Text, 0);
+    range.setEnd(node.firstChild as Text, 6);
     chatState.turnSelections = [{ text: '被选中的原文', range }];
     renderPanel();
 
