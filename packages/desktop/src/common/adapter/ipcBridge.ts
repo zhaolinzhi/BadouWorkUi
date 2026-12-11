@@ -107,9 +107,11 @@ import {
 import {
   httpDelete,
   httpGet,
+  httpGetBlob,
   httpPatch,
   httpPost,
   httpPut,
+  httpPutFormData,
   httpRequest,
   stubProvider,
   withResponseMap,
@@ -119,9 +121,12 @@ import {
 import { fromApiSearchResult, type ApiMessageSearchItem } from './searchMapper';
 import {
   fromApiRecording,
+  fromApiRecordingChunk,
   fromApiRecordingList,
   type ApiCreateRecordingResponse,
   type ApiMeetingRecording,
+  type ApiRecordingChunk,
+  type RecordingChunk,
 } from './recordingMapper';
 import type { IAddTeamAssistantParams, ICreateTeamParams } from './teamMapper';
 import {
@@ -284,16 +289,26 @@ export type KbChatStreamErrorPayload = {
 // 录音的音频字节与转写正文都存在后端：音频落在后端的 recordings 目录，
 // 元数据与转写进 SQLite。与 `notes` 同一套通道。
 //
+// 音频字节的两条路（上传 / 回放）也必须走这里，不能让微应用自己 fetch：
+// 微应用 bundle 里是**自己那份** httpBridge 模块副本，`currentBackendPort`
+// 恒为 0，只能退回 `window.__backendPort` —— qiankun 沙箱下拿不到，`getBaseUrl()`
+// 就返回 `''`，请求打到 Vite dev server 上 404。表现是「记录建成了、切片一个
+// 都没上传」，后端日志里连 PUT 都没有。
+//
 // `chunkTranscribed` 事件在后端模型里不存在了 —— 转写进度改由前端轮询
 // `GET /api/meeting-recordings/{id}` 获取。
 // ---------------------------------------------------------------------------
 
+/** 上传一片录音音频 —— 后端按 `(recording_id, chunk_index)` 唯一约束去重。 */
+export type UploadChunkParams = {
+  recordingId: string;
+  chunkIndex: number;
+  blob: Blob;
+};
+
 export const meetingRecording = {
   /** 列出全部录音（含每片转写状态）。 */
-  list: withResponseMap(
-    httpGet<ApiMeetingRecording[], void>('/api/meeting-recordings'),
-    fromApiRecordingList
-  ),
+  list: withResponseMap(httpGet<ApiMeetingRecording[], void>('/api/meeting-recordings'), fromApiRecordingList),
   /** 取单条录音（含每片转写状态）—— 轮询用。 */
   get: withResponseMap(
     httpGet<ApiMeetingRecording, { id: string }>((p) => `/api/meeting-recordings/${encodeURIComponent(p.id)}`),
@@ -306,6 +321,23 @@ export const meetingRecording = {
       (p) => ({ name: p.name, mime_type: p.mime_type, duration_ms: p.duration_ms })
     ),
     (data) => ({ id: data.id })
+  ),
+  /** 上传一片音频（multipart）。重复上传同一片后端报 Conflict。 */
+  uploadChunk: withResponseMap<ApiRecordingChunk, RecordingChunk, UploadChunkParams>(
+    httpPutFormData<ApiRecordingChunk, UploadChunkParams>(
+      (p) => `/api/meeting-recordings/${encodeURIComponent(p.recordingId)}/chunks/${p.chunkIndex}`,
+      (p) => {
+        const form = new FormData();
+        // 后端只取名为 `file` 的字段，文件名由它按 chunk_index 重新生成。
+        form.append('file', p.blob, `${String(p.chunkIndex).padStart(3, '0')}.webm`);
+        return form;
+      }
+    ),
+    fromApiRecordingChunk
+  ),
+  /** 取一片音频的字节，用于 `<audio>` 播放。 */
+  chunkBytes: httpGetBlob<{ id: string; chunkIndex: number }>(
+    (p) => `/api/meeting-recordings/${encodeURIComponent(p.id)}/chunks/${p.chunkIndex}`
   ),
   /** 删录音（连带磁盘目录）。 */
   delete: httpDelete<void, { id: string }>((p) => `/api/meeting-recordings/${encodeURIComponent(p.id)}`),

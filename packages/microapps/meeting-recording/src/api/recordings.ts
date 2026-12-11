@@ -31,47 +31,32 @@ export const createRecording = async (input: CreateRecordingInput): Promise<stri
 /**
  * 上传一片音频。
  *
- * 走 `XMLHttpRequest` + `FormData` —— 桥接的 HTTP 客户端只支持 JSON body，
- * 发不了 multipart。参考 `renderer/services/SpeechToTextService.ts` 的做法。
+ * 走**宿主**的 `window.ipcBridge.meetingRecording`（主进程侧是 HTTP 后端）。
+ * 微应用不能自己 fetch —— 它 bundle 里那份 httpBridge 副本解析不出后端端口
+ * （`currentBackendPort` 恒为 0，qiankun 沙箱下 `window.__backendPort` 又读不到），
+ * `getBaseUrl()` 会返回 `''`，请求打到 Vite dev server 上 404，后端永远收不到。
+ * 症状是「记录建成了、切片一片都没上传」，后端日志里连 PUT 都没有。
  */
 export const uploadChunk = async (recordingId: string, chunkIndex: number, blob: Blob): Promise<void> => {
-  const { getBaseUrl } = await import('@/common/adapter/httpBridge');
-  const form = new FormData();
-  form.append('file', blob, `${String(chunkIndex).padStart(3, '0')}.webm`);
-
-  await new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open(
-      'PUT',
-      `${getBaseUrl()}/api/meeting-recordings/${encodeURIComponent(recordingId)}/chunks/${chunkIndex}`
-    );
-    xhr.addEventListener('load', () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
-        return;
-      }
-      reject(new Error(`UPLOAD_FAILED:${xhr.status}`));
-    });
-    xhr.addEventListener('error', () => reject(new Error('UPLOAD_NETWORK_ERROR')));
-    xhr.addEventListener('abort', () => reject(new Error('UPLOAD_ABORTED')));
-    xhr.send(form);
+  await ipcBridge.meetingRecording.uploadChunk.invoke({
+    recordingId,
+    chunkIndex,
+    blob,
   });
 };
 
-/** 取一片音频的字节（用于 `<audio>` 播放）。 */
+/**
+ * 取一片音频,连同它的 Content-Type。
+ *
+ * Blob 的 `type` 就是响应头里的那个值(bridge 构造 Blob 时显式带上),所以
+ * 不必再发一次请求去读头 —— 播放端只需要一个 `<audio>` 能认的 MIME。
+ */
 export const fetchChunkBytes = async (
   recordingId: string,
   chunkIndex: number
 ): Promise<{ bytes: Blob; mimeType: string }> => {
-  const { getBaseUrl } = await import('@/common/adapter/httpBridge');
-  const response = await fetch(
-    `${getBaseUrl()}/api/meeting-recordings/${encodeURIComponent(recordingId)}/chunks/${chunkIndex}`
-  );
-  if (!response.ok) {
-    throw new Error(`READ_CHUNK_FAILED:${response.status}`);
-  }
-  const mimeType = response.headers.get('Content-Type') || 'audio/webm';
-  return { bytes: await response.blob(), mimeType };
+  const bytes = await ipcBridge.meetingRecording.chunkBytes.invoke({ id: recordingId, chunkIndex });
+  return { bytes, mimeType: bytes.type || 'audio/webm' };
 };
 
 /** 列出全部录音。 */

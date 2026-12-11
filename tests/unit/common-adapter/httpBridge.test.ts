@@ -13,8 +13,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   getBaseUrl,
   httpGet,
+  httpGetBlob,
   httpPost,
   httpPut,
+  httpPutFormData,
   httpPatch,
   httpDelete,
   stubProvider,
@@ -534,6 +536,107 @@ describe('httpBridge', () => {
 
       expect(fetchSpy.mock.calls[0][1]?.method).toBe('DELETE');
       expect(fetchSpy.mock.calls[0][1]?.body).toBeUndefined();
+    });
+  });
+
+  describe('httpPutFormData', () => {
+    it('sends PUT with the FormData body untouched', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ data: { index: 0, status: 'pending' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+      vi.stubGlobal('fetch', fetchSpy);
+      vi.spyOn(console, 'debug').mockImplementation(() => {});
+
+      const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/webm' });
+      const result = await httpPutFormData<{ index: number }, { id: string; blob: Blob }>(
+        (p) => `/api/chunks/${p.id}`,
+        (p) => {
+          const form = new FormData();
+          form.append('file', p.blob, '000.webm');
+          return form;
+        }
+      ).invoke({ id: 'rec-1', blob });
+
+      expect(result).toEqual({ index: 0, status: 'pending' });
+      expect(fetchSpy.mock.calls[0][1]?.method).toBe('PUT');
+
+      const sentBody = fetchSpy.mock.calls[0][1]?.body as FormData;
+      expect(sentBody).toBeInstanceOf(FormData);
+      expect(sentBody.get('file')).toBeInstanceOf(Blob);
+    });
+
+    it('leaves Content-Type to the browser so the multipart boundary survives', async () => {
+      const fetchSpy = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ data: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        );
+      vi.stubGlobal('fetch', fetchSpy);
+      vi.spyOn(console, 'debug').mockImplementation(() => {});
+
+      await httpPutFormData('/api/chunks', () => new FormData()).invoke({} as never);
+
+      // A hand-written Content-Type would drop the boundary and the server's
+      // multipart parser would reject the body.
+      expect(fetchSpy.mock.calls[0][1]?.headers).toEqual({});
+    });
+
+    it('surfaces a rejected upload as BackendHttpError', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: false, error: 'duplicate chunk', code: 'DUPLICATE' }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+      vi.stubGlobal('fetch', fetchSpy);
+      vi.spyOn(console, 'debug').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(
+        httpPutFormData<unknown, Record<string, never>>('/api/chunks', () => new FormData()).invoke({})
+      ).rejects.toBeInstanceOf(BackendHttpError);
+    });
+  });
+
+  describe('httpGetBlob', () => {
+    it('returns a Blob carrying the response Content-Type', async () => {
+      const fetchSpy = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'Content-Type': 'audio/webm' } })
+        );
+      vi.stubGlobal('fetch', fetchSpy);
+
+      const blob = await httpGetBlob<{ id: string }>((p) => `/api/chunks/${p.id}`).invoke({ id: 'c0' });
+
+      expect(blob).toBeInstanceOf(Blob);
+      expect(blob.type).toBe('audio/webm');
+      expect(blob.size).toBe(3);
+    });
+
+    it('falls back to octet-stream when the response has no Content-Type', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue(new Response(new Uint8Array([1]), { status: 200 }));
+      vi.stubGlobal('fetch', fetchSpy);
+
+      const blob = await httpGetBlob('/api/chunks/c0').invoke({} as never);
+
+      expect(blob.type).toBe('application/octet-stream');
+    });
+
+    it('throws BackendHttpError when the chunk is missing', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: false, error: 'not found' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+      vi.stubGlobal('fetch', fetchSpy);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(httpGetBlob('/api/chunks/c0').invoke({} as never)).rejects.toBeInstanceOf(BackendHttpError);
     });
   });
 });
