@@ -55,6 +55,8 @@ export const AiMarkdown: React.FC<AiMarkdownProps> = ({
   children,
   className,
   allowHtml,
+  remarkPlugins: extraRemarkPlugins,
+  containerRef,
   renderCode,
   renderLocalFileLink,
   renderImage,
@@ -156,10 +158,21 @@ export const AiMarkdown: React.FC<AiMarkdownProps> = ({
 
   const rehypePlugins = useMemo(() => (allowHtml ? [rehypeRaw, rehypeKatex] : [rehypeKatex]), [allowHtml]);
 
+  /*
+   * 插件列表 = 内置的三个 + 调用方注入的。
+   *
+   * 调用方注入的追加在**后面** —— 插件按顺序改写 AST，后面的能看见前面的成果
+   * （比如 remarkFilePaths 要在 gfm 解析出文本节点之后才改写它们）。
+   */
+  const remarkPlugins = useMemo(
+    () => (extraRemarkPlugins?.length ? [...REMARK_PLUGINS, ...extraRemarkPlugins] : REMARK_PLUGINS),
+    [extraRemarkPlugins]
+  );
+
   return (
-    <div className={className}>
+    <div className={className} ref={containerRef}>
       <ReactMarkdown
-        remarkPlugins={REMARK_PLUGINS}
+        remarkPlugins={remarkPlugins}
         rehypePlugins={rehypePlugins}
         components={components as never}
         urlTransform={(url) => (urlTransform ? urlTransform(url) : defaultUrlTransform(url))}

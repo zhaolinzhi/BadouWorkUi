@@ -5,7 +5,11 @@
  */
 
 /**
- * 笔记编辑器(Vditor)的图片上传回归测试。
+ * 笔记编辑器(Vditor)的图片上传与路径映射回归测试。
+ *
+ * 现在的约定:
+ * - 上传打到 `${baseApi}/notes/{noteId}/assets`,成功后拿回**正文相对路径**;
+ * - 编辑器 DOM 里放的是完整 URL(渲染要能取到图),保存前再换回相对路径。
  *
  * 踩过的坑:微应用拿到的 `baseApi` 在 Electron 下曾经是相对路径 `/api`,
  * Vditor 的 XHR 就把 `POST /api/fs/upload` 打到了 renderer 自己的源
@@ -14,7 +18,12 @@
  * 由 ctx.baseApi 拼出来」,以及成功后图片确实被插进编辑器。
  */
 import React from 'react';
-import { collapseBlankLines, collapseEmptyParagraphs } from '../VditorEditor';
+import {
+  cleanupEmptyParagraphs,
+  collapseBlankLines,
+  collapseEmptyParagraphs,
+  toNoteMarkdownFromEditor,
+} from '../VditorEditor';
 import { describe, expect, it, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
 
@@ -34,30 +43,103 @@ type VditorUploadOptions = {
   error: (responseText: string) => void;
 };
 
-type CapturedOptions = { upload: VditorUploadOptions; after?: () => void };
+/*
+ * mock 出来的 Vditor 选项 —— 两边关心的字段都在这儿：
+ * - 图片上传那组用例断言 upload.url / headers / success；
+ * - 「AI 帮写」回填那组用例断言 updateValue / focus / insertValue 被调用；
+ * - 资源路径那组用例断言 value 与 input 回调。
+ */
+type VditorOptions = {
+  upload: VditorUploadOptions;
+  value: string;
+  input: (value: string) => void;
+  after?: () => void;
+};
 
-const { captured, tipShow, tipHide, insertValue, updateValue, focus } = vi.hoisted(() => ({
-  captured: [] as CapturedOptions[],
+const { captured, tipShow, tipHide, insertValue, updateValue, focus, setValue, getValueValue } = vi.hoisted(() => ({
+  captured: [] as VditorOptions[],
   tipShow: vi.fn(),
   tipHide: vi.fn(),
   insertValue: vi.fn(),
   updateValue: vi.fn(),
   focus: vi.fn(),
+  setValue: vi.fn(),
+  /** getValue() 返回什么 —— 用例可以改成「编辑器里有一段内容」。 */
+  getValueValue: { current: '' },
 }));
 
 vi.mock('vditor', () => {
   class VditorMock {
-    options: CapturedOptions;
-    vditor = { tip: { show: tipShow, hide: tipHide }, upload: {} as Record<string, unknown> };
+    options: VditorOptions;
+    /*
+     * `vditor.element` + `.vditor-reset` —— 组件靠它找编辑区
+     * （`vditor.vditor.element.querySelector('.vditor-reset')`）。
+     * 真实 Vditor 会把 `.vditor-reset` 放在容器里，mock 得有同样的结构，
+     * 「收敛空段落」那条路径才跑得到。
+     */
+    vditor = {
+      tip: { show: tipShow, hide: tipHide },
+      upload: {} as Record<string, unknown>,
+      // 真实 Vditor 的 `element` 就是那个容器元素（HTMLElement）。
+      element: document.createElement('div') as HTMLElement,
+    };
     insertValue = insertValue;
-    updateValue = updateValue;
+    /*
+     * updateValue 要**真的改 DOM** —— 组件的「收敛空段落」逻辑是拿
+     * 收敛前后的 `getValue()` 比对：DOM 不变就永远相等，回写那条路径
+     * 根本不触发，测不到任何东西。
+     *
+     * 这里模拟浏览器的行为：把当前选区覆盖的内容替换掉，并按新内容重建
+     * 段落（含空段落 —— 收敛要处理的对象）。
+     */
+    updateValue = (html: string) => {
+      updateValue(html);
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) return;
+      const range = selection.getRangeAt(0);
+      const container = range.startContainer.parentElement;
+      if (!container) return;
+      container.innerHTML = html;
+      // 不覆盖 getValueValue —— 收敛要比对「收敛前后」的取值，
+      // 覆盖掉就永远相等、回写那条路径永远不触发。
+    };
     focus = focus;
     setTheme = vi.fn();
-    getValue = () => '';
-    setValue = vi.fn();
-    constructor(_id: string, options: CapturedOptions) {
+    /*
+     * getValue 从**编辑区 DOM** 读 —— 真实 Vditor 就是这么做的。
+     * 恒返回常量的话，「收敛前后比对」永远相等，回写那条路径永远不触发。
+     */
+    getValue = () => {
+      const reset = this.vditor.element.querySelector('.vditor-reset');
+      if (!reset) return getValueValue.current;
+      /*
+       * 空段落要贡献**空行** —— 真实 Vditor 序列化 markdown 时就是这样的
+       * （连续空段落 → 连续空行）。只读 textContent 的话收敛前后完全相等，
+       * 「收敛并回写」那条路径就永远不触发。
+       */
+      const parts: string[] = [];
+      for (const child of Array.from(reset.children)) {
+        const text = child.textContent?.trim();
+        parts.push(text ? text : '');
+      }
+      return parts.join('\n\n');
+    };
+    setValue = setValue;
+    constructor(id: string, options: VditorOptions) {
       this.options = options;
       captured.push(options);
+      /*
+       * 真实 Vditor 会**接管**传进来的容器（`document.getElementById(id)`），
+       * 把编辑区 `.vditor-reset` 放进去。mock 照做 —— 这样 Range、编辑区、
+       * 组件容器是同一个元素树，「收敛空段落」与「Range 归属校验」才跑得到。
+       */
+      const host = document.getElementById(id);
+      if (host) {
+        this.vditor.element = host;
+        const reset = document.createElement('div');
+        reset.className = 'vditor-reset';
+        host.appendChild(reset);
+      }
       // 真实的 Vditor 在 lute 加载完后才调 `after`(异步) —— 组件靠它把
       // readyRef 置真。这里用微任务模拟异步,否则组件的 `after` 回调还在
       // 引用尚未初始化的 `vditor` 常量(TDZ)。
@@ -81,6 +163,9 @@ import { AppContext } from '../../AppContext';
 import type { MicroAppProps } from '@renderer/micro-app/types';
 
 const BASE_API = 'http://127.0.0.1:50548/api';
+const NOTE_ID = 'nt_0192f3a4-1111-2222-3333-444455556666';
+const FILE = `${'a'.repeat(32)}.png`;
+const REL = `assets/${NOTE_ID}/${FILE}`;
 
 const context = {
   token: 'test-token',
@@ -97,10 +182,10 @@ const context = {
   navigateExternal: () => {},
 } as unknown as MicroAppProps;
 
-const renderEditor = () =>
+const renderEditor = (value = '') =>
   render(
     <AppContext.Provider value={context}>
-      <VditorEditor value='' onChange={() => {}} theme='light' />
+      <VditorEditor noteId={NOTE_ID} value={value} onChange={() => {}} theme='light' />
     </AppContext.Provider>
   );
 
@@ -109,7 +194,7 @@ const renderEditorWithHandle = () => {
   const handleRef = React.createRef<VditorEditorHandle>();
   const view = render(
     <AppContext.Provider value={context}>
-      <VditorEditor ref={handleRef} value='' onChange={() => {}} theme='light' />
+      <VditorEditor ref={handleRef} noteId={NOTE_ID} value='' onChange={() => {}} theme='light' />
     </AppContext.Provider>
   );
   return { handleRef, container: view.container };
@@ -136,38 +221,35 @@ const flushReadiness = async () => {
   await act(async () => {});
 };
 
-describe('VditorEditor 图片上传', () => {
+describe('VditorEditor 图片上传与路径映射', () => {
   beforeEach(() => {
     captured.length = 0;
     vi.clearAllMocks();
+    getValueValue.current = '';
   });
 
-  it('上传地址由 ctx.baseApi 拼出来(必须是能打到后端的地址)', async () => {
+  it('上传地址指向笔记图片接口', async () => {
     renderEditor();
     await waitFor(() => expect(captured.length).toBe(1));
 
     const upload = captured[0].upload;
-    expect(upload.url).toBe(`${BASE_API}/fs/upload`);
+    expect(upload.url).toBe(`${BASE_API}/notes/${NOTE_ID}/assets`);
     expect(upload.fieldName).toBe('file');
     expect(upload.headers).toEqual({ Authorization: 'Bearer test-token' });
   });
 
-  it('上传成功后拉 base64 并把图片插进编辑器,顺手收起上传提示', async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      text: async () => JSON.stringify({ success: true, data: 'data:image/png;base64,AAA' }),
-    }));
+  it('上传成功后按相对路径插图,不再去换 base64', async () => {
+    const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
     renderEditor();
     await waitFor(() => expect(captured.length).toBe(1));
 
     const upload = captured[0].upload;
-    await upload.success(document.createElement('div'), JSON.stringify({ success: true, data: '/tmp/a.png' }));
+    await upload.success(document.createElement('div'), JSON.stringify({ success: true, data: REL }));
 
-    // 先取 base64,再插图
-    expect(fetchMock).toHaveBeenCalledWith(`${BASE_API}/fs/image-base64`, expect.objectContaining({ method: 'POST' }));
-    expect(insertValue).toHaveBeenCalledWith('![a.png](data:image/png;base64,AAA)');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(insertValue).toHaveBeenCalledWith(`![${FILE}](${BASE_API}/notes/${REL})`);
     // 「上传中...」的提示由 Vditor 自己弹,自定义 success 回调要负责收起
     expect(tipHide).toHaveBeenCalled();
 
@@ -181,6 +263,55 @@ describe('VditorEditor 图片上传', () => {
 
     expect(tipHide).toHaveBeenCalled();
     expect(tipShow).toHaveBeenCalledWith('404 Not Found');
+  });
+
+  it('编辑器里存的是完整 URL,交给上层的是相对路径', async () => {
+    const onChange = vi.fn();
+    render(
+      <AppContext.Provider value={context}>
+        <VditorEditor noteId={NOTE_ID} value='' onChange={onChange} theme='light' />
+      </AppContext.Provider>
+    );
+    await waitFor(() => expect(captured.length).toBe(1));
+
+    captured[0].input(`![截图](${BASE_API}/notes/${REL})`);
+    expect(onChange).toHaveBeenCalledWith(`![截图](${REL})`);
+  });
+
+  it('初始正文里的相对路径会被展开成完整 URL 交给编辑器', async () => {
+    renderEditor(`![截图](${REL})`);
+    await waitFor(() => expect(captured.length).toBe(1));
+    expect(captured[0].value).toBe(`![截图](${BASE_API}/notes/${REL})`);
+    // 展开后的值也要真的写进编辑器(否则图裂)。
+    await waitFor(() => expect(setValue).toHaveBeenCalledWith(`![截图](${BASE_API}/notes/${REL})`));
+  });
+
+  it('自己刚发出的内容不会被再写回编辑器(防 setValue 死循环)', async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <AppContext.Provider value={context}>
+        <VditorEditor noteId={NOTE_ID} value='' onChange={onChange} theme='light' />
+      </AppContext.Provider>
+    );
+    await waitFor(() => expect(captured.length).toBe(1));
+    // 让 mock 的 `after` 微任务跑完(`readyRef` 打开、`after` 里的 setValue 落地)。
+    await act(async () => {});
+
+    // 编辑器里是完整 URL,发出去的是相对路径。
+    captured[0].input(`![截图](${BASE_API}/notes/${REL})`);
+    const emitted = onChange.mock.calls[0][0] as string;
+    expect(emitted).toBe(`![截图](${REL})`);
+
+    // 上层把同一份内容回传 —— 这是我们自己的回声,不能再 setValue,
+    // 否则就是 setValue → input → onChange → setValue 的死循环。
+    setValue.mockClear();
+    rerender(
+      <AppContext.Provider value={context}>
+        <VditorEditor noteId={NOTE_ID} value={emitted} onChange={onChange} theme='light' />
+      </AppContext.Provider>
+    );
+    await act(async () => {});
+    expect(setValue).not.toHaveBeenCalled();
   });
 });
 
@@ -210,7 +341,13 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     const onSelectionChange = vi.fn();
     const { container } = render(
       <AppContext.Provider value={context}>
-        <VditorEditor value='' onChange={vi.fn()} theme='light' onSelectionChange={onSelectionChange} />
+        <VditorEditor
+          noteId={NOTE_ID}
+          value=''
+          onChange={vi.fn()}
+          theme='light'
+          onSelectionChange={onSelectionChange}
+        />
       </AppContext.Provider>
     );
 
@@ -228,7 +365,13 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     const onSelectionChange = vi.fn();
     const { container } = render(
       <AppContext.Provider value={context}>
-        <VditorEditor value='' onChange={vi.fn()} theme='light' onSelectionChange={onSelectionChange} />
+        <VditorEditor
+          noteId={NOTE_ID}
+          value=''
+          onChange={vi.fn()}
+          theme='light'
+          onSelectionChange={onSelectionChange}
+        />
       </AppContext.Provider>
     );
 
@@ -262,7 +405,13 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     const onSelectionChange = vi.fn();
     const { container } = render(
       <AppContext.Provider value={context}>
-        <VditorEditor value='' onChange={vi.fn()} theme='light' onSelectionChange={onSelectionChange} />
+        <VditorEditor
+          noteId={NOTE_ID}
+          value=''
+          onChange={vi.fn()}
+          theme='light'
+          onSelectionChange={onSelectionChange}
+        />
       </AppContext.Provider>
     );
 
@@ -279,7 +428,13 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     const onSelectionChange = vi.fn();
     const { container } = render(
       <AppContext.Provider value={context}>
-        <VditorEditor value='' onChange={vi.fn()} theme='light' onSelectionChange={onSelectionChange} />
+        <VditorEditor
+          noteId={NOTE_ID}
+          value=''
+          onChange={vi.fn()}
+          theme='light'
+          onSelectionChange={onSelectionChange}
+        />
       </AppContext.Provider>
     );
 
@@ -361,6 +516,56 @@ describe('VditorEditor 选区上报与回填句柄', () => {
     execCommandSpy.mockReturnValue(false);
     const range = selectInsideEditor(container, '被选中的文字');
     expect(handleRef.current?.insertAfterRange(range, '<div><p>插入的内容</p></div>')).toBe(false);
+  });
+
+  /*
+   * 回填（替换 / 插入）之后会「收敛空段落并回写干净内容」—— 那份回写内容
+   * 是从 `getValue()` 拿的，而编辑器里**图片是完整 URL**。
+   * 交给上层之前必须换回**正文形态**（相对路径），否则笔记里存下的是
+   * `http://…/assets/…`，正文与编辑器来回转换就对不上了。
+   */
+  it('编辑器形态转正文形态 —— 图片换回相对路径', () => {
+    // 编辑器 DOM 里图片是完整 URL。
+    const editorForm = `![截图](${BASE_API}/notes/${REL})\n\n正文`;
+    expect(toNoteMarkdownFromEditor(editorForm)).toBe(`![截图](${REL})\n\n正文`);
+  });
+
+  it('收敛后回写的是正文形态 —— 图片相对路径,不是编辑器里的完整 URL', () => {
+    /*
+     * 收敛空段落之后要把内容回写给上层。那份内容取自 `getValue()`，
+     * 是**编辑器形态**（图片是完整 URL）—— 必须换回**正文形态**再交出去，
+     * 否则笔记里存下的是 `http://…/assets/…`，正文与编辑器对不上。
+     */
+    const onChanged = vi.fn();
+    const reset = document.createElement('div');
+    reset.className = 'vditor-reset';
+    // 两个连续空段落 —— 收敛会把第二个删掉，DOM 变了才会回写。
+    const empty1 = document.createElement('p');
+    empty1.innerHTML = '<br>';
+    const empty2 = document.createElement('p');
+    empty2.innerHTML = '<br>';
+    const content = document.createElement('p');
+    content.textContent = `![截图](${BASE_API}/notes/${REL})`;
+    reset.append(content, empty1, empty2);
+
+    const element = document.createElement('div');
+    element.appendChild(reset);
+
+    const withImage = `![截图](${BASE_API}/notes/${REL})`;
+    const vditor = {
+      vditor: { element },
+      // 收敛前：图片 + 两个空段落 → 序列化出连续空行；
+      // 收敛后：只剩图片 → 空行没了。两者不同 → 触发回写。
+      getValue: () => (reset.querySelectorAll('p').length === 3 ? `${withImage}\n\n\n\n` : withImage),
+    } as unknown as Parameters<typeof cleanupEmptyParagraphs>[0];
+
+    cleanupEmptyParagraphs(vditor, onChanged);
+
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    const emitted = String(onChanged.mock.calls[0][0]);
+    // 图片换成了相对路径。
+    expect(emitted).toContain(REL);
+    expect(emitted).not.toContain(BASE_API);
   });
 
   it('getSelection 返回最近一次上报的选区', async () => {

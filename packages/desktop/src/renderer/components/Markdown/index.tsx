@@ -31,6 +31,7 @@ import { convertLatexDelimiters } from '@renderer/utils/chat/latexDelimiters';
 import CodeBlock from './CodeBlock';
 import LocalFileLink from './LocalFileLink';
 import ShadowView from './ShadowView';
+import { createRemarkFilePaths } from './remarkFilePaths';
 import { resolveLocalFileLinkPath, resolveLocalFileLinkReference } from './markdownUtils';
 import type { LocalFileLinkReference } from './markdownUtils';
 
@@ -41,12 +42,33 @@ type MarkdownViewProps = {
   className?: string;
   onRef?: (el?: HTMLDivElement | null) => void;
   onLocalFileLink?: (path: string, reference?: LocalFileLinkReference) => void | Promise<void>;
+  /**
+   * Workspace root. Bare paths that are not absolute (the `~/…` shorthand an
+   * assistant uses) can only be resolved against the workspace.
+   */
+  workspace?: string;
+  /**
+   * Files the assistant created in the conversation, keyed by lower-cased base
+   * name. A bare file name that matches one of these becomes a link to its
+   * true location.
+   */
+  knownFiles?: Map<string, string>;
   /** Enable raw HTML rendering in markdown content. Use with caution — only for trusted sources. */
   allowHtml?: boolean;
 };
 
 const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
-  ({ hiddenCodeCopyButton, codeStyle, className, onLocalFileLink, allowHtml, children: childrenProp }) => {
+  ({
+    hiddenCodeCopyButton,
+    codeStyle,
+    className,
+    onRef,
+    onLocalFileLink,
+    workspace,
+    knownFiles,
+    allowHtml,
+    children: childrenProp,
+  }) => {
     const { t } = useTranslation();
     const preview = useOptionalPreviewContext();
 
@@ -95,6 +117,9 @@ const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
             className={language ? `language-${language}` : undefined}
             codeStyle={codeStyle}
             hiddenCodeCopyButton={hiddenCodeCopyButton}
+            onLocalFileLink={onLocalFileLink}
+            workspace={workspace}
+            knownFiles={knownFiles}
           >
             {/* 共享层把结尾换行去掉了，补回去 —— CodeBlock 靠它区分行内/块级 */}
             {`${value}\n`}
@@ -121,6 +146,14 @@ const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
       [codeStyle, handleOpenLink, hiddenCodeCopyButton, onLocalFileLink]
     );
 
+    /*
+     * 「正文里的裸文件路径转成链接」—— desktop 特有的能力。
+     *
+     * 共享层不认这个插件，所以在这里造好、经 `remarkPlugins` 扩展点递给它。
+     * workspace 每次渲染都要带上，插件列表用 memo 挡住无谓重建。
+     */
+    const remarkPlugins = useMemo(() => [createRemarkFilePaths({ workspace, knownFiles })], [workspace, knownFiles]);
+
     return (
       <div className={`relative w-full ${className ?? ''}`}>
         <ShadowView>
@@ -129,7 +162,13 @@ const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
            * 不要在这里再包一层 —— ShadowView 里有 `.markdown-shadow-body>p:first-child`
            * 这类子选择器，多一层 div 会让 `<p>` 变成孙元素、样式失效。
            */}
-          <AiMarkdown allowHtml={allowHtml} className='markdown-shadow-body' {...slots}>
+          <AiMarkdown
+            allowHtml={allowHtml}
+            className='markdown-shadow-body'
+            containerRef={onRef}
+            remarkPlugins={remarkPlugins}
+            {...slots}
+          >
             {normalizedChildren}
           </AiMarkdown>
         </ShadowView>

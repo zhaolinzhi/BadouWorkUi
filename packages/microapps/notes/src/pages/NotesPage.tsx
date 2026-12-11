@@ -13,7 +13,7 @@ import { useKnowledgeBaseOptions } from '../hooks/useKnowledgeBaseOptions';
 import { useNotebookList } from '../hooks/useNotebookList';
 import { useNotesEditor } from '../hooks/useNotesEditor';
 import { isSelectionSnapshotAlive } from '../hooks/notesAiSelection';
-import { uploadDocumentToKnowledgeBase, type KnowledgeBaseOption } from '../api/knowledgeBases';
+import { uploadNoteToKnowledgeBase, type KnowledgeBaseOption } from '../api/knowledgeBases';
 import type { NoteItem } from '../api/types';
 import { isStandaloneMockActive, mockUploadDocumentToKnowledgeBase } from '../__qiankun__/standaloneMock';
 import AiWritePanel from '../components/AiWritePanel';
@@ -198,11 +198,12 @@ const NotesPage: React.FC = () => {
             bytes: markdown.length,
           });
         } else {
-          await uploadDocumentToKnowledgeBase({
+          await uploadNoteToKnowledgeBase({
             knowledgeBaseId: knowledgeBase.id,
             token: ctx.token,
             fileName,
-            content: markdown,
+            markdown,
+            baseApi: ctx.baseApi,
           });
         }
         message.success(t('settings.notesContextMenuKnowledgeBaseAddSuccess', { defaultValue: '已添加到知识库' }));
@@ -258,6 +259,7 @@ const NotesPage: React.FC = () => {
                 <VditorEditor
                   key={activeNote.id}
                   ref={editorRef}
+                  noteId={activeNote.id}
                   value={activeNote.content ?? ''}
                   onChange={(value) => void editor.handleContentChange(activeNote.id, value)}
                   onBlur={() => editor.commitTitle(activeNote.id)}

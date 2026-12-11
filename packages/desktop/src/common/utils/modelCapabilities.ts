@@ -96,7 +96,7 @@ export const updateModelSettings = (
       delete next[modelId];
       continue;
     }
-    const settings: ModelSettings = { ...(next[modelId] ?? {}) };
+    const settings: ModelSettings = { ...next[modelId] };
     if (imageInput !== 'auto') settings.image_input = imageInput;
     else delete settings.image_input;
     if (openAiApiMode !== 'auto') settings.openai_api_mode = openAiApiMode;
