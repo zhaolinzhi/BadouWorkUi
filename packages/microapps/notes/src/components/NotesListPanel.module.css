@@ -479,6 +479,8 @@
   align-items: center;
   gap: 4px;
   border-radius: 6px;
+  /* 整行可点 —— 光标和选中态都要说清楚 */
+  cursor: pointer;
 }
 
 .groupRow:hover {
@@ -491,20 +493,17 @@
 }
 
 .groupRowMain {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  /* 宽度跟着内容走 —— 「✕」要能紧跟在分组名后面,不能被推到行尾。 */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* 宽度跟着内容走 —— 分组名太长时省略,计数贴着行尾。 */
   flex: 0 1 auto;
   min-width: 0;
-  height: 28px !important;
-  padding: 0 6px !important;
-  border-radius: 6px !important;
-  background: transparent !important;
-  color: var(--text-primary) !important;
-  font-size: 12px !important;
-  line-height: 28px !important;
-  text-align: left !important;
+  height: 28px;
+  padding: 0 6px;
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 28px;
 }
 
 .groupRowIcon {
@@ -520,49 +519,12 @@
   white-space: nowrap;
 }
 
-/* 笔记数推到行右 —— 「✕」占的是分组名旁边的位置。 */
+/* 笔记数推到行右。 */
 .groupRowCount {
   flex: 0 0 auto;
   margin-left: auto;
   font-size: 12px;
   color: var(--notes-muted);
-}
-
-/*
- * 被选中的分组,名字后面的「✕」——取消这一组的筛选。
- *
- * 平时隐着(不占鼠标),悬停整行才显形,列表平时是干净的。
- *
- * 用 `.groupRow .groupRowClear` 两级选择器:共享层的 IconButton 自带
- * `!rounded-8px`(UnoCSS 工具类,带 !important),单级类选择器压不过它,
- * 两级才够特异性。
- */
-.groupRow .groupRowClear {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  flex: 0 0 20px;
-  width: 20px !important;
-  min-width: 20px !important;
-  height: 20px !important;
-  padding: 0 !important;
-  border-radius: 4px !important;
-  background: transparent !important;
-  color: var(--notes-muted) !important;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s ease;
-}
-
-.groupRow:hover .groupRowClear,
-.groupRow .groupRowClear:focus-within {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.groupRow .groupRowClear:hover {
-  background: var(--bg-hover) !important;
-  color: var(--text-primary) !important;
 }
 
 /* 「⋯」菜单:悬停分组行时浮现在右侧 */

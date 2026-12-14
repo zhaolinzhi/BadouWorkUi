@@ -4,12 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { autoUpdater } from 'electron-updater';
+import { autoUpdater, CancellationToken } from 'electron-updater';
 import type { ProgressInfo, ResolvedUpdateFileInfo, UpdateInfo } from 'electron-updater';
 import type { UpdateInfoAndProvider } from 'electron-updater/out/AppUpdater';
 import type { DownloadedUpdateHelper } from 'electron-updater/out/DownloadedUpdateHelper';
 import { findFile } from 'electron-updater/out/providers/Provider';
-import { CancellationError, CancellationToken } from 'builder-util-runtime';
+// `CancellationToken` 来自 electron-updater —— 它依赖的 builder-util-runtime
+// 与仓库顶层那份不是同一个包（两份的类声明互不兼容），用顶层那份的实例传给
+// `downloadUpdate()` 在类型层面就对不上。
+// `CancellationError` electron-updater 没有再导出，只能用顶层那份；两份的
+// message 都是 'cancelled'，所以下面的 `message === 'cancelled'` 兜底照样能
+// 认出 electron-updater 抛出的那个。
+import { CancellationError } from 'builder-util-runtime';
 import type { AutoUpdateReadyResult } from '@/common/update/updateTypes';
 import { app, autoUpdater as nativeAutoUpdater } from 'electron';
 import log from 'electron-log';

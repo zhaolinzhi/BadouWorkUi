@@ -156,7 +156,6 @@
   "notesGroupsTitle": "Notizgruppen",
   "notesGroupAll": "Alle",
   "notesGroupSelect": "Gruppe wählen",
-  "notesClearNotebookFilter": "Gruppenfilter zurücksetzen",
   "notesStandaloneMockNotice": "Eigenständiger Modus: Hier werden integrierte Demodaten angezeigt. Sie werden beim Neuladen zurückgesetzt und nie in deine echten Notizbücher geschrieben.",
   "notesCreate": "Neu",
   "notesSearchPlaceholder": "Nach Titel oder Inhalt suchen",
