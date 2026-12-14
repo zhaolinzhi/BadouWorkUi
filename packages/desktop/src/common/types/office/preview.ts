@@ -29,3 +29,34 @@ export type PreviewContentType =
 export interface RemoteImageFetchRequest {
   url: string;
 }
+
+/**
+ * 预览快照（历史版本）的目标对象：一个被预览的文件 / 页面。
+ *
+ * 字段名是 camelCase —— 适配层在发请求前会把 `contentType` 换成后端认的
+ * `content_type`（见 `common/adapter/ipcBridge.ts` 的 `mapPreviewTarget`）。
+ */
+export interface PreviewHistoryTarget {
+  contentType: PreviewContentType;
+  file_path?: string;
+  workspace?: string;
+  file_name?: string;
+  title?: string;
+  language?: string;
+  conversation_id?: string;
+}
+
+/**
+ * 一条预览快照的元信息。
+ *
+ * `created_at` / `size` 沿用后端的时间戳与字节数，不做单位换算。
+ */
+export interface PreviewSnapshotInfo {
+  id: string;
+  label: string;
+  created_at: number;
+  size: number;
+  contentType: PreviewContentType;
+  file_name?: string;
+  file_path?: string;
+}

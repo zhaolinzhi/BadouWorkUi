@@ -176,6 +176,18 @@ body.sider-animating .settings-sider__item {
   padding-right: 16px;
   width: 100%;
 
+  /* 本项目没有全局 `box-sizing: border-box`(UnoCSS preflight 只设了
+     border-width/style/color,Arco 也只给自己的组件设 border-box),所以
+     `width: 100%` 是 content-box 的宽度 —— 再叠加左右 padding,每一行都会
+     比滚动容器宽出 26px(项目内的行 data-dim-icon 还要再宽 24px)。
+
+     滚动容器是 `overflow-y: auto`,而规范里 `overflow-x: visible` 在另一个
+     轴不是 visible 时会计算成 `auto`,于是列表多出横向滚动能力:底部冒出
+     横向滚动条,分区标题被推到左边看不见。
+
+     这里显式声明 border-box,让 padding 落在 `width: 100%` 之内,行不再溢出。 */
+  box-sizing: border-box;
+
   /* 离屏行跳过布局与绘制。
    *
    * 侧栏收起/展开时 Arco 过渡的是 sider 的 `width`，过渡的每一帧里行的可用

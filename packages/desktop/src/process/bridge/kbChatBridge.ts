@@ -71,6 +71,11 @@ const performRequest = (params: KbChatSendParams): Promise<KbChatSendResult> => 
   const lib = parsed.protocol === 'https:' ? https : http;
 
   return new Promise((resolve) => {
+    // Per-request state. It lives outside the response callback because the
+    // `req.on('error')` handler below runs before/without a response and still
+    // needs to know whether the stream already reached the `done` event.
+    let sawDone = false;
+
     const req = lib.request(
       {
         method: 'GET',
@@ -115,7 +120,6 @@ const performRequest = (params: KbChatSendParams): Promise<KbChatSendResult> => 
           inFlight.delete(requestId);
         }, KB_CHAT_TOTAL_TIMEOUT_MS);
 
-        let sawDone = false;
         let bytesReceived = 0;
 
         const parser = createSseParser((event: SseEvent) => {

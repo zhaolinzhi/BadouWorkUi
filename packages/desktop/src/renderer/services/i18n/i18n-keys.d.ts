@@ -2329,7 +2329,6 @@ export type I18nKey =
   | 'settings.notesAiWriteToolRunning'
   | 'settings.notesClear'
   | 'settings.notesClearConfirm'
-  | 'settings.notesClearNotebookFilter'
   | 'settings.notesClearSuccess'
   | 'settings.notesContextMenuAddToKnowledgeBase'
   | 'settings.notesContextMenuDelete'

@@ -38,6 +38,17 @@
    Mimics macOS native overlay scrollbars. */
 .scrollArea {
   scrollbar-width: none; /* Firefox */
+
+  /* 兜底:列表永远不该出现横向滚动。
+   *
+   * 规范里 `overflow-x: visible` 在同一元素的另一个轴不是 visible 时会计算
+   * 成 `auto`,所以只写 `overflow-y: auto` 的滚动容器其实也能横向滚动 ——
+   * 只要有子元素比容器宽(例如 width:100% 又带左右 padding 的行),底部就会
+   * 冒出横向滚动条,列表内容还能被横向拖走,左侧的分区标题被推出可视区。
+
+   * 这里显式写 `overflow-x: hidden`:即使将来某个子元素又溢出,横向也不再
+   * 可滚动(另一个轴不是 visible 时,hidden 依然允许纵向滚动)。 */
+  overflow-x: hidden;
 }
 
 .scrollArea::-webkit-scrollbar {

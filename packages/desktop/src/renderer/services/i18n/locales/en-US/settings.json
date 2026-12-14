@@ -131,7 +131,6 @@
   "notesGroupsTitle": "Note Groups",
   "notesGroupAll": "All",
   "notesGroupSelect": "Select group",
-  "notesClearNotebookFilter": "Clear group filter",
   "notesStandaloneMockNotice": "Standalone mode: this is built-in demo data. It resets on reload and never reaches your real notebooks.",
   "notesCreate": "New",
   "notesSearchPlaceholder": "Search notes by title or content",
