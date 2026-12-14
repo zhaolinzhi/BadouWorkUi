@@ -40,9 +40,15 @@ const appMock = vi.hoisted(() => ({
   exit: vi.fn(),
 }));
 
-vi.mock('electron-updater', () => ({
-  autoUpdater: autoUpdaterMock,
-}));
+vi.mock('electron-updater', async () => {
+  // `autoUpdaterService` 从 electron-updater 取 `CancellationToken`（和
+  // `downloadUpdate` 的参数类型同源），mock 里得把它一起提供。
+  const { CancellationToken } = await import('builder-util-runtime');
+  return {
+    autoUpdater: autoUpdaterMock,
+    CancellationToken,
+  };
+});
 
 vi.mock('electron', () => ({
   app: appMock,

@@ -131,7 +131,6 @@
   "notesGroupsTitle": "ノートグループ",
   "notesGroupAll": "すべて",
   "notesGroupSelect": "グループを選択",
-  "notesClearNotebookFilter": "グループフィルターを解除",
   "notesStandaloneMockNotice": "単独実行モード：表示しているのは組み込みのデモデータです。リロードでリセットされ、実際のノートブックには保存されません。",
   "notesCreate": "新規",
   "notesSearchPlaceholder": "タイトルまたは本文でノートを検索",
