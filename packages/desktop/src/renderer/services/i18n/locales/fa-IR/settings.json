@@ -131,7 +131,6 @@
   "notesGroupsTitle": "گروه‌های یادداشت",
   "notesGroupAll": "همه",
   "notesGroupSelect": "انتخاب گروه",
-  "notesClearNotebookFilter": "پاک کردن فیلتر گروه",
   "notesStandaloneMockNotice": "حالت مستقل: داده‌های نمایشی داخلی نمایش داده می‌شود. با بارگذاری مجدد بازنشانی می‌شود و هرگز در دفترچه‌های واقعی شما ذخیره نمی‌شود.",
   "notesCreate": "جدید",
   "notesSearchPlaceholder": "جستجو بر اساس عنوان یا متن",

@@ -1357,7 +1357,6 @@
   "notesGroupsTitle": "Groupes de notes",
   "notesGroupAll": "Tous",
   "notesGroupSelect": "Sélectionner un groupe",
-  "notesClearNotebookFilter": "Effacer le filtre de groupe",
   "notesUpdatedAtTooltip": "Mis à jour : {time}",
   "notesCreate": "Nouveau",
   "notesSearchPlaceholder": "Rechercher par titre ou contenu",

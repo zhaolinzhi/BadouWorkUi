@@ -283,35 +283,53 @@ describe('头部的分组选择器', () => {
     expect(screen.getByText('竞品体验观察')).toBeTruthy();
   });
 
-  it('选中的分组行上有「✕」,点它取消筛选', () => {
+  it('分组行上不再有「✕」,取消筛选靠再点一次整行', () => {
     renderPanel();
     openGroupMenu();
 
-    // 没选中的分组上没有「✕」
-    expect(screen.queryByTestId('notes-notebook-clear-nb-1')).toBeNull();
-
     fireEvent.click(screen.getByTestId('notes-notebook-nb-2'));
-    expect(screen.getByTestId('notes-notebook-clear-nb-2')).toBeTruthy();
     expect(screen.queryByText('竞品体验观察')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('notes-notebook-clear-nb-2'));
+    // 选中的行上没有单独的「✕」按钮
     expect(screen.queryByTestId('notes-notebook-clear-nb-2')).toBeNull();
+
+    // 再点一次同一行 = 取消筛选
+    fireEvent.click(screen.getByTestId('notes-notebook-nb-2'));
     expect(screen.getByText('竞品体验观察')).toBeTruthy();
   });
 
-  it('「✕」紧跟在分组名后面,不在行尾', () => {
+  it('整行都能点 —— 点计数那一段也是选中/取消', () => {
     renderPanel();
     openGroupMenu();
 
-    fireEvent.click(screen.getByTestId('notes-notebook-nb-1'));
-    const row = screen.getByTestId('notes-notebook-nb-1').parentElement;
-    const children = Array.from(row?.children ?? []);
-    const nameIndex = children.indexOf(screen.getByTestId('notes-notebook-nb-1'));
-    const clearIndex = children.indexOf(screen.getByTestId('notes-notebook-clear-nb-1'));
-    const countIndex = children.indexOf(screen.getByTestId('notes-notebook-count-nb-1'));
+    // 计数字在行尾，不在名字上 —— 点它同样要选中这一组
+    fireEvent.click(screen.getByTestId('notes-notebook-count-nb-2'));
+    expect(screen.queryByText('竞品体验观察')).toBeNull();
 
-    expect(nameIndex).toBeLessThan(clearIndex);
-    expect(clearIndex).toBeLessThan(countIndex);
+    fireEvent.click(screen.getByTestId('notes-notebook-count-nb-2'));
+    expect(screen.getByText('竞品体验观察')).toBeTruthy();
+  });
+
+  it('点「⋯」不会顺手把分组筛掉', () => {
+    renderPanel();
+    openGroupMenu();
+
+    fireEvent.click(screen.getByTestId('notes-notebook-menu-nb-1'));
+
+    // 菜单弹了，但分组筛选没生效（笔记还在）
+    expect(screen.getByText('竞品体验观察')).toBeTruthy();
+    expect(screen.getByTestId('notes-group-trigger-label').textContent).toBe('Notes');
+  });
+
+  it('键盘也能选分组 —— Enter 等同于点击', () => {
+    renderPanel();
+    openGroupMenu();
+
+    fireEvent.keyDown(screen.getByTestId('notes-notebook-nb-2'), { key: 'Enter', keyCode: 13, which: 13 });
+    expect(screen.queryByText('竞品体验观察')).toBeNull();
+
+    fireEvent.keyDown(screen.getByTestId('notes-notebook-nb-2'), { key: 'Enter', keyCode: 13, which: 13 });
+    expect(screen.getByText('竞品体验观察')).toBeTruthy();
   });
 
   it('下拉里的「全部」清掉分组筛选', () => {
@@ -398,8 +416,9 @@ describe('头部的分组选择器', () => {
      * jsdom 没有布局（量 rect 恒为 0，断言会变成空断言），所以这里查结构：
      * 「全部」行里必须有一个占位元素，且占位宽度与「⋯」按钮一致。
      */
-    const allRow = screen.getByTestId('notes-group-all').parentElement;
-    const spacer = allRow?.querySelector('[class*="groupRowMenuSpacer"]');
+    // 「全部」行自己就是 testid 挂载点（整行可点）
+    const allRow = screen.getByTestId('notes-group-all');
+    const spacer = allRow.querySelector('[class*="groupRowMenuSpacer"]');
     expect(spacer).toBeTruthy();
 
     // 宽度一致 —— 从样式表里读（CSS Module 的类名带 hash，按名字匹配）。
