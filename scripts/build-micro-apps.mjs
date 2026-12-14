@@ -108,6 +108,72 @@ function warnOnSplitChunks(name, distDir) {
   );
 }
 
+/**
+ * 扫产物里无法在 classic script 上下文解析的 JS chunk。
+ *
+ * 为什么
+ * ====
+ * 打包态下 qiankun 的 import-html-entry 是 **fetch + eval** 执行子应用 bundle 的
+ * (`eval("(function(){ ... })")`,classic script,**不是 ES module**)。产物里只要
+ * 出现一个 `import.meta`,整份 bundle 就解析失败:
+ *
+ *     Cannot use 'import.meta' outside a module
+ *
+ * 界面表现是 shell 直接把这个错误当页面渲染出来,子应用完全打不开 —— 而 dev 一切
+ * 正常(dev 走 vite-plugin-qiankun 的 inline `import()`,那是真 ESM)。
+ *
+ * 最常见的触发点是位图 import:超过 `assetsInlineLimit`(默认 4096 字节)的图片会被
+ * Vite 输出成独立文件,并把引用改写成 `new URL('xxx.png', import.meta.url).href`。
+ * 修法:import 时加 `?inline`,让图片以 base64 data URI 内联,产物里就没有 `import.meta.url`。
+ *
+ * 纯函数(只读盘、不打印、不退出),拆出来是为了能单测 —— 见
+ * `tests/unit/build-scripts/microAppQiankunEvaluatable.test.ts`。
+ *
+ * The packaged micro app bundle is `eval`'d as a classic script, so any `import.meta`
+ * is a parse-time SyntaxError that takes the whole app down. Vite emits `import.meta.url`
+ * for bitmap imports over `assetsInlineLimit`; import those with `?inline` instead.
+ *
+ * Returns the chunks that qiankun could not `eval`, each with the parse error.
+ */
+export function findQiankunUnparsableChunks(distDir) {
+  const assetsDir = path.join(distDir, 'assets');
+  if (!fs.existsSync(assetsDir)) return [];
+
+  const offenders = [];
+  for (const file of fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js'))) {
+    const code = fs.readFileSync(path.join(assetsDir, file), 'utf8');
+    let message = null;
+    try {
+      // 只做**语法**解析:qiankun 的 eval 上下文就是 classic script,`new Function`
+      // 与它同构。绝不能用 eval 真跑一遍 —— 那会执行整个子应用。
+      new Function(code);
+    } catch (err) {
+      message = err instanceof Error ? err.message : String(err);
+    }
+    if (message) offenders.push({ file, message });
+  }
+  return offenders;
+}
+
+/** 报告不可解析的 chunk 并中止打包。 */
+function assertEvaluatableByQiankun(name, distDir) {
+  const offenders = findQiankunUnparsableChunks(distDir);
+  if (offenders.length === 0) return;
+
+  process.stderr.write(`${paint(COLOR.red, `[build:all] ${name} 的产物在 qiankun 下无法解析`)}\n`);
+  for (const { file, message } of offenders) {
+    process.stderr.write(
+      `  ${file}\n` +
+        `    ${message}\n` +
+        `${paint(COLOR.dim, `  打包态子应用是被 eval 成 classic script 的,产物里不能有 import.meta。`)}\n` +
+        `${paint(COLOR.dim, `  位图 import 要加 ?inline,例如:`)}\n` +
+        `${paint(COLOR.dim, `    import x from './a.png?inline'`)}\n`
+    );
+  }
+  process.stderr.write(`\n`);
+  process.exit(1);
+}
+
 function buildOne(name) {
   const cwd = path.join(MICROAPPS_DIR, name);
   const entry = path.join(cwd, 'dist', 'index.html');
@@ -145,6 +211,7 @@ function buildOne(name) {
 function copyOne(name) {
   const dist = path.join(MICROAPPS_DIR, name, 'dist');
   assertHtmlEntry(name);
+  assertEvaluatableByQiankun(name, dist);
   warnOnSplitChunks(name, dist);
   const target = path.join(MICRO_APP_OUT_DIR, name);
   fs.rmSync(target, { recursive: true, force: true });
