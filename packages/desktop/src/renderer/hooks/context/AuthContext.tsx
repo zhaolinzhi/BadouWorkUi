@@ -9,12 +9,7 @@ import { applyNewapiProvider, prepareNewapiCredentials } from '@/renderer/servic
 import { ipcBridge } from '@/common';
 import { resetWsForBackendRestart, setBackendPort } from '@/common/adapter/httpBridge';
 import { resetAccountState } from '@/renderer/services/account/resetAccountState';
-import {
-  fetchWebAuthStatus,
-  fetchWebAuthUser,
-  isWebAuthMode,
-  logoutWebSession,
-} from '@/renderer/services/account/webAuth';
+import { isWebAuthMode } from '@/renderer/services/account/webAuth';
 import { EXTERNAL_AUTH_STORAGE_KEY } from '@/renderer/services/account/accountStorageKeys';
 import { startSessionKeepAlive, type SessionKeepAlive } from '@/renderer/services/account/sessionKeepAlive';
 import { decodeTokenExpiry } from '@/renderer/services/account/tokenExpiry';
@@ -146,28 +141,16 @@ function readExternalAuth(): ExternalAuthPayload | null {
 }
 
 /**
- * 读 web 模式的登录态。
+ * TODO(task-9): web 分支改读 external_auth。
  *
- * web 模式没有 AIPaSS 的 JWT——凭证是 aioncore 签发的会话 cookie，只存在于
- * 浏览器的 cookie jar 里，localStorage 里读不到。因此登录态只能问后端要：
- * `/api/auth/status` 说会话有效，再取当前用户。
- *
- * 任何一步失败都按「未登录」处理：后端暂时不可达不该让渲染层卡在登录页
- * 上出不来。
+ * 占位实现：网页端登录已改为 AIPaaS 账号密码（登录页写入 localStorage 的
+ * `external_auth`），web 会话 cookie 的读取逻辑（`fetchWebAuthStatus` /
+ * `fetchWebAuthUser`）已随本地账号服务一并删除。这里先固定返回「未登录」，
+ * 让 `refresh()` 在 web 模式下走未登录路径；Task 9 会让 web 分支直接读
+ * `external_auth`（与桌面端同一份登录态）。
  */
 async function readWebSession(): Promise<AuthUser | null> {
-  try {
-    const status = await fetchWebAuthStatus();
-    if (!status.isAuthenticated) return null;
-    const user = await fetchWebAuthUser();
-    if (!user) return null;
-    // token 留空：web 模式下没有 AIPaSS 身份。空 token 同时让 AIPaSS 保活
-    // 自动跳过（它见到空 token 就不发请求）。
-    return { id: user.id, username: user.username, token: '' };
-  } catch (error) {
-    console.warn('Failed to read the web session state:', error);
-    return null;
-  }
+  return null;
 }
 
 export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
@@ -509,10 +492,11 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, [completeExternalLogin]);
 
   const logout = useCallback(async () => {
-    // web 模式：没有 AIPaSS token，也没有 Electron 账号作用域——只需要让后端
-    // 作废会话 cookie。
+    // web 模式：没有 Electron 账号作用域，会话 cookie 的作废接口也已随本地
+    // 账号服务删除——网页端登录态存在 localStorage，登出走下面同一条
+    // external_auth 清理路径即可。
+    // TODO(task-9): web 分支改读 external_auth。
     if (isWebAuthMode()) {
-      await logoutWebSession();
       signedInRef.current = false;
       setUser(null);
       setStatus('unauthenticated');
