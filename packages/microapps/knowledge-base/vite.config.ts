@@ -97,6 +97,12 @@ export default defineConfig(({ command }) => ({
     },
   },
   server: {
+    // 预转换源码模块:dev server 启动后就先把 src 下的模块编译好,
+    // 第一次打开子应用时不用现编译(几百个模块的 esbuild 转换是首次点击
+    // 卡顿的主要来源之一)。只影响 dev,打包产物不受影响。
+    warmup: {
+      clientFiles: ['./src/**/*.{ts,tsx}'],
+    },
     port: 7993,
     // 端口被占用时直接报错:默认行为是静默顺延到下一个端口,而主应用的
     // `getMicroAppConfig()` 仍按约定端口拼 entry,结果是一个查不出原因的空白页。
