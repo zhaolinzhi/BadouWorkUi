@@ -25,11 +25,8 @@
  * 而 WebUI 允许通过局域网 IP 以 http 访问 —— 那时 crypto.subtle 不存在。
  */
 
-import CryptoJS from 'crypto-js';
 import { AIPAAS_BASE_URL } from '@/renderer/api/config';
-
-/** 与 AIPaaS 前端一致的 AES key / iv。 */
-const AIPASS_CIPHER_KEY = 'izMNRXR9Cx96fTiE';
+import { aesEncrypt } from '@/renderer/utils/crypto';
 
 const LOGON_PATH = '/system/security/logon/logon';
 const USER_INFO_PATH = '/system/security/logon/userInfo';
@@ -47,15 +44,11 @@ export type AipaaSUser = {
  * Encrypt login credentials for the AIPaaS logon endpoint.
  *
  * AIPaaS 的 logon 接口只接受一个 `data` 参数,内容是整个凭据对象的
- * AES-128-CBC 密文（Base64）。
+ * AES-128-CBC 密文（Base64）。加密实现在 `@/renderer/utils/crypto` 的
+ * `aesEncrypt`，key/iv 与 AIPaaS 前端一致。
  */
 export function encryptCredentials(payload: { email: string; password: string }): string {
-  const key = CryptoJS.enc.Utf8.parse(AIPASS_CIPHER_KEY);
-  const cipher = CryptoJS.AES.encrypt(CryptoJS.enc.Utf8.parse(JSON.stringify(payload)), key, {
-    iv: key,
-    mode: CryptoJS.mode.CBC,
-  });
-  return CryptoJS.enc.Base64.stringify(cipher.ciphertext);
+  return aesEncrypt(JSON.stringify(payload));
 }
 
 /**
@@ -83,14 +76,15 @@ export async function loginWithAipaaS(email: string, password: string): Promise<
     return { success: false, reason: 'serverError' };
   }
 
-  let body: { result?: boolean; message?: string };
-  try {
-    body = (await response.json()) as { result?: boolean; message?: string };
-  } catch (error) {
-    console.warn('[aipaas-web-auth] unexpected logon response:', error);
+  // 响应体解析失败（非 JSON，catch 兜住）与字面 `null`（JSON 对 `null` 合法
+  // 解析、不触发 catch）都归为 serverError —— 服务端返回了畸形响应，不是凭据
+  // 问题。别用 `json().catch(() => ({}))` 一步合并：那会把 `null` 响应体漏到
+  // `body.result` 处抛 TypeError。
+  const raw = (await response.json().catch((): null => null)) as unknown;
+  if (raw === null || typeof raw !== 'object') {
     return { success: false, reason: 'serverError' };
   }
-
+  const body = raw as { result?: boolean; message?: string };
   if (body.result !== true || !body.message) {
     return { success: false, reason: 'invalidCredentials' };
   }
