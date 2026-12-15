@@ -4,7 +4,6 @@
   "subtitle": "Bienvenido de nuevo, inicia sesión en tu cuenta",
   "password": "Contraseña",
   "aipaas": {
-    "title": "Iniciar sesión con la cuenta AIPaaS",
     "email": "Correo electrónico de AIPaaS",
     "password": "Contraseña de AIPaaS",
     "submit": "Iniciar sesión"
@@ -22,7 +21,7 @@
   "canceled": "Inicio de sesión cancelado",
   "errors": {
     "empty": "Ingresa correo electrónico y contraseña",
-    "invalidCredentials": "Usuario o contraseña inválidos",
+    "invalidCredentials": "Correo electrónico o contraseña incorrectos",
     "networkError": "Error de conexión, intenta de nuevo",
     "serverError": "Error del servidor, intenta más tarde",
     "timeout": "Se agotó el tiempo de inicio de sesión. Por favor, inténtelo de nuevo.",

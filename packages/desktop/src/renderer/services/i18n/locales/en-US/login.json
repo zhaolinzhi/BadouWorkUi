@@ -4,7 +4,6 @@
   "subtitle": "Welcome back, please sign in to your account",
   "password": "Password",
   "aipaas": {
-    "title": "Sign in with your AIPaaS account",
     "email": "AIPaaS email",
     "password": "AIPaaS password",
     "submit": "Sign in"
@@ -19,7 +18,7 @@
   "footerSecondary": "Efficient and elegant",
   "errors": {
     "empty": "Please enter email and password",
-    "invalidCredentials": "Wrong username or password",
+    "invalidCredentials": "Wrong email or password",
     "networkError": "Connection failed, please try again",
     "serverError": "Server hiccup, please try again later",
     "timeout": "Sign-in timed out, please retry",

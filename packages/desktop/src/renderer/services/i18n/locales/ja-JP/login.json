@@ -4,7 +4,6 @@
   "subtitle": "おかえりなさい。アカウントにサインインしてください",
   "password": "パスワード",
   "aipaas": {
-    "title": "AIPaaS アカウントでログイン",
     "email": "AIPaaS メールアドレス",
     "password": "AIPaaS パスワード",
     "submit": "ログイン"
@@ -19,7 +18,7 @@
   "footerSecondary": "効率的でエレガント",
   "errors": {
     "empty": "メールアドレスとパスワードを入力してください",
-    "invalidCredentials": "ユーザー名またはパスワードが正しくありません",
+    "invalidCredentials": "メールアドレスまたはパスワードが正しくありません",
     "networkError": "接続に失敗しました。後でもう一度お試しください",
     "serverError": "サーバーで問題が発生しました。しばらく待ってから再試行してください",
     "timeout": "ログインがタイムアウトしました。再試行してください",

@@ -4,7 +4,6 @@
   "subtitle": "歡迎回來，請登入您的帳號",
   "password": "密碼",
   "aipaas": {
-    "title": "使用 AIPaaS 帳號登入",
     "email": "AIPaaS 電子郵件",
     "password": "AIPaaS 密碼",
     "submit": "登入"
@@ -19,7 +18,7 @@
   "footerSecondary": "高效且優雅",
   "errors": {
     "empty": "請輸入電子郵件與密碼",
-    "invalidCredentials": "使用者名稱或密碼錯誤",
+    "invalidCredentials": "電子郵件或密碼錯誤",
     "networkError": "連線失敗，請稍後再試",
     "serverError": "伺服器發生錯誤，請稍後再試",
     "timeout": "登入逾時，請重試",

@@ -4,7 +4,6 @@
   "subtitle": "Bem-vindo de volta, por favor entre na sua conta",
   "password": "Senha",
   "aipaas": {
-    "title": "Entrar com a conta AIPaaS",
     "email": "E-mail da AIPaaS",
     "password": "Senha da AIPaaS",
     "submit": "Entrar"
@@ -22,7 +21,7 @@
   "canceled": "Login cancelado",
   "errors": {
     "empty": "Por favor, insira e-mail e senha",
-    "invalidCredentials": "Nome de usuário ou senha inválidos",
+    "invalidCredentials": "E-mail ou senha incorretos",
     "networkError": "Falha na conexão, por favor tente novamente",
     "serverError": "Erro no servidor, por favor tente novamente mais tarde",
     "timeout": "O login expirou. Por favor, tente novamente.",

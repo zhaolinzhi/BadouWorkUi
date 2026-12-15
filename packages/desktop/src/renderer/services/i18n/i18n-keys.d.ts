@@ -986,7 +986,6 @@ export type I18nKey =
   | 'login.aipaas.email'
   | 'login.aipaas.password'
   | 'login.aipaas.submit'
-  | 'login.aipaas.title'
   | 'login.brand'
   | 'login.cancel'
   | 'login.canceled'

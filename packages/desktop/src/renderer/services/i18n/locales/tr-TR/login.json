@@ -4,7 +4,6 @@
   "subtitle": "Tekrar hoş geldiniz, lütfen hesabınıza giriş yapın",
   "password": "Şifre",
   "aipaas": {
-    "title": "AIPaaS hesabıyla giriş yapın",
     "email": "AIPaaS e-posta",
     "password": "AIPaaS şifre",
     "submit": "Giriş yap"
@@ -22,7 +21,7 @@
   "canceled": "Giriş iptal edildi",
   "errors": {
     "empty": "Lütfen e-posta ve şifre girin",
-    "invalidCredentials": "Geçersiz kullanıcı adı veya şifre",
+    "invalidCredentials": "E-posta veya şifre hatalı",
     "networkError": "Bağlantı başarısız, lütfen tekrar deneyin",
     "serverError": "Sunucu hatası, lütfen daha sonra tekrar deneyin",
     "timeout": "Giriş zaman aşımına uğradı. Lütfen tekrar deneyin.",

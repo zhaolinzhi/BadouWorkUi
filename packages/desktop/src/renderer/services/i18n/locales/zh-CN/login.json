@@ -4,7 +4,6 @@
   "subtitle": "欢迎回来，请登录您的账户",
   "password": "密码",
   "aipaas": {
-    "title": "使用 AIPaaS 账号登录",
     "email": "AIPaaS 邮箱",
     "password": "AIPaaS 密码",
     "submit": "登录"
@@ -19,7 +18,7 @@
   "footerSecondary": "高效且优雅",
   "errors": {
     "empty": "请输入邮箱和密码",
-    "invalidCredentials": "用户名或密码错误",
+    "invalidCredentials": "邮箱或密码错误",
     "networkError": "连接失败，请稍后重试",
     "serverError": "服务器开小差了，请稍后重试",
     "timeout": "登录超时，请重试",

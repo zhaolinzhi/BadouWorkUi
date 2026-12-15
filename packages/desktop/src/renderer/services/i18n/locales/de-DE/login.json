@@ -4,7 +4,6 @@
   "subtitle": "Willkommen zurück, bitte melde dich in deinem Konto an",
   "password": "Passwort",
   "aipaas": {
-    "title": "Mit AIPaaS-Konto anmelden",
     "email": "AIPaaS-E-Mail",
     "password": "AIPaaS-Passwort",
     "submit": "Anmelden"
@@ -19,7 +18,7 @@
   "footerSecondary": "Modern & Effizient",
   "errors": {
     "empty": "Bitte E-Mail und Passwort eingeben",
-    "invalidCredentials": "Ungültiger Benutzername oder Passwort",
+    "invalidCredentials": "Falsche E-Mail oder Passwort",
     "networkError": "Verbindung fehlgeschlagen, bitte erneut versuchen",
     "serverError": "Serverfehler, bitte später erneut versuchen",
     "timeout": "Anmeldung Zeitüberschreitung. Bitte erneut versuchen.",
