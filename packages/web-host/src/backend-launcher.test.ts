@@ -434,6 +434,74 @@ describe('BackendLifecycleManager.start (success path)', () => {
   });
 });
 
+describe('BackendLifecycleManager.start — onPortReported', () => {
+  it('reports the port as soon as it is known, before the backend is ready', async () => {
+    // The window is created while the backend is still warming up, so the
+    // renderer needs the port seconds before /health passes. Reporting the
+    // port only on readiness would leave the window waiting for the whole
+    // backend startup.
+    const child = makeFakeChild();
+    vi.mocked(spawn).mockReturnValue(child as unknown as ChildProcess);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('ok', { status: 200 }) as unknown as Response);
+
+    const onPortReported = vi.fn();
+    const onReady = vi.fn();
+    const mgr = new BackendLifecycleManager(APP_META_PACKAGED, () => '/abs/path/aioncore');
+
+    try {
+      const startPromise = mgr.start('/db/path', '/log/dir', undefined, { onPortReported, onReady });
+      await Promise.resolve();
+      emitListening(child, 55555);
+
+      // The port is reported without waiting for the health check.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(onPortReported).toHaveBeenCalledWith(55555);
+      expect(onReady).not.toHaveBeenCalled();
+
+      // And the startup still completes normally afterwards.
+      const port = await startPromise;
+      expect(port).toBe(55555);
+      expect(mgr.status).toBe('running');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('does not fail the startup when the port handler throws', async () => {
+    const child = makeFakeChild();
+    vi.mocked(spawn).mockReturnValue(child as unknown as ChildProcess);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('ok', { status: 200 }) as unknown as Response);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const mgr = new BackendLifecycleManager(APP_META_PACKAGED, () => '/abs/path/aioncore');
+
+    try {
+      const startPromise = mgr.start('/db/path', '/log/dir', undefined, {
+        onPortReported: () => {
+          throw new Error('window creation failed');
+        },
+      });
+      await Promise.resolve();
+      emitListening(child, 55555);
+
+      // The backend still starts: a broken window must not take the backend down.
+      const port = await startPromise;
+      expect(port).toBe(55555);
+      expect(mgr.status).toBe('running');
+    } finally {
+      fetchSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+});
+
 describe('BackendLifecycleManager.start (health timeout)', () => {
   it('fails before spawn when startup directory preparation fails', async () => {
     vi.mocked(mkdirSync).mockImplementationOnce(() => {

@@ -91,7 +91,7 @@ import { bootstrapRendererConfig } from '@renderer/services/bootstrapRenderer';
 
 // Components and utilities
 import { AppBootGate } from './components/layout/AppLoader';
-import BackendStartingView from './components/layout/BackendStartingView';
+import BackendStartingView, { BootSkeleton } from './components/layout/BackendStartingView';
 import BackendStartupGate from './components/layout/BackendStartupGate';
 import GpuAutoDisableNotice from './components/layout/GpuAutoDisableNotice';
 import Layout from './components/layout/Layout';
@@ -475,9 +475,15 @@ if (perfEnabled()) {
 const root = createRoot(document.getElementById('root')!);
 root.render(
   <BackendStartupGate
-    renderStarting={() => (
+    renderStarting={({ slow }) => (
       <Config>
-        <BackendStartingView />
+        {/*
+          Ordinary startup shows the app's own empty shape: the window is up,
+          the backend is a few seconds from serving. The reassuring copy is
+          reserved for `slow` — the health check timed out, which is a longer
+          wait the user should be told about explicitly.
+        */}
+        {slow ? <BackendStartingView /> : <BootSkeleton />}
       </Config>
     )}
     renderFailure={(failure) => (

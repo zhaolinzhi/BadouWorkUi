@@ -34,7 +34,7 @@ import { installQuitCleanup } from './process/startup/quitCleanup';
 import { shouldRegisterBackendStartup } from './process/startup/singleInstanceGating';
 import { installReactDevToolsInBackground } from './process/startup/devtoolsInstaller';
 import { ProcessConfig } from './process/utils/initStorage';
-import type { BackendStartupFailureInfo } from './common/types/platform/electron';
+import type { BackendStartupFailureInfo, BackendStartupPhaseState } from './common/types/platform/electron';
 import { registerWindowMaximizeListeners } from '@process/bridge';
 import { BackendLifecycleManager } from '@aionui/web-host';
 import { resolveBinaryPath } from '@process/backend';
@@ -198,6 +198,17 @@ let isExplicitQuit = false;
 // which blocks startup for 100-265 seconds.
 let appReadyDone = false;
 
+/**
+ * The window is created as soon as the backend reports its port — seconds
+ * before the backend can serve requests — so the renderer boots and paints the
+ * boot skeleton while the backend finishes warming up.
+ *
+ * `markMainWindowCreated` is set when the backend startup path has created the
+ * window, so the desktop branch later in `handleAppReady` knows not to create
+ * it again. The WebUI / reset-password modes never create one.
+ */
+let mainWindowCreated = false;
+
 let mainWindow: BrowserWindow;
 const backendManager = new BackendLifecycleManager(
   {
@@ -274,8 +285,21 @@ let rendererInitialLanguage: string | null = null;
 let backendMigrationsScheduled = false;
 let ensureAdminUserPromise: Promise<void> | null = null;
 
+/**
+ * The backend's startup phase, as the renderer sees it.
+ *
+ * Starts at `starting` because the window is now created while the backend is
+ * still coming up — a renderer that boots before the backend is listening must
+ * show the boot skeleton rather than fire requests into a dead port.
+ */
+let backendStartupPhase: BackendStartupPhaseState = { phase: 'starting' };
+
 ipcMain.on('get-backend-port', (event) => {
   event.returnValue = backendManager.port;
+});
+
+ipcMain.on('get-backend-startup-phase', (event) => {
+  event.returnValue = backendStartupPhase;
 });
 
 ipcMain.on('get-initial-language', (event) => {
@@ -347,7 +371,11 @@ ipcMain.handle('backend:recover-corrupted-database', async () => {
 // the "starting" view, switch to the honest-failure view, or return to the App.
 // The renderer only reads window.__backendStartupFailure once at preload; this
 // channel delivers subsequent ready/exit transitions.
-function broadcastBackendStartupState(state: BackendStartupFailureInfo | null): void {
+//
+// The payload is the full phase state, not just the failure info: the window
+// is created while the backend is still starting, so the renderer has to be
+// able to tell "not up yet" apart from "failed" — a null failure covers both.
+function broadcastBackendStartupState(state: BackendStartupPhaseState): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('backend-startup-state', state);
   }
@@ -357,7 +385,11 @@ function markBackendStartupFailed(error: unknown): void {
   backendStartupFailed = true;
   backendStartupFailureInfo = classifyBackendStartupFailure(error);
   (globalThis as typeof globalThis & { __backendStartupFailed?: boolean }).__backendStartupFailed = true;
-  broadcastBackendStartupState(backendStartupFailureInfo);
+  backendStartupPhase = {
+    phase: 'failed',
+    failure: backendStartupFailureInfo as BackendStartupFailureInfo,
+  };
+  broadcastBackendStartupState(backendStartupPhase);
 }
 
 function registerCronResumeBridge(backendPort: number): void {
@@ -440,7 +472,8 @@ function markBackendReady(backendPort: number, source: string): void {
   backendStartupFailureInfo = null;
   (globalThis as typeof globalThis & { __backendStartupFailed?: boolean }).__backendStartupFailed = false;
   // Backend is ready: tell the renderer to drop any "starting" view and show the App.
-  broadcastBackendStartupState(null);
+  backendStartupPhase = { phase: 'ready' };
+  broadcastBackendStartupState(backendStartupPhase);
   void ensureAdminUserOnce(backendPort);
   scheduleBackendMigrations();
 }
@@ -499,6 +532,7 @@ function applyDebugBackendStartupFailure(failure: BackendStartupFailureInfo): vo
   backendStartupFailed = true;
   backendStartupFailureInfo = failure;
   (globalThis as typeof globalThis & { __backendStartupFailed?: boolean }).__backendStartupFailed = true;
+  backendStartupPhase = { phase: 'failed', failure };
 }
 
 const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): void => {
@@ -703,6 +737,29 @@ const handleAppReady = async (): Promise<void> => {
   const mark = (label: string) => console.log(`[AionUi:ready] ${label} +${Math.round(performance.now() - t0)}ms`);
   mark('start');
 
+  /**
+   * Create the main window while the backend is still warming up.
+   *
+   * Called from the backend's port callback: the port is the only thing needed
+   * to address the backend, and it is known seconds before the backend can
+   * serve. Creating the window at that point lets the renderer load and paint
+   * its boot skeleton during the warm-up instead of after it.
+   *
+   * Idempotent — the desktop branch of this function would otherwise create a
+   * second window.
+   */
+  const createMainWindowEarly = (): void => {
+    if (mainWindowCreated) return;
+    if (isWebUIMode || isResetPasswordMode) return;
+    // Launching into the tray must stay headless until the user asks for the
+    // window; showing it here would defeat that.
+    const showOnReady = !(wasLaunchedAtLogin() && getCloseToTrayEnabled());
+    mainWindowCreated = true;
+    createWindow({ showOnReady });
+    appReadyDone = true;
+    mark('createWindow(early)');
+  };
+
   // Serve bundled micro apps over app://. Cheap and idempotent, and it must happen before
   // the window loads so the renderer can fetch app://microapps/<name>/index.html on the
   // first navigation. No-op in dev: bun run dev uses localhost dev-server entries instead.
@@ -853,9 +910,38 @@ const handleAppReady = async (): Promise<void> => {
     applyDebugBackendStartupFailure(debugBackendStartupFailure);
     mark(`debugBackendStartupFailure:${debugBackendStartupFailure.reason}`);
   } else {
+    // Read the close-to-tray setting BEFORE the backend starts.
+    //
+    // The window is created as soon as the backend reports its port, and that
+    // decision depends on this setting: a launch-at-login start must stay
+    // headless when the app lives in the tray. The local config answers it
+    // without the backend (the backend is only consulted when the local value
+    // is missing), so reading it here is what makes the early window
+    // possible without breaking the tray behaviour.
+    if (isE2ETestMode) {
+      setCloseToTrayEnabled(false);
+      destroyTray();
+    } else {
+      try {
+        const savedCloseToTray = await readCloseToTraySetting();
+        setCloseToTrayEnabled(savedCloseToTray);
+        if (getCloseToTrayEnabled()) {
+          createOrUpdateTray();
+        }
+      } catch {
+        // Ignore storage read errors, default to false
+      }
+    }
+
     // Start aioncore only after initializeProcess(). initStorage may open
     // the legacy Electron SQLite catalog for a one-shot v26 migration and must
     // close it before the backend touches the same file.
+    //
+    // The window is created as soon as the backend reports its port, which is
+    // several seconds before it can serve requests. The renderer boots in
+    // that window and shows the boot skeleton, so the user sees the app's
+    // shape immediately instead of an empty screen — and the backend's warm-up
+    // overlaps the renderer's load instead of being serialized after it.
     const backendStartup = await startBackendOrExit({
       startBackend: async () => {
         assertStartupArchitectureCompatible({
@@ -895,6 +981,14 @@ const handleAppReady = async (): Promise<void> => {
             },
             onReady: (backendPort) => {
               markBackendReady(backendPort, 'backendManager.lateReady');
+            },
+            onPortReported: (backendPort) => {
+              // The port is known but the backend cannot serve yet. Publish it
+              // so the renderer can address the backend as soon as it is up,
+              // and open the window so its load overlaps the warm-up.
+              exposeBackendPort(backendPort);
+              mark(`backendManager.start port reported (port=${backendPort})`);
+              createMainWindowEarly();
             },
           }
         );
@@ -1034,27 +1128,20 @@ const handleAppReady = async (): Promise<void> => {
       }
     });
   } else {
-    // 初始化关闭到托盘设置 / Initialize close-to-tray setting
-    if (isE2ETestMode) {
-      setCloseToTrayEnabled(false);
-      destroyTray();
-    } else {
-      try {
-        const savedCloseToTray = await readCloseToTraySetting();
-        setCloseToTrayEnabled(savedCloseToTray);
-        if (getCloseToTrayEnabled()) {
-          createOrUpdateTray();
-        }
-      } catch {
-        // Ignore storage read errors, default to false
-      }
-    }
+    // The close-to-tray setting was already read before the backend started —
+    // the early window's visibility depends on it. See the note above.
 
     const showMainWindowOnReady = !(wasLaunchedAtLogin() && getCloseToTrayEnabled());
 
-    createWindow({ showOnReady: showMainWindowOnReady });
-    appReadyDone = true;
-    mark('createWindow');
+    // The window was already created when the backend reported its port, so
+    // the renderer could boot while the backend warmed up. Create it here only
+    // if that did not happen (e.g. the backend never reported a port).
+    if (!mainWindowCreated) {
+      mainWindowCreated = true;
+      createWindow({ showOnReady: showMainWindowOnReady });
+      appReadyDone = true;
+      mark('createWindow');
+    }
 
     // Initialize desktop pet (delayed to not block main window)
     setTimeout(() => {
@@ -1102,9 +1189,17 @@ const handleAppReady = async (): Promise<void> => {
     const pendingUrl = getPendingDeepLinkUrl();
     if (pendingUrl) {
       clearPendingDeepLinkUrl();
-      mainWindow.webContents.once('did-finish-load', () => {
+      // The window is created as soon as the backend reports its port, so it
+      // may already have finished loading by the time we get here — waiting
+      // for another `did-finish-load` would then never fire and the deep link
+      // would be dropped silently.
+      if (mainWindow.webContents.isLoading()) {
+        mainWindow.webContents.once('did-finish-load', () => {
+          handleDeepLinkUrl(pendingUrl);
+        });
+      } else {
         handleDeepLinkUrl(pendingUrl);
-      });
+      }
     }
   }
 };
