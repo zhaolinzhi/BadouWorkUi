@@ -22,6 +22,9 @@ import { setConversationListSwitching } from '@/renderer/pages/conversation/Grou
 
 const LOGOUT_ENDPOINT = `${AIPAAS_BASE_URL}/system/security/logout/logout`;
 
+// The logout request must not hold the sign-out hostage on a slow link.
+const LOGOUT_TIMEOUT_MS = 10_000;
+
 /**
  * Tell the main process which account is signed in, and adopt the backend
  * port it reports.
@@ -467,9 +470,14 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     const token = readExternalAuth()?.token;
     if (token) {
       try {
+        // The request is bounded: on a slow link it could hang for minutes,
+        // and the sign-out (clearing the local identity) waits for it. A
+        // timeout keeps the sign-out responsive — the request is best effort
+        // anyway, a failure only means the server-side session stays valid.
         await fetch(LOGOUT_ENDPOINT, {
           method: 'POST',
           headers: { token },
+          signal: AbortSignal.timeout(LOGOUT_TIMEOUT_MS),
         });
       } catch (error) {
         console.error('Logout request failed:', error);

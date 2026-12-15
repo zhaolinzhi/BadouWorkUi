@@ -154,6 +154,9 @@ describe('AuthContext —— 网页端登录态', () => {
     expect(fetch).toHaveBeenCalledWith(LOGOUT_ENDPOINT, {
       method: 'POST',
       headers: { token: 'jwt-token' },
+      // The request is bounded — a hanging logout must not hold the sign-out
+      // (and the local identity cleanup behind it) hostage.
+      signal: expect.any(AbortSignal),
     });
     // Releasing the account's data directory is desktop-only — the web build
     // has no Electron account scope.
