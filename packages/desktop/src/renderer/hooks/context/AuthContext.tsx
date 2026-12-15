@@ -472,16 +472,36 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, [completeExternalLogin]);
 
   const logout = useCallback(async () => {
-    // web 模式的登出只清本地登录态（数据目录不随登录变化）：网页端没有
-    // Electron 账号作用域要释放，也没有后端会话 cookie 要作废——登录态就是
-    // localStorage 里的 external_auth，与桌面端同一份数据。
+    // The token has to be read before the local identity is cleared: the
+    // logout request is authenticated with it, and after the clear there is
+    // nothing left to read.
+    //
+    // Both platforms hold the same AIPaaS JWT — web mode logs in against
+    // AIPaaS too — so both have to invalidate that session server-side. The
+    // token is valid for seven days; without this call a signed-out client
+    // still holds a credential the server accepts.
+    const token = readExternalAuth()?.token;
+    if (token) {
+      try {
+        await fetch(LOGOUT_ENDPOINT, {
+          method: 'POST',
+          headers: { token },
+        });
+      } catch (error) {
+        console.error('Logout request failed:', error);
+      }
+    }
+
+    // web 模式：网页端没有 Electron 账号作用域要释放，数据目录也不随登录变化，
+    // 登出就是清掉本地登录态。
     if (isWebAuthMode()) {
       signedInRef.current = false;
       setUser(null);
       setStatus('unauthenticated');
-      // 显式删掉 external_auth：意图明确，也让这段逻辑本身可以被断言。
-      // 真正的清理在下面的 resetAccountState() —— 它会调 clearAccountStorage()
-      // （未传 keepAuth），连带清掉所有账号作用域的 key。
+      // 先把 external_auth 删掉，再走 resetAccountState()：后者内部没有
+      // try/catch，它一旦抛错，身份必须已经被移除了。resetAccountState() 会
+      // 调 clearAccountStorage()（未传 keepAuth），连带清掉所有账号作用域的
+      // key —— 所以这里的 removeItem 在生产里是 belt-and-braces。
       //
       // 这里不用桌面端那套 clearAuthCache()：它按「带 auth/csrf/token 字样」
       // 扫全表，而浏览器里 localStorage 与同源的其他页面共享，这种清扫在这里
@@ -494,17 +514,7 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       await resetAccountState();
       return;
     }
-    const token = readExternalAuth()?.token;
-    if (token) {
-      try {
-        await fetch(LOGOUT_ENDPOINT, {
-          method: 'POST',
-          headers: { token },
-        });
-      } catch (error) {
-        console.error('Logout request failed:', error);
-      }
-    }
+
     // Stop the backend and release the account's data directory.
     //
     // Fire-and-forget on purpose: the main process stops the backend, which
@@ -530,12 +540,17 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     (source: TokenExpiredSource) => {
       // web 模式当前忽略 AIPaaS 侧的 401 —— 这是一个已知待改项。
       //
-      // TODO(auth-web-401): 网页端现在也是用 AIPaaS 登录的，`external_auth` 里
-      // 存的就是 AIPaaS 的 JWT，refresh() 把它放进 user.token，keep-alive 也拿
-      // 这个 token 打 AIPaaS。所以 401 不再是「这个功能在 web 下用不了」——它
-      // 就是会话真的过期了。而 AIPaaS 服务端的 token 缓存窗口只有约 1 小时
-      // （靠请求续期），网页端空闲超过这个窗口后，服务端会拒掉这个 token，
-      // 用户却会带着失效 token 继续停在「已登录」状态，功能一调就 401。
+      // TODO(auth-web-401) —— 「web 模式下的 AIPaaS 401 → 提示会话过期 → 登出」：
+      // 网页端现在也是用 AIPaaS 登录的，`external_auth` 里存的就是 AIPaaS 的
+      // JWT，refresh() 把它放进 user.token，keep-alive 也拿这个 token 打
+      // AIPaaS。所以 401 不再是「这个功能在 web 下用不了」——它就是会话真的
+      // 过期了。而 AIPaaS 服务端的 token 缓存窗口只有约 1 小时（靠请求续期），
+      // 网页端空闲超过这个窗口后，服务端会拒掉这个 token，用户却会带着失效
+      // token 继续停在「已登录」状态，功能一调就 401。
+      //
+      // 计划位置：WebUI AIPaaS 登录计划 Task 9.5
+      // （docs/superpowers/plans/2026-12-14-webui-aipaas-login.md —— 该目录被
+      // gitignore，只有作者本人可见；本条注释是仓库内唯一可 grep 的落点）。
       //
       // 这里先保持现状（web 不响应 AIPaaS 的 401）：让 web 与桌面端一样提示
       // 「会话过期」并登出属于行为变更，另立任务处理。
