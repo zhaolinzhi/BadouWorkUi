@@ -7,6 +7,7 @@ import { ipcBridge } from '@/common';
 import { changeLanguage } from '@/renderer/services/i18n';
 import { isWebAuthMode } from '@/renderer/services/account/webAuth';
 import { fetchAipaaSUser, loginWithAipaaS } from '@/renderer/services/account/aipaasWebAuth';
+import { writeExternalAuth } from '@/renderer/services/account/accountStorageKeys';
 import { useNavigate } from 'react-router-dom';
 import AppLoader from '@renderer/components/layout/AppLoader';
 import { useAuth } from '../../hooks/context/AuthContext';
@@ -20,7 +21,7 @@ type MessageState = {
 const LoginPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { status } = useAuth();
+  const { status, refresh } = useAuth();
 
   const [message, setMessage] = useState<MessageState | null>(null);
   const [loading, setLoading] = useState(false);
@@ -138,10 +139,15 @@ const LoginPage: React.FC = () => {
    * web 模式的登录：把账号密码交给 AIPaaS 换 JWT。
    *
    * 桌面端走深链（主进程打开系统浏览器），浏览器里没有协议处理器，所以网页端
-   * 自己调 AIPaaS 的登录接口。登录态语义与桌面端一致：写 external_auth，再刷新
-   * 让 AuthContext 读到它。
+   * 自己调 AIPaaS 的登录接口。登录态语义与桌面端一致：写 external_auth，再让
+   * AuthContext 重读登录态——status 变成 authenticated 后，上面的 effect 自然
+   * 把页面带到 /guid。
    */
   const handleAipaaSLogin = useCallback(async () => {
+    if (!email || !password) {
+      showMessage({ type: 'error', text: t('login.errors.empty') });
+      return;
+    }
     setLoading(true);
     setMessage(null);
     try {
@@ -157,19 +163,17 @@ const LoginPage: React.FC = () => {
         showMessage({ type: 'error', text: t('login.errors.serverError') });
         return;
       }
-      // 先落登录态,再刷新:刷新后 AuthContext 读 external_auth 判定已登录。
-      localStorage.setItem(
-        'external_auth',
-        JSON.stringify({ token: result.token, userId: user.id, username: user.username })
-      );
-      window.location.reload();
+      // 先落登录态，再刷新登录态：refresh 后 AuthContext 读 external_auth
+      // 判定已登录。异常原文只进日志，界面上给通用提示。
+      writeExternalAuth({ token: result.token, userId: user.id, username: user.username });
+      await refresh();
     } catch (error) {
-      console.error('Failed to sign in:', error);
-      showMessage({ type: 'error', text: (error as Error).message ?? t('login.errors.unknown') });
+      console.error('Failed to sign in:', error instanceof Error ? error.message : '');
+      showMessage({ type: 'error', text: t('login.errors.unknown') });
     } finally {
       setLoading(false);
     }
-  }, [email, password, showMessage, t]);
+  }, [email, password, refresh, showMessage, t]);
 
   if (status === 'checking') {
     return <AppLoader />;

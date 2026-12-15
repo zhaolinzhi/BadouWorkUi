@@ -26,6 +26,57 @@
 export const EXTERNAL_AUTH_STORAGE_KEY = 'external_auth';
 
 /**
+ * The signed-in identity as it is stored under {@link EXTERNAL_AUTH_STORAGE_KEY}.
+ *
+ * Desktop (deep-link login) and web (AIPaaS account form) write the same
+ * shape, so it lives here too: a copy of the shape in one of the two writers
+ * would let them drift apart, and the drift would be silent — the writer
+ * stores a payload the reader cannot parse, so the session is lost right
+ * after a "successful" login.
+ */
+export type ExternalAuthPayload = {
+  token: string;
+  userId: string;
+  username: string;
+};
+
+/**
+ * Persist the signed-in identity.
+ *
+ * Errors are not swallowed: a storage that refuses the write (private mode,
+ * quota) must not look like a successful sign-in. Callers decide how to
+ * report it.
+ *
+ * @param payload The identity to store.
+ */
+export function writeExternalAuth(payload: ExternalAuthPayload): void {
+  localStorage.setItem(EXTERNAL_AUTH_STORAGE_KEY, JSON.stringify(payload));
+}
+
+/**
+ * Read the signed-in identity back.
+ *
+ * Every field must be a non-empty string — a half-written payload is treated
+ * as "not signed in" rather than as a broken session.
+ *
+ * @returns The stored identity, or null when it is missing or incomplete.
+ */
+export function readExternalAuth(): ExternalAuthPayload | null {
+  try {
+    const raw = localStorage.getItem(EXTERNAL_AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ExternalAuthPayload>;
+    if (typeof parsed.token !== 'string' || !parsed.token) return null;
+    if (typeof parsed.userId !== 'string' || !parsed.userId) return null;
+    if (typeof parsed.username !== 'string' || !parsed.username) return null;
+    return { token: parsed.token, userId: parsed.userId, username: parsed.username };
+  } catch (error) {
+    console.error('Failed to read external_auth:', error);
+    return null;
+  }
+}
+
+/**
  * Keys that hold the signed-in account's data. Matched exactly.
  *
  * Deliberately NOT listed: theme, language, font size, sidebar order, the

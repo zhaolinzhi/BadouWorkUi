@@ -20,9 +20,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
+const refreshMock = vi.fn();
 const startExternalLogin = vi.fn(async () => ({ success: true }));
-const loginWithAipaaS = vi.fn(async () => ({ success: true as const, token: 'jwt-token' }));
-const fetchAipaaSUser = vi.fn(async () => ({ id: 'u-1', username: '赵钱' }));
+const loginWithAipaaS = vi.fn();
+const fetchAipaaSUser = vi.fn();
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -94,7 +95,7 @@ vi.mock('@/renderer/services/i18n', () => ({
 }));
 
 vi.mock('@/renderer/hooks/context/AuthContext', () => ({
-  useAuth: () => ({ status: 'unauthenticated', refresh: vi.fn() }),
+  useAuth: () => ({ status: 'unauthenticated', refresh: refreshMock }),
 }));
 
 vi.mock('@/renderer/services/account/webAuth', () => ({
@@ -108,9 +109,28 @@ vi.mock('@/renderer/services/account/aipaasWebAuth', () => ({
 
 const LoginPage = (await import('@/renderer/pages/login/index')).default;
 
+/** The happy-path defaults, rebuilt after every `vi.resetAllMocks()`. */
+function mockSuccessfulLogin(): void {
+  loginWithAipaaS.mockImplementation(async () => ({ success: true as const, token: 'jwt-token' }));
+  fetchAipaaSUser.mockImplementation(async () => ({ id: 'u-1', username: '赵钱' }));
+}
+
+/** Fill the form and submit. */
+async function submitCredentials(user: ReturnType<typeof userEvent.setup>, email: string, password: string) {
+  await user.type(await screen.findByLabelText('login.aipaas.email'), email);
+  await user.type(await screen.findByLabelText('login.aipaas.password'), password);
+  await user.click(screen.getByRole('button', { name: 'login.aipaas.submit' }));
+}
+
 describe('登录页 —— 网页端 AIPaaS 登录', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    // `vi.clearAllMocks()` keeps queued `mockResolvedValueOnce` implementations
+    // alive; `resetAllMocks` drops them, so a case reordering cannot leak a
+    // one-shot stub into the next case.
+    vi.resetAllMocks();
+    refreshMock.mockResolvedValue(undefined);
+    startExternalLogin.mockResolvedValue({ success: true });
+    mockSuccessfulLogin();
     window.localStorage.clear();
   });
 
@@ -124,16 +144,29 @@ describe('登录页 —— 网页端 AIPaaS 登录', () => {
     expect(await screen.findByLabelText('login.aipaas.password')).toBeTruthy();
   });
 
-  it('登录成功后写入 external_auth 并刷新页面', async () => {
+  it('空提交不调用登录接口', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
         <LoginPage />
       </MemoryRouter>
     );
-    await user.type(await screen.findByLabelText('login.aipaas.email'), 'zhao@example.com');
-    await user.type(await screen.findByLabelText('login.aipaas.password'), 's3cret');
-    await user.click(screen.getByRole('button', { name: 'login.aipaas.submit' }));
+    await user.click(await screen.findByRole('button', { name: 'login.aipaas.submit' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('login.errors.empty');
+    });
+    expect(loginWithAipaaS).not.toHaveBeenCalled();
+  });
+
+  it('登录成功后写入 external_auth 并刷新登录态', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>
+    );
+    await submitCredentials(user, 'zhao@example.com', 's3cret');
 
     await waitFor(() => {
       expect(loginWithAipaaS).toHaveBeenCalledWith('zhao@example.com', 's3cret');
@@ -142,6 +175,7 @@ describe('登录页 —— 网页端 AIPaaS 登录', () => {
       const stored = window.localStorage.getItem('external_auth');
       expect(stored).toBeTruthy();
       expect(JSON.parse(stored ?? '{}')).toMatchObject({ token: 'jwt-token', userId: 'u-1', username: '赵钱' });
+      expect(refreshMock).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -153,13 +187,29 @@ describe('登录页 —— 网页端 AIPaaS 登录', () => {
         <LoginPage />
       </MemoryRouter>
     );
-    await user.type(await screen.findByLabelText('login.aipaas.email'), 'zhao@example.com');
-    await user.type(await screen.findByLabelText('login.aipaas.password'), 'wrong');
-    await user.click(screen.getByRole('button', { name: 'login.aipaas.submit' }));
+    await submitCredentials(user, 'zhao@example.com', 'wrong');
 
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('login.errors.invalidCredentials');
     });
     expect(window.localStorage.getItem('external_auth')).toBeNull();
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
+  it('登录成功但取不到用户时不写 external_auth', async () => {
+    fetchAipaaSUser.mockResolvedValueOnce(null);
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>
+    );
+    await submitCredentials(user, 'zhao@example.com', 's3cret');
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('login.errors.serverError');
+    });
+    expect(window.localStorage.getItem('external_auth')).toBeNull();
+    expect(refreshMock).not.toHaveBeenCalled();
   });
 });

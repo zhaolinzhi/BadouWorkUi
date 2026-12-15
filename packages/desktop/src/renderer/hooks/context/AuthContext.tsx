@@ -10,7 +10,12 @@ import { ipcBridge } from '@/common';
 import { resetWsForBackendRestart, setBackendPort } from '@/common/adapter/httpBridge';
 import { resetAccountState } from '@/renderer/services/account/resetAccountState';
 import { isWebAuthMode } from '@/renderer/services/account/webAuth';
-import { EXTERNAL_AUTH_STORAGE_KEY } from '@/renderer/services/account/accountStorageKeys';
+import {
+  EXTERNAL_AUTH_STORAGE_KEY,
+  readExternalAuth,
+  writeExternalAuth,
+  type ExternalAuthPayload,
+} from '@/renderer/services/account/accountStorageKeys';
 import { startSessionKeepAlive, type SessionKeepAlive } from '@/renderer/services/account/sessionKeepAlive';
 import { decodeTokenExpiry } from '@/renderer/services/account/tokenExpiry';
 import { setConversationListSwitching } from '@/renderer/pages/conversation/GroupedHistory/hooks/useConversationListSync';
@@ -83,12 +88,6 @@ export interface AuthUser {
   token: string;
 }
 
-interface ExternalAuthPayload {
-  token: string;
-  userId: string;
-  username: string;
-}
-
 export type TokenExpiredSource = 'task-center' | 'kb-chat' | 'knowledge-base' | 'feedback';
 
 interface AuthContextValue {
@@ -122,21 +121,6 @@ function clearAuthCache(): void {
     keysToRemove.forEach((key) => localStorage.removeItem(key));
   } catch (error) {
     console.error('Failed to clear auth cache:', error);
-  }
-}
-
-function readExternalAuth(): ExternalAuthPayload | null {
-  try {
-    const raw = localStorage.getItem(EXTERNAL_AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ExternalAuthPayload>;
-    if (typeof parsed.token !== 'string' || !parsed.token) return null;
-    if (typeof parsed.userId !== 'string' || !parsed.userId) return null;
-    if (typeof parsed.username !== 'string' || !parsed.username) return null;
-    return { token: parsed.token, userId: parsed.userId, username: parsed.username };
-  } catch (error) {
-    console.error('Failed to read external_auth:', error);
-    return null;
   }
 }
 
@@ -282,7 +266,7 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
         username: payload.username,
       };
       try {
-        localStorage.setItem(EXTERNAL_AUTH_STORAGE_KEY, JSON.stringify(record));
+        writeExternalAuth(record);
       } catch (error) {
         console.error('Failed to persist external_auth:', error);
       }
