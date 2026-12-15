@@ -2,9 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 import React from 'react';
 
-const { clearActive, messageWarning } = vi.hoisted(() => ({
+const {
+  clearActive,
+  messageWarning,
+  prepareNewapiCredentials,
+  applyNewapiProvider,
+  fetchProviders,
+  writeProvidersCache,
+  ensureKnowledgeServerMcp,
+} = vi.hoisted(() => ({
   clearActive: vi.fn(async () => {}),
   messageWarning: vi.fn(),
+  prepareNewapiCredentials: vi.fn(async (): Promise<string | null> => 'sk-key'),
+  applyNewapiProvider: vi.fn(async (_key: string, providers: unknown[]) => providers),
+  fetchProviders: vi.fn(async () => [] as unknown[]),
+  writeProvidersCache: vi.fn(async () => {}),
+  ensureKnowledgeServerMcp: vi.fn(),
 }));
 
 vi.mock('@/renderer/services/account/webAuth', () => ({
@@ -22,7 +35,19 @@ vi.mock('@/renderer/services/account/resetAccountState', () => ({
 }));
 
 vi.mock('@/renderer/hooks/mcp/ensureDefaultMcpServers', () => ({
-  ensureKnowledgeServerMcp: vi.fn(),
+  ensureKnowledgeServerMcp,
+}));
+
+// The post-login bootstrap (default "系统模型" provider) is stubbed out: it
+// talks to AIPAAS and to the local backend, neither of which exists here.
+vi.mock('@/renderer/services/newapi', () => ({
+  prepareNewapiCredentials,
+  applyNewapiProvider,
+}));
+
+vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
+  fetchProviders,
+  writeProvidersCache,
 }));
 
 vi.mock('@arco-design/web-react', () => ({
@@ -126,6 +151,14 @@ async function renderProbe() {
 beforeEach(() => {
   localStorage.clear();
   clearActive.mockClear();
+  prepareNewapiCredentials.mockReset();
+  prepareNewapiCredentials.mockResolvedValue('sk-key');
+  applyNewapiProvider.mockReset();
+  applyNewapiProvider.mockImplementation(async (_key, providers) => providers);
+  fetchProviders.mockReset();
+  fetchProviders.mockResolvedValue([]);
+  writeProvidersCache.mockReset();
+  ensureKnowledgeServerMcp.mockReset();
   // The sign-out posts to AIPaaS's logout endpoint. Stub it so no request
   // leaves the test process.
   vi.stubGlobal(
@@ -249,6 +282,9 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
       headers: { token: 'jwt-token' },
       signal: expect.any(AbortSignal),
     });
+    // The web sign-out runs the web-specific path: it must not touch the
+    // desktop-only Electron account scope.
+    expect(clearActive).not.toHaveBeenCalled();
   });
 
   it('同一个会话里只提示一次、只登出一次', async () => {
@@ -270,9 +306,16 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('重新登录成功后重置过期守卫', async () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
+  it('重新登录成功后重置过期守卫：新会话再次 401 时再次提示并登出', async () => {
     const probe = await renderReadyProbe();
+    expect(probe.api!.status).toBe('unauthenticated');
+
+    // web 端的登录成功路径：登录页把 AIPaaS 返回的 token 交给
+    // `completeWebLogin`（登录态的写入在 provider 里完成）。
+    await act(async () => {
+      await probe.api!.completeWebLogin('jwt-token', { id: 'u-1', username: '赵钱' });
+    });
+    expect(probe.api!.status).toBe('authenticated');
 
     act(() => {
       probe.api!.notifyTokenExpired('knowledge-base');
@@ -281,17 +324,91 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
     await advancePastLogoutDelay();
     expect(probe.api!.status).toBe('unauthenticated');
 
-    // web 端的登录成功路径：登录页写 external_auth 后调 refresh()。
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'new-token', userId: 'u-1', username: '赵钱' }));
+    // 重新登录开启的是一个新的会话：过期守卫必须被重置，同一会话里
+    // 「只提示一次」的规则不能延续过来。
     await act(async () => {
-      await probe.api!.refresh();
+      await probe.api!.completeWebLogin('new-token', { id: 'u-1', username: '赵钱' });
     });
     expect(probe.api!.status).toBe('authenticated');
 
-    // A new session that then hits a 401 must warn again.
     act(() => {
       probe.api!.notifyTokenExpired('knowledge-base');
     });
     expect(messageWarning).toHaveBeenCalledTimes(2);
+
+    // 新会话的过期同样要走到登出。
+    await advancePastLogoutDelay();
+    expect(probe.api!.status).toBe('unauthenticated');
+  });
+});
+
+describe('AuthContext —— 网页端登录后的 post-login bootstrap', () => {
+  it('登录成功后写入登录态，并建/发布默认 provider、兜底知识库 MCP server', async () => {
+    const providerList = [{ id: 'openai', name: 'OpenAI', models: ['gpt-4o'] }];
+    const mergedList = [...providerList, { id: 'newapi-default', name: '默认' }];
+    fetchProviders.mockResolvedValue(providerList);
+    applyNewapiProvider.mockResolvedValue(mergedList);
+
+    const probe = await renderReadyProbe();
+    expect(probe.api!.status).toBe('unauthenticated');
+
+    await act(async () => {
+      await probe.api!.completeWebLogin('jwt-token', { id: 'u-1', username: '赵钱' });
+    });
+
+    // 登录态由 provider 统一写入：登录页不再自己写 storage。
+    expect(probe.api!.status).toBe('authenticated');
+    expect(probe.api!.user).toEqual({ id: 'u-1', username: '赵钱', token: 'jwt-token' });
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toMatchObject({
+      token: 'jwt-token',
+      userId: 'u-1',
+      username: '赵钱',
+    });
+
+    // 「系统模型」：取 NewAPI key → 建/更新 provider → 发布列表。
+    expect(prepareNewapiCredentials).toHaveBeenCalledTimes(1);
+    expect(prepareNewapiCredentials).toHaveBeenCalledWith('jwt-token');
+    expect(applyNewapiProvider).toHaveBeenCalledTimes(1);
+    expect(applyNewapiProvider).toHaveBeenCalledWith('sk-key', providerList);
+    expect(writeProvidersCache).toHaveBeenCalledTimes(1);
+    expect(writeProvidersCache).toHaveBeenCalledWith(mergedList);
+    // 知识库 MCP server 也要兜底创建。
+    expect(ensureKnowledgeServerMcp).toHaveBeenCalledTimes(1);
+  });
+
+  it('bootstrap 失败不阻断登录', async () => {
+    // 登录本身已经成功了，provider 建不出来只是「系统模型」暂时没有 ——
+    // 不能把用户踢回登录页。
+    applyNewapiProvider.mockRejectedValue(new Error('backend down'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const probe = await renderReadyProbe();
+
+    await act(async () => {
+      await probe.api!.completeWebLogin('jwt-token', { id: 'u-1', username: '赵钱' });
+    });
+
+    expect(probe.api!.status).toBe('authenticated');
+    expect(localStorage.getItem(STORAGE_KEY)).toBeTruthy();
+    expect(consoleError).toHaveBeenCalled();
+  });
+
+  it('会话已不在时不发布 provider 列表', async () => {
+    // 用户在 bootstrap 期间登出了：这时把模型列表放回屏幕，等于把已登出
+    // 账号的模型又摆回用户面前。
+    const providerList = [{ id: 'openai', name: 'OpenAI', models: ['gpt-4o'] }];
+    fetchProviders.mockResolvedValue(providerList);
+    prepareNewapiCredentials.mockImplementation(async () => {
+      localStorage.removeItem(STORAGE_KEY);
+      return 'sk-key';
+    });
+
+    const probe = await renderReadyProbe();
+
+    await act(async () => {
+      await probe.api!.completeWebLogin('jwt-token', { id: 'u-1', username: '赵钱' });
+    });
+
+    expect(writeProvidersCache).not.toHaveBeenCalled();
   });
 });

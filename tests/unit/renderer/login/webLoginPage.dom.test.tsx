@@ -20,7 +20,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-const refreshMock = vi.fn();
+const completeWebLoginMock = vi.fn();
 const startExternalLogin = vi.fn(async () => ({ success: true }));
 const loginWithAipaaS = vi.fn();
 const fetchAipaaSUser = vi.fn();
@@ -95,7 +95,7 @@ vi.mock('@/renderer/services/i18n', () => ({
 }));
 
 vi.mock('@/renderer/hooks/context/AuthContext', () => ({
-  useAuth: () => ({ status: 'unauthenticated', refresh: refreshMock }),
+  useAuth: () => ({ status: 'unauthenticated', completeWebLogin: completeWebLoginMock }),
 }));
 
 vi.mock('@/renderer/services/account/webAuth', () => ({
@@ -128,7 +128,7 @@ describe('登录页 —— 网页端 AIPaaS 登录', () => {
     // alive; `resetAllMocks` drops them, so a case reordering cannot leak a
     // one-shot stub into the next case.
     vi.resetAllMocks();
-    refreshMock.mockResolvedValue(undefined);
+    completeWebLoginMock.mockResolvedValue(undefined);
     startExternalLogin.mockResolvedValue({ success: true });
     mockSuccessfulLogin();
     window.localStorage.clear();
@@ -159,7 +159,7 @@ describe('登录页 —— 网页端 AIPaaS 登录', () => {
     expect(loginWithAipaaS).not.toHaveBeenCalled();
   });
 
-  it('登录成功后写入 external_auth 并刷新登录态', async () => {
+  it('登录成功后把 AIPaaS 返回的身份交给 completeWebLogin', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -172,14 +172,14 @@ describe('登录页 —— 网页端 AIPaaS 登录', () => {
       expect(loginWithAipaaS).toHaveBeenCalledWith('zhao@example.com', 's3cret');
     });
     await waitFor(() => {
-      const stored = window.localStorage.getItem('external_auth');
-      expect(stored).toBeTruthy();
-      expect(JSON.parse(stored ?? '{}')).toMatchObject({ token: 'jwt-token', userId: 'u-1', username: '赵钱' });
-      expect(refreshMock).toHaveBeenCalledTimes(1);
+      // 登录态的写入由 AuthContext 统一处理 —— 登录页只把凭据换来的身份
+      // 交给 `completeWebLogin`，不再自己写 external_auth。
+      expect(completeWebLoginMock).toHaveBeenCalledTimes(1);
+      expect(completeWebLoginMock).toHaveBeenCalledWith('jwt-token', { id: 'u-1', username: '赵钱' });
     });
   });
 
-  it('登录失败时不写 external_auth', async () => {
+  it('登录失败时不调用 completeWebLogin', async () => {
     loginWithAipaaS.mockResolvedValueOnce({ success: false, reason: 'invalidCredentials' });
     const user = userEvent.setup();
     render(
@@ -192,11 +192,10 @@ describe('登录页 —— 网页端 AIPaaS 登录', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('login.errors.invalidCredentials');
     });
-    expect(window.localStorage.getItem('external_auth')).toBeNull();
-    expect(refreshMock).not.toHaveBeenCalled();
+    expect(completeWebLoginMock).not.toHaveBeenCalled();
   });
 
-  it('登录成功但取不到用户时不写 external_auth', async () => {
+  it('登录成功但取不到用户时不调用 completeWebLogin', async () => {
     fetchAipaaSUser.mockResolvedValueOnce(null);
     const user = userEvent.setup();
     render(
@@ -209,7 +208,6 @@ describe('登录页 —— 网页端 AIPaaS 登录', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('login.errors.serverError');
     });
-    expect(window.localStorage.getItem('external_auth')).toBeNull();
-    expect(refreshMock).not.toHaveBeenCalled();
+    expect(completeWebLoginMock).not.toHaveBeenCalled();
   });
 });
