@@ -14,6 +14,13 @@
  * The lists are deliberately explicit rather than pattern-based. A catch-all
  * ("clear everything that looks like it might be account data") would either
  * miss a key or take the user's device preferences with it.
+ *
+ * This module also owns the external identity itself — the `external_auth`
+ * key, the {@link ExternalAuthPayload} shape and the read/write helpers
+ * around it. Both platforms store the same payload there (desktop writes it
+ * after the deep-link sign-in, web after the AIPaaS login form), so the
+ * shape and its accessors live in one place rather than next to each of the
+ * two writers.
  */
 
 /**

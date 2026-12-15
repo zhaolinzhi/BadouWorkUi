@@ -224,6 +224,14 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     const stored = readExternalAuth();
     if (stored) {
       signedInRef.current = true;
+      // The session is valid again the moment it is (re-)established, so the
+      // "token expired" guard is cleared here.
+      //
+      // `completeExternalLogin` does the same for the desktop deep-link
+      // sign-in. The web sign-in has no deep link: the login page writes
+      // `external_auth` and then calls `refresh()`, so this is the only
+      // place where the web path can learn that a new session started.
+      tokenExpiredFiredRef.current = false;
       setUser({ id: stored.userId, username: stored.username, token: stored.token });
       setStatus('authenticated');
     } else {
@@ -530,23 +538,19 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   const notifyTokenExpired = useCallback(
     (source: TokenExpiredSource) => {
-      // web 模式当前忽略 AIPaaS 侧的 401 —— 这是一个已知待改项。
+      // web 与桌面走同一条路径。
       //
-      // TODO(auth-web-401) —— 「web 模式下的 AIPaaS 401 → 提示会话过期 → 登出」：
-      // 网页端现在也是用 AIPaaS 登录的，`external_auth` 里存的就是 AIPaaS 的
-      // JWT，refresh() 把它放进 user.token，keep-alive 也拿这个 token 打
-      // AIPaaS。所以 401 不再是「这个功能在 web 下用不了」——它就是会话真的
-      // 过期了。而 AIPaaS 服务端的 token 缓存窗口只有约 1 小时（靠请求续期），
-      // 网页端空闲超过这个窗口后，服务端会拒掉这个 token，用户却会带着失效
-      // token 继续停在「已登录」状态，功能一调就 401。
+      // 网页端现在也是用 AIPaaS 登录的：`external_auth` 里存的就是 AIPaaS 的
+      // JWT，refresh() 把它放进 user.token，keep-alive 也拿它打 AIPaaS。
+      // 所以 AIPaaS 侧的 401 不再是「这个功能在 web 下用不了」——它就是会话
+      // 真的过期了。而 AIPaaS 服务端的 token 缓存窗口只有约 1 小时（靠请求
+      // 续期），网页端空闲超过这个窗口后，服务端会拒掉这个 token；用户却会
+      // 带着失效 token 继续停在「已登录」状态，功能一调就 401，既没有提示，
+      // 也永远不会被送回登录页。
       //
-      // 计划位置：WebUI AIPaaS 登录计划 Task 9.5
-      // （docs/superpowers/plans/2026-12-14-webui-aipaas-login.md —— 该目录被
-      // gitignore，只有作者本人可见；本条注释是仓库内唯一可 grep 的落点）。
-      //
-      // 这里先保持现状（web 不响应 AIPaaS 的 401）：让 web 与桌面端一样提示
-      // 「会话过期」并登出属于行为变更，另立任务处理。
-      if (isWebAuthMode()) return;
+      // 调用方全部是 AIPaaS 侧的请求：知识库列表、问知识库（kb-chat）、反馈、
+      // 知识库子应用（`auth:expired`）。本地后端不走 AIPaaS 那套 token 鉴权，
+      // 它的 401 也不会流到这里，所以不需要额外区分。
 
       // Already signed out: nothing to expire.
       //

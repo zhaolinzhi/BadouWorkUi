@@ -168,7 +168,7 @@ const LoginPage: React.FC = () => {
       writeExternalAuth({ token: result.token, userId: user.id, username: user.username });
       await refresh();
     } catch (error) {
-      console.error('Failed to sign in:', error instanceof Error ? error.message : '');
+      console.error('Failed to sign in:', error);
       showMessage({ type: 'error', text: t('login.errors.unknown') });
     } finally {
       setLoading(false);

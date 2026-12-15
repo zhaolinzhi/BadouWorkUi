@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 import React from 'react';
 
-const { clearActive } = vi.hoisted(() => ({
+const { clearActive, messageWarning } = vi.hoisted(() => ({
   clearActive: vi.fn(async () => {}),
+  messageWarning: vi.fn(),
 }));
 
 vi.mock('@/renderer/services/account/webAuth', () => ({
@@ -25,7 +26,16 @@ vi.mock('@/renderer/hooks/mcp/ensureDefaultMcpServers', () => ({
 }));
 
 vi.mock('@arco-design/web-react', () => ({
-  Message: { warning: vi.fn(), error: vi.fn() },
+  Message: { warning: messageWarning, error: vi.fn() },
+}));
+
+// The `t` mock returns the key itself, so the assertions can name the i18n
+// key (`common.sessionExpired`) directly — the same key the desktop side
+// uses for this toast.
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+  }),
 }));
 
 // The real `ipcBridge` has to stay loadable — AuthContext reads
@@ -66,6 +76,36 @@ function Probe({ onReady }: { onReady: (api: ReturnType<typeof useAuth>) => void
     if (api.ready) onReady(api);
   }, [api, onReady]);
   return null;
+}
+
+/**
+ * Render the provider and wait for it to report `ready`, without relying on
+ * testing-library's `waitFor`.
+ *
+ * `waitFor` polls with a real interval, which vitest's fake timers do not
+ * advance — so the suites that drive the 1s sign-out delay with fake timers
+ * have to flush the provider's readiness through `act` instead.
+ */
+async function renderReadyProbe() {
+  const holder: { api: ReturnType<typeof useAuth> | null } = { api: null };
+  await act(async () => {
+    render(
+      <AuthProvider>
+        <Probe onReady={(api) => (holder.api = api)} />
+      </AuthProvider>
+    );
+  });
+  return holder;
+}
+
+/** Drive the 1s delay of the scheduled sign-out and flush the async logout. */
+async function advancePastLogoutDelay() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
 }
 
 async function renderProbe() {
@@ -161,5 +201,97 @@ describe('AuthContext —— 网页端登录态', () => {
     // Releasing the account's data directory is desktop-only — the web build
     // has no Electron account scope.
     expect(clearActive).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => {
+  // The sign-out is scheduled one second after the toast. The desktop suite
+  // for this path (`tests/unit/hooks/context/AuthContext.notifyTokenExpired
+  // .dom.test.tsx`) drives the delay with fake timers — same approach here.
+  //
+  // `renderProbe` above relies on testing-library's `waitFor`, which does not
+  // play well with vitest's fake timers (they are not detected as jest fake
+  // timers, so its polling interval never fires). This describe renders and
+  // flushes microtasks through `act` instead.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    messageWarning.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('AIPaaS 401 时提示会话过期，并在 1 秒后登出', async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
+    const probe = await renderReadyProbe();
+    expect(probe.api!.status).toBe('authenticated');
+
+    act(() => {
+      probe.api!.notifyTokenExpired('knowledge-base');
+    });
+
+    // Same toast mechanism and i18n key as the desktop side.
+    expect(messageWarning).toHaveBeenCalledTimes(1);
+    expect(messageWarning).toHaveBeenCalledWith('common.sessionExpired');
+    // The sign-out is deliberately delayed so the user gets to read the toast.
+    expect(probe.api!.status).toBe('authenticated');
+
+    await advancePastLogoutDelay();
+
+    expect(probe.api!.status).toBe('unauthenticated');
+    expect(probe.api!.user).toBeNull();
+    // The web sign-out path is the one that clears `external_auth`.
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    // The AIPaaS session was invalidated server-side too.
+    expect(fetch).toHaveBeenCalledWith(LOGOUT_ENDPOINT, {
+      method: 'POST',
+      headers: { token: 'jwt-token' },
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('同一个会话里只提示一次、只登出一次', async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
+    const probe = await renderReadyProbe();
+    expect(probe.api!.status).toBe('authenticated');
+
+    act(() => {
+      probe.api!.notifyTokenExpired('knowledge-base');
+      probe.api!.notifyTokenExpired('kb-chat');
+    });
+
+    expect(messageWarning).toHaveBeenCalledTimes(1);
+
+    await advancePastLogoutDelay();
+
+    expect(probe.api!.status).toBe('unauthenticated');
+    // One sign-out: one AIPaaS logout request, not one per duplicate report.
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('重新登录成功后重置过期守卫', async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
+    const probe = await renderReadyProbe();
+
+    act(() => {
+      probe.api!.notifyTokenExpired('knowledge-base');
+    });
+    expect(messageWarning).toHaveBeenCalledTimes(1);
+    await advancePastLogoutDelay();
+    expect(probe.api!.status).toBe('unauthenticated');
+
+    // web 端的登录成功路径：登录页写 external_auth 后调 refresh()。
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'new-token', userId: 'u-1', username: '赵钱' }));
+    await act(async () => {
+      await probe.api!.refresh();
+    });
+    expect(probe.api!.status).toBe('authenticated');
+
+    // A new session that then hits a 401 must warn again.
+    act(() => {
+      probe.api!.notifyTokenExpired('knowledge-base');
+    });
+    expect(messageWarning).toHaveBeenCalledTimes(2);
   });
 });
