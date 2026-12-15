@@ -140,19 +140,6 @@ function readExternalAuth(): ExternalAuthPayload | null {
   }
 }
 
-/**
- * TODO(task-9): web 分支改读 external_auth。
- *
- * 占位实现：网页端登录已改为 AIPaaS 账号密码（登录页写入 localStorage 的
- * `external_auth`），web 会话 cookie 的读取逻辑（`fetchWebAuthStatus` /
- * `fetchWebAuthUser`）已随本地账号服务一并删除。这里先固定返回「未登录」，
- * 让 `refresh()` 在 web 模式下走未登录路径；Task 9 会让 web 分支直接读
- * `external_auth`（与桌面端同一份登录态）。
- */
-async function readWebSession(): Promise<AuthUser | null> {
-  return null;
-}
-
 export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [status, setStatus] = useState<AuthStatus>('checking');
@@ -245,15 +232,8 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   const refresh = useCallback(async () => {
     setStatus('checking');
-    if (isWebAuthMode()) {
-      // web 模式：登录态在后端的会话 cookie 里，localStorage 里没有 token。
-      const webUser = await readWebSession();
-      signedInRef.current = webUser !== null;
-      setUser(webUser);
-      setStatus(webUser ? 'authenticated' : 'unauthenticated');
-      setReady(true);
-      return;
-    }
+    // 网页端也用 external_auth 判定登录态 —— 那是 AIPaaS 的身份,
+    // 与桌面端同一份数据、同一套语义。
     const stored = readExternalAuth();
     if (stored) {
       signedInRef.current = true;
@@ -492,14 +472,20 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, [completeExternalLogin]);
 
   const logout = useCallback(async () => {
-    // web 模式：没有 Electron 账号作用域，会话 cookie 的作废接口也已随本地
-    // 账号服务删除——网页端登录态存在 localStorage，登出走下面同一条
-    // external_auth 清理路径即可。
-    // TODO(task-9): web 分支改读 external_auth。
+    // web 模式的登出只清本地登录态（数据目录不随登录变化）：网页端没有
+    // Electron 账号作用域要释放，也没有后端会话 cookie 要作废——登录态就是
+    // localStorage 里的 external_auth，与桌面端同一份数据。
     if (isWebAuthMode()) {
       signedInRef.current = false;
       setUser(null);
       setStatus('unauthenticated');
+      // 只删 external_auth 这一条：浏览器里 localStorage 与同源的其他页面共享，
+      // 桌面端那套「凡是带 auth/token 字样就全删」的清扫在这里没有依据。
+      try {
+        localStorage.removeItem(EXTERNAL_AUTH_STORAGE_KEY);
+      } catch (error) {
+        console.error('Failed to clear external_auth:', error);
+      }
       await resetAccountState();
       return;
     }
