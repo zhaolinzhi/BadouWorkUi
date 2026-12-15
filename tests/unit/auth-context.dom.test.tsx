@@ -5,6 +5,8 @@ import { Message } from '@arco-design/web-react';
 
 import { AIPAAS_BASE_URL } from '@/renderer/api';
 
+import { createStubResponse } from '../stubs/response';
+
 /** Same endpoint `logout()` posts to — the stub below must see exactly this. */
 const LOGOUT_ENDPOINT = `${AIPAAS_BASE_URL}/system/security/logout/logout`;
 
@@ -86,8 +88,15 @@ function renderProbe() {
   );
 }
 
-/** The stubbed `fetch`: every call is recorded so assertions can name it. */
-const fetchMock = vi.fn(async (): Promise<Response> => ({ ok: true }) as unknown as Response);
+/**
+ * The stubbed `fetch`: every call is recorded so assertions can name it.
+ *
+ * A *complete* `Response`, not a bare `{ ok: true }`: the NewAPI key fetch is
+ * not mocked here, so the real implementation runs against this stub and
+ * reads `resp.text()` / `resp.headers` — a stub without those throws inside
+ * its catch block and logs noise that reads like a backend failure.
+ */
+const fetchMock = vi.fn(async (): Promise<Response> => createStubResponse());
 
 describe('AuthContext (external login)', () => {
   beforeEach(() => {

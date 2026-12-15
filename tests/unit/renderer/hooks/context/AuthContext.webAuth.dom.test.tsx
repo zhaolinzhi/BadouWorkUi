@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 import React from 'react';
 
+import type { IProvider } from '@/common/config/storage';
+
+import { createStubResponse } from '../../../../stubs/response';
+
 const {
   clearActive,
   messageWarning,
@@ -14,9 +18,13 @@ const {
   clearActive: vi.fn(async () => {}),
   messageWarning: vi.fn(),
   prepareNewapiCredentials: vi.fn(async (): Promise<string | null> => 'sk-key'),
-  applyNewapiProvider: vi.fn(async (_key: string, providers: unknown[]) => providers),
-  fetchProviders: vi.fn(async () => [] as unknown[]),
-  writeProvidersCache: vi.fn(async () => {}),
+  // The mocks keep the real signatures: a mock that is looser than the code
+  // it stands in for hides signature drift until the source changes.
+  applyNewapiProvider: vi.fn(
+    async (_key: string, providers: readonly IProvider[]): Promise<IProvider[]> => [...providers]
+  ),
+  fetchProviders: vi.fn(async (): Promise<IProvider[]> => []),
+  writeProvidersCache: vi.fn(async (_providers: IProvider[]): Promise<void> => {}),
   ensureKnowledgeServerMcp: vi.fn(),
 }));
 
@@ -45,10 +53,14 @@ vi.mock('@/renderer/services/newapi', () => ({
   applyNewapiProvider,
 }));
 
-vi.mock('@/renderer/hooks/agent/useModelProviderList', () => ({
-  fetchProviders,
-  writeProvidersCache,
-}));
+// The provider list module is stubbed with `importOriginal` so the rest of
+// its exports (`useProvidersQuery`, `useModelProviderList`, …) stay
+// available to every other importer in the graph. Replacing the module
+// wholesale would break them silently.
+vi.mock('@/renderer/hooks/agent/useModelProviderList', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/renderer/hooks/agent/useModelProviderList')>();
+  return { ...actual, fetchProviders, writeProvidersCache };
+});
 
 vi.mock('@arco-design/web-react', () => ({
   Message: { warning: messageWarning, error: vi.fn() },
@@ -160,10 +172,12 @@ beforeEach(() => {
   writeProvidersCache.mockReset();
   ensureKnowledgeServerMcp.mockReset();
   // The sign-out posts to AIPaaS's logout endpoint. Stub it so no request
-  // leaves the test process.
+  // leaves the test process. The stub is a *complete* Response — the
+  // session-keep-alive path reads the body and headers, and a bare
+  // `{ ok: true }` makes those throw inside their catch blocks.
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => ({ ok: true }) as Response)
+    vi.fn(async () => createStubResponse())
   );
 });
 
@@ -340,12 +354,72 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
     await advancePastLogoutDelay();
     expect(probe.api!.status).toBe('unauthenticated');
   });
+
+  it('refresh() 不会重新武装过期守卫', async () => {
+    // `refresh()` 只是重读已存的会话，不代表「新会话开始」。它绝不能清掉
+    // 过期守卫：守卫清掉之后，同一个失效会话再报一次 401 就会再弹一次
+    // 「登录已过期」，而真正该发生的那次登出反而被吞掉了。
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
+    const probe = await renderReadyProbe();
+
+    act(() => {
+      probe.api!.notifyTokenExpired('knowledge-base');
+    });
+    expect(messageWarning).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await probe.api!.refresh();
+    });
+
+    act(() => {
+      probe.api!.notifyTokenExpired('kb-chat');
+    });
+    // 守卫仍在：同一个会话里只提示一次。
+    expect(messageWarning).toHaveBeenCalledTimes(1);
+  });
+
+  it('新会话开始时，取消上一个会话排队中的过期登出', async () => {
+    // 过期提示后有 1 秒的延迟才登出，好让用户看清提示。用户在这 1 秒里
+    // 重新登录成功，那个排队的登出就必须取消——否则它会把刚建立的新会话
+    // 又踢回登录页。
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
+    const probe = await renderReadyProbe();
+
+    act(() => {
+      probe.api!.notifyTokenExpired('knowledge-base');
+    });
+    expect(messageWarning).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await probe.api!.completeWebLogin('new-token', { id: 'u-1', username: '赵钱' });
+    });
+    expect(probe.api!.status).toBe('authenticated');
+
+    await advancePastLogoutDelay();
+
+    // 旧会话排队的登出没有发生：新会话还在，登录态也还在。
+    expect(probe.api!.status).toBe('authenticated');
+    expect(localStorage.getItem(STORAGE_KEY)).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
 
 describe('AuthContext —— 网页端登录后的 post-login bootstrap', () => {
   it('登录成功后写入登录态，并建/发布默认 provider、兜底知识库 MCP server', async () => {
-    const providerList = [{ id: 'openai', name: 'OpenAI', models: ['gpt-4o'] }];
-    const mergedList = [...providerList, { id: 'newapi-default', name: '默认' }];
+    const providerList: IProvider[] = [
+      { id: 'openai', platform: 'openai', name: 'OpenAI', base_url: '', api_key: '', models: ['gpt-4o'] },
+    ];
+    const mergedList: IProvider[] = [
+      ...providerList,
+      {
+        id: 'newapi-default',
+        platform: 'new-api',
+        name: '默认',
+        base_url: '',
+        api_key: '',
+        models: ['deepseek-v4-flash'],
+      },
+    ];
     fetchProviders.mockResolvedValue(providerList);
     applyNewapiProvider.mockResolvedValue(mergedList);
 
@@ -396,7 +470,9 @@ describe('AuthContext —— 网页端登录后的 post-login bootstrap', () => 
   it('会话已不在时不发布 provider 列表', async () => {
     // 用户在 bootstrap 期间登出了：这时把模型列表放回屏幕，等于把已登出
     // 账号的模型又摆回用户面前。
-    const providerList = [{ id: 'openai', name: 'OpenAI', models: ['gpt-4o'] }];
+    const providerList: IProvider[] = [
+      { id: 'openai', platform: 'openai', name: 'OpenAI', base_url: '', api_key: '', models: ['gpt-4o'] },
+    ];
     fetchProviders.mockResolvedValue(providerList);
     prepareNewapiCredentials.mockImplementation(async () => {
       localStorage.removeItem(STORAGE_KEY);

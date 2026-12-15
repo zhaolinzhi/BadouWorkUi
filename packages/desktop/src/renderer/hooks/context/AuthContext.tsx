@@ -239,6 +239,32 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
    */
   const keepAliveRef = useRef<SessionKeepAlive | null>(null);
 
+  /**
+   * The pending "the session expired, sign out" timer.
+   *
+   * `notifyTokenExpired` schedules the sign-out one second later so the user
+   * gets to read the toast. That timer belongs to the session that just
+   * expired: if a new session starts before it fires (the user signs in again
+   * within that second, or signs out by hand), the stale timer must not run —
+   * it would tear down the session that is now live.
+   *
+   * The handle is kept so it can be cancelled; a bare `setTimeout` cannot be
+   * cancelled once it is not stored.
+   */
+  const pendingExpiryLogoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /**
+   * Cancel a scheduled expiry sign-out, if there is one.
+   *
+   * Called wherever the session changes for a reason other than the expiry
+   * itself: a new sign-in, and a manual sign-out.
+   */
+  const cancelPendingExpiryLogout = useCallback(() => {
+    if (pendingExpiryLogoutRef.current === null) return;
+    clearTimeout(pendingExpiryLogoutRef.current);
+    pendingExpiryLogoutRef.current = null;
+  }, []);
+
   // The latest `completeExternalLogin`, so the deep-link subscription below
   // can stay mounted for the app's lifetime without re-subscribing on every
   // render.
@@ -500,46 +526,52 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
    * the single-directory webui one) keeps serving the same database. So the
    * post-login bootstrap runs straight away.
    */
-  const completeWebLogin = useCallback(async (token: string, payload: { id: string; username: string }) => {
-    // A new session is starting, so the guard is cleared synchronously.
-    tokenExpiredFiredRef.current = false;
-    // The session counts as signed in from here on, even while the
-    // post-login bootstrap below is still in flight.
-    signedInRef.current = true;
+  const completeWebLogin = useCallback(
+    async (token: string, payload: { id: string; username: string }) => {
+      // A new session is starting, so the guard is cleared synchronously.
+      tokenExpiredFiredRef.current = false;
+      // ...and so is the previous session's queued sign-out: it belongs to
+      // the session that just expired and must not tear down this one.
+      cancelPendingExpiryLogout();
+      // The session counts as signed in from here on, even while the
+      // post-login bootstrap below is still in flight.
+      signedInRef.current = true;
 
-    const record: ExternalAuthPayload = {
-      token,
-      userId: payload.id,
-      username: payload.username,
-    };
-    try {
-      writeExternalAuth(record);
-    } catch (error) {
-      console.error('Failed to persist external_auth:', error);
-    }
-    setUser({ id: payload.id, username: payload.username, token });
-    setStatus('authenticated');
-    setReady(true);
+      const record: ExternalAuthPayload = {
+        token,
+        userId: payload.id,
+        username: payload.username,
+      };
+      try {
+        writeExternalAuth(record);
+      } catch (error) {
+        console.error('Failed to persist external_auth:', error);
+      }
+      setUser({ id: payload.id, username: payload.username, token });
+      setStatus('authenticated');
+      setReady(true);
 
-    // Log when the token itself expires. The token is valid for seven days,
-    // but the server stops honouring it much sooner — this line is what
-    // tells the two apart when a session is refused.
-    const tokenExpiry = decodeTokenExpiry(token);
-    console.info('[aipaas-auth] signed in', {
-      userId: payload.id,
-      tokenExpiresAt: tokenExpiry === null ? null : new Date(tokenExpiry).toISOString(),
-      tokenExpiresInMs: tokenExpiry === null ? null : tokenExpiry - Date.now(),
-    });
+      // Log when the token itself expires. The token is valid for seven days,
+      // but the server stops honouring it much sooner — this line is what
+      // tells the two apart when a session is refused.
+      const tokenExpiry = decodeTokenExpiry(token);
+      console.info('[aipaas-auth] signed in', {
+        userId: payload.id,
+        tokenExpiresAt: tokenExpiry === null ? null : new Date(tokenExpiry).toISOString(),
+        tokenExpiresInMs: tokenExpiry === null ? null : tokenExpiry - Date.now(),
+      });
 
-    // The backend does not restart here (there is no account switch on
-    // web), so nothing blocks the key fetch — but it is still started
-    // before the provider publish so the external round-trip overlaps the
-    // local one, exactly as on the desktop path.
-    const preparedCredentials = startNewapiKeyFetch(token);
-    await bootstrapAccountProviders(token, preparedCredentials);
-    // Fire-and-forget: ensure the default knowledge-base MCP server exists after login.
-    void ensureKnowledgeServerMcp();
-  }, []);
+      // The backend does not restart here (there is no account switch on
+      // web), so nothing blocks the key fetch — but it is still started
+      // before the provider publish so the external round-trip overlaps the
+      // local one, exactly as on the desktop path.
+      const preparedCredentials = startNewapiKeyFetch(token);
+      await bootstrapAccountProviders(token, preparedCredentials);
+      // Fire-and-forget: ensure the default knowledge-base MCP server exists after login.
+      void ensureKnowledgeServerMcp();
+    },
+    [cancelPendingExpiryLogout]
+  );
 
   const completeExternalLogin = useCallback(
     async (token: string, payload: { id: string; username: string }) => {
@@ -547,6 +579,10 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       // "token expired" guard is cleared synchronously — before the queued
       // switch below, which may still be waiting its turn.
       tokenExpiredFiredRef.current = false;
+      // The previous session's queued sign-out is cancelled with it: it
+      // belongs to the session that expired and would otherwise tear down
+      // this one a second later.
+      cancelPendingExpiryLogout();
       // The session counts as signed in from here on, not from when the
       // queued switch happens to run: a token-expiry report that arrives
       // while the switch is still pending must still be acted on.
@@ -573,7 +609,7 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
         Message.error(t('common.accountSwitchFailed'));
       }
     },
-    [t]
+    [cancelPendingExpiryLogout, t]
   );
 
   // Keep the deep-link subscription pointed at the current implementation.
@@ -584,6 +620,9 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, [completeExternalLogin]);
 
   const logout = useCallback(async () => {
+    // A sign-out is not the expiry firing, so a queued one must not run
+    // afterwards and repeat the teardown this call performs.
+    cancelPendingExpiryLogout();
     // The token has to be read before the local identity is cleared: the
     // logout request is authenticated with it, and after the clear there is
     // nothing left to read.
@@ -651,7 +690,7 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     // next; reloading the page used to do this, at the cost of a blank
     // window while the renderer came back.
     await resetAccountState();
-  }, []);
+  }, [cancelPendingExpiryLogout]);
 
   const notifyTokenExpired = useCallback(
     (source: TokenExpiredSource) => {
@@ -686,6 +725,10 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       // triggers would race the first one's account teardown.
       if (!signedInRef.current) return;
       if (tokenExpiredFiredRef.current) return;
+      // A previous session's pending sign-out is moot once this one expires:
+      // the two would run back to back and the second would tear down the
+      // first one's cleanup.
+      cancelPendingExpiryLogout();
       tokenExpiredFiredRef.current = true;
 
       // Record how long the session had been idle before the server refused
@@ -706,11 +749,12 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       });
 
       Message.warning(t('common.sessionExpired'));
-      setTimeout(() => {
+      pendingExpiryLogoutRef.current = setTimeout(() => {
+        pendingExpiryLogoutRef.current = null;
         void logout();
       }, 1000);
     },
-    [logout, t]
+    [cancelPendingExpiryLogout, logout, t]
   );
 
   const value = useMemo<AuthContextValue>(
