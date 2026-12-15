@@ -479,8 +479,13 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       signedInRef.current = false;
       setUser(null);
       setStatus('unauthenticated');
-      // 只删 external_auth 这一条：浏览器里 localStorage 与同源的其他页面共享，
-      // 桌面端那套「凡是带 auth/token 字样就全删」的清扫在这里没有依据。
+      // 显式删掉 external_auth：意图明确，也让这段逻辑本身可以被断言。
+      // 真正的清理在下面的 resetAccountState() —— 它会调 clearAccountStorage()
+      // （未传 keepAuth），连带清掉所有账号作用域的 key。
+      //
+      // 这里不用桌面端那套 clearAuthCache()：它按「带 auth/csrf/token 字样」
+      // 扫全表，而浏览器里 localStorage 与同源的其他页面共享，这种清扫在这里
+      // 没有依据。
       try {
         localStorage.removeItem(EXTERNAL_AUTH_STORAGE_KEY);
       } catch (error) {
@@ -523,9 +528,17 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   const notifyTokenExpired = useCallback(
     (source: TokenExpiredSource) => {
-      // web 模式：AIPaSS 与 web 会话是两套身份。web 模式下的本地账号没有
-      // AIPaSS 的 token，依赖 AIPaSS 的功能（知识库、任务中心）必然 401——
-      // 那说明该功能不可用，不代表 web 会话过期，不能因此把用户踢回登录页。
+      // web 模式当前忽略 AIPaaS 侧的 401 —— 这是一个已知待改项。
+      //
+      // TODO(auth-web-401): 网页端现在也是用 AIPaaS 登录的，`external_auth` 里
+      // 存的就是 AIPaaS 的 JWT，refresh() 把它放进 user.token，keep-alive 也拿
+      // 这个 token 打 AIPaaS。所以 401 不再是「这个功能在 web 下用不了」——它
+      // 就是会话真的过期了。而 AIPaaS 服务端的 token 缓存窗口只有约 1 小时
+      // （靠请求续期），网页端空闲超过这个窗口后，服务端会拒掉这个 token，
+      // 用户却会带着失效 token 继续停在「已登录」状态，功能一调就 401。
+      //
+      // 这里先保持现状（web 不响应 AIPaaS 的 401）：让 web 与桌面端一样提示
+      // 「会话过期」并登出属于行为变更，另立任务处理。
       if (isWebAuthMode()) return;
 
       // Already signed out: nothing to expire.
