@@ -52,6 +52,30 @@ let initialPromise: Promise<Theme> | null = null;
 if (typeof window !== 'undefined') initialPromise = initActiveTheme();
 
 /**
+ * Re-resolve and apply the persisted theme.
+ *
+ * The renderer now boots while the backend is still starting, so the initial
+ * `configService.whenReady()` can resolve with an empty cache — the module-level
+ * `initialPromise` would then leave the theme on the built-in fallback for the
+ * whole session, silently overriding the user's choice. Subscribing to the
+ * persisted theme makes the authoritative value apply whenever it lands.
+ *
+ * Exported for tests; the hook installs it on mount.
+ */
+export function applyPersistedTheme(): void {
+  const activeId = getPersistedActiveId();
+  if (!activeId) return;
+  const resolved = resolveActiveTheme(activeId, [...BUILTIN_THEMES, ...userThemes()]);
+  applyTheme(resolved);
+  cacheAppearance(resolved);
+}
+
+/** Read the user's saved custom themes from the config cache. */
+function userThemes(): Theme[] {
+  return (configService.get('theme.userThemes') as Theme[]) ?? [];
+}
+
+/**
  * Returns [resolvedActiveTheme, selectThemeById, rawActiveId]. `rawActiveId` may be the
  * `system` sentinel while the resolved theme is the Light/Dark builtin — the gallery
  * highlights cards by `rawActiveId`.
@@ -80,10 +104,16 @@ const useTheme = (): [Theme | null, (activeId: string) => Promise<void>, string 
       cacheAppearance(t);
     });
     const offSystemWatch = startSystemThemeWatcher();
+    // A late-arriving config must not leave the theme on the fallback.
+    const offPersisted = configService.subscribe('theme.activeId', () => {
+      applyPersistedTheme();
+      if (mounted) setActiveId(getPersistedActiveId());
+    });
     return () => {
       mounted = false;
       off?.();
       offSystemWatch();
+      offPersisted();
     };
   }, []);
 

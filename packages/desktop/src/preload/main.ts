@@ -63,11 +63,16 @@ contextBridge.exposeInMainWorld('__aionuiE2ETest', process.env.AIONUI_E2E_TEST =
 contextBridge.exposeInMainWorld('__backendStartupFailed', backendStartupFailed === true);
 contextBridge.exposeInMainWorld('__backendStartupFailure', backendStartupFailure ?? null);
 
-// Backend startup state bridge: `getState` re-reads the current failure info on
-// mount (resolves the "READY arrived before the renderer subscribed" race), and
+// Backend startup state bridge: `getPhase` re-reads the current phase on mount
+// (resolves the "READY arrived before the renderer subscribed" race), and
 // `subscribe` receives subsequent ready/exit pushes on the backend-startup-state
 // channel. All communication stays behind the preload contextBridge.
+//
+// The phase is the authoritative readiness signal: the window is created while
+// the backend is still starting, so the renderer must be able to tell "not up
+// yet" apart from "failed" — `null` failure info covers both.
 contextBridge.exposeInMainWorld('__backendStartupBridge', {
+  getPhase: () => ipcRenderer.sendSync('get-backend-startup-phase'),
   getState: () => ipcRenderer.sendSync('get-backend-startup-failure'),
   subscribe: (callback: (state: unknown) => void) => {
     const handler = (_event: unknown, value: unknown) => callback(value);
