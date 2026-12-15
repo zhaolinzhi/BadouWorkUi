@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/context/AuthContext';
 import { useThemeContext } from '../hooks/context/ThemeContext';
 import { useTranslation } from 'react-i18next';
 import { startMicroApps, isMicroAppEnabled } from './services/micro-apps';
+import { prefetchMicroApps } from './services/prefetch';
 import { getEventBus } from './services/event-bus';
 
 /**
@@ -20,6 +21,16 @@ export const MicroAppBootstrap: React.FC = () => {
 
   useEffect(() => {
     if (!isMicroAppEnabled()) return;
+    /*
+     * 微应用资源预取 —— 首次点击子应用慢的根因是「拉 entry HTML → 执行 JS →
+     * React 挂载」全部发生在点击之后。这里在应用启动后(空闲时)先把各子应用
+     * 的静态资源拉进浏览器缓存,点击时只剩执行与挂载。
+     * Electron 与 WebUI 两种形态都要预取。手段由 entry HTML 的实际形态决定:
+     * 打包产物是外链 script,走 qiankun prefetchApps;dev 的入口被
+     * vite-plugin-qiankun 改写成 inline import,import-html-entry 解析不到,
+     * 靠注入 modulepreload 兜住。两条腿都走,互不冲突。
+     */
+    prefetchMicroApps();
     if (!(window as { electronAPI?: unknown }).electronAPI) {
       // 仅 WebUI 模式启动
       startMicroApps({

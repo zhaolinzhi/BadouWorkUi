@@ -5,7 +5,29 @@
  */
 
 import type { KnowledgeBaseItem, KnowledgeBaseTab } from '../../types';
-import loadFailedIllustration from '../../assets/illustrations/load-failed.png';
+/**
+ * 失败态插画 —— 必须用 `?inline`。
+ *
+ * 为什么
+ * ====
+ * 普通 `import` 一张位图,Vite 在生产构建时会把它输出成独立文件,并把引用改写成
+ * `new URL('load-failed-xxx.png', import.meta.url).href`。
+ *
+ * 而打包态下 qiankun 走 import-html-entry 的 **fetch + eval**:`import-html-entry`
+ * 把子应用的 JS 文本取回来,用 `eval("(function(){ ... })")` 在 **classic script**
+ * 上下文里执行(不是 ES module)。于是产物里的 `import.meta` 直接是语法错误:
+ *
+ *     Cannot use 'import.meta' outside a module
+ *
+ * 整份 bundle 解析失败 → 子应用挂不上 → shell 显示这个报错页。
+ *
+ * `?inline` 让 Vite 把图片直接以 base64 data URI 内联进产物:不产出独立资源文件,
+ * 产物里也就没有 `import.meta.url`。开发服务器、standalone 页面与安装包三种形态
+ * 都能正常显示。代价是产物里多了约 10KB 的 base64,这个体积换一张插画划算。
+ *
+ * 同款处理见 `packages/microapps/meeting-recording/src/pages/assets/index.ts`。
+ */
+import loadFailedIllustration from '../../assets/illustrations/load-failed.png?inline';
 import KnowledgeBaseCard from './KnowledgeBaseCard';
 import KnowledgeBaseEmptyState from './KnowledgeBaseEmptyState';
 import { AppIcon, AsyncBoundary, cx } from '@aionui/ui';
