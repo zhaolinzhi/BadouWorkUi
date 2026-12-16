@@ -1,11 +1,12 @@
 import loginLogo from '@renderer/assets/logos/brand/app.png';
-import { Button, Checkbox, Input } from '@arco-design/web-react';
+import { Button, Input } from '@arco-design/web-react';
 import { Lock, User } from '@icon-park/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ipcBridge } from '@/common';
 import { changeLanguage } from '@/renderer/services/i18n';
-import { fetchWebAuthStatus, isWebAuthMode, loginWithPassword } from '@/renderer/services/account/webAuth';
+import { isWebAuthMode } from '@/renderer/services/account/webAuth';
+import { fetchAipaaSUser, loginWithAipaaS } from '@/renderer/services/account/aipaasWebAuth';
 import { useNavigate } from 'react-router-dom';
 import AppLoader from '@renderer/components/layout/AppLoader';
 import { useAuth } from '../../hooks/context/AuthContext';
@@ -19,20 +20,18 @@ type MessageState = {
 const LoginPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { status, refresh } = useAuth();
+  const { status, completeWebLogin } = useAuth();
 
   const [message, setMessage] = useState<MessageState | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // web 模式（浏览器 / WebUI）：登录靠 aioncore 的本地账号，而不是 AIPaSS
-  // 的外部登录——那条链路要 Electron 主进程打开系统浏览器并接深链回调。
+  // web 模式（浏览器 / WebUI）：登录靠 AIPaaS 的账号密码表单，而不是外部
+  // 登录——那条链路要 Electron 主进程打开系统浏览器并接深链回调，浏览器里
+  // 没有协议处理器。
   const webMode = useMemo(() => isWebAuthMode(), []);
 
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [remember, setRemember] = useState(false);
-  // 后端还没设过管理员密码——首次使用需要先初始化，登录按钮不会有意义。
-  const [needsSetup, setNeedsSetup] = useState(false);
 
   const messageTimer = useRef<number | undefined>(undefined);
 
@@ -53,23 +52,6 @@ const LoginPage: React.FC = () => {
   useEffect(() => {
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
-
-  // web 模式：问后端有没有设过管理员密码。首次使用时会提示用户去启动
-  // WebUI 的终端里看初始密码——那里才有明文。
-  useEffect(() => {
-    if (!webMode) return;
-    let cancelled = false;
-    void fetchWebAuthStatus()
-      .then((authStatus) => {
-        if (!cancelled) setNeedsSetup(authStatus.needsSetup);
-      })
-      .catch(() => {
-        /* 问不到就当作已初始化，让用户直接尝试登录 */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [webMode]);
 
   useEffect(() => {
     if (status === 'authenticated') {
@@ -153,35 +135,44 @@ const LoginPage: React.FC = () => {
   }, [showMessage, t]);
 
   /**
-   * web 模式的登录：把用户名密码交给后端换会话 cookie。
+   * web 模式的登录：把账号密码交给 AIPaaS 换 JWT。
    *
-   * 成功后不直接改页面状态，而是让 AuthContext 重新读一次登录态——会话 cookie
-   * 在浏览器里，由后端说了算；刷新完 status 变成 authenticated，上面的 effect
-   * 自然把页面带到 /guid。
+   * 桌面端走深链（主进程打开系统浏览器），浏览器里没有协议处理器，所以网页端
+   * 自己调 AIPaaS 的登录接口。登录态的落盘、状态翻转与登录后的 bootstrap
+   * 都在 AuthContext 的 `completeWebLogin` 里——它是「新会话开始」的唯一落点，
+   * 登录页不再自己写 external_auth 再 refresh。status 变成 authenticated 后，
+   * 上面的 effect 自然把页面带到 /guid。
    */
-  const handleWebLogin = useCallback(async () => {
-    if (!username || !password) {
+  const handleAipaaSLogin = useCallback(async () => {
+    if (!email || !password) {
       showMessage({ type: 'error', text: t('login.errors.empty') });
       return;
     }
     setLoading(true);
     setMessage(null);
     try {
-      const result = await loginWithPassword(username, password, remember);
+      const result = await loginWithAipaaS(email, password);
       // 用 `=== false` 而不是 `!result.success`：本仓库的 tsconfig 没开
       // strictNullChecks，布尔字面量的真值收窄不会生效，相等判断才收窄得动。
       if (result.success === false) {
         showMessage({ type: 'error', text: t(`login.errors.${result.reason}`) });
         return;
       }
-      await refresh();
+      const user = await fetchAipaaSUser(result.token);
+      if (!user) {
+        showMessage({ type: 'error', text: t('login.errors.serverError') });
+        return;
+      }
+      // 登录态的写入与状态翻转由 AuthContext 统一处理。异常原文只进日志，
+      // 界面上给通用提示。
+      await completeWebLogin(result.token, { id: user.id, username: user.username });
     } catch (error) {
       console.error('Failed to sign in:', error);
-      showMessage({ type: 'error', text: t('login.errors.networkError') });
+      showMessage({ type: 'error', text: t('login.errors.unknown') });
     } finally {
       setLoading(false);
     }
-  }, [password, refresh, remember, showMessage, t, username]);
+  }, [completeWebLogin, email, password, showMessage, t]);
 
   if (status === 'checking') {
     return <AppLoader />;
@@ -217,53 +208,36 @@ const LoginPage: React.FC = () => {
           {webMode ? (
             <div className='login-page__form'>
               <div className='login-page__form-item'>
-                <label className='login-page__label' htmlFor='login-username'>
-                  {t('login.username')}
+                <label className='login-page__label' htmlFor='login-email'>
+                  {t('login.aipaas.email')}
                 </label>
                 <Input
-                  id='login-username'
+                  id='login-email'
                   size='large'
                   allowClear
                   autoComplete='username'
                   prefix={<User theme='outline' size='16' fill='currentColor' />}
-                  placeholder={t('login.usernamePlaceholder')}
-                  value={username}
-                  onChange={(value) => setUsername(value)}
+                  aria-label={t('login.aipaas.email')}
+                  value={email}
+                  onChange={(value) => setEmail(value)}
                 />
               </div>
               <div className='login-page__form-item'>
                 <label className='login-page__label' htmlFor='login-password'>
-                  {t('login.password')}
+                  {t('login.aipaas.password')}
                 </label>
                 <Input.Password
                   id='login-password'
                   size='large'
                   autoComplete='current-password'
                   prefix={<Lock theme='outline' size='16' fill='currentColor' />}
-                  placeholder={t('login.passwordPlaceholder')}
+                  aria-label={t('login.aipaas.password')}
                   value={password}
                   onChange={(value) => setPassword(value)}
                 />
               </div>
-              <div className='login-page__checkbox'>
-                <Checkbox checked={remember} onChange={(checked) => setRemember(checked)}>
-                  {t('login.rememberMe')}
-                </Checkbox>
-              </div>
-              {needsSetup && (
-                <div className='text-12px text-t-secondary mb-12px' role='status'>
-                  {t('login.webSetupHint')}
-                </div>
-              )}
-              <Button
-                type='primary'
-                size='large'
-                long
-                loading={loading}
-                disabled={needsSetup}
-                onClick={() => void handleWebLogin()}
-              >
-                {t('login.webSubmit')}
+              <Button type='primary' size='large' long loading={loading} onClick={() => void handleAipaaSLogin()}>
+                {t('login.aipaas.submit')}
               </Button>
             </div>
           ) : (
