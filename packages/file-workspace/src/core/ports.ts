@@ -1,0 +1,123 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import type React from 'react';
+import type {
+  FileSearchHit,
+  FileTreeDelta,
+  FileTreeNode,
+  PreviewContentType,
+  PreviewMetadata,
+  SaveOutcome,
+} from './types';
+
+/**
+ * 增量订阅的回调。
+ *
+ * `onStatus` 是**连接级**信号，与订阅的是哪个目录无关：宿主在连接断开时
+ * 对任一（或全部）订阅调 `('disconnected')` 即可，包内按全局状态处理。
+ */
+export type FileTreeWatchHandlers<NodeRef> = {
+  onDelta: (delta: FileTreeDelta<NodeRef>) => void;
+  onStatus?: (status: 'connected' | 'disconnected') => void;
+};
+
+/**
+ * 树的数据来源。宿主实现，包内不碰任何后端。
+ *
+ * `watch` 与 `search` 是可选的：不实现 `watch` 时树退化为「手动刷新」，
+ * 不实现 `search` 时包内不渲染搜索框。
+ */
+export type FileTreeSource<NodeRef = unknown> = {
+  /** 取某个目录的直接子节点。抛错时该目录显示错误占位，其余树不受影响。 */
+  listChildren(ref: NodeRef): Promise<FileTreeNode<NodeRef>[]>;
+  /**
+   * 订阅某个目录的增量推送，返回解订函数。
+   *
+   * `onStatus` 是连接级信号（见 {@link FileTreeWatchHandlers}）：宿主在连接
+   * 断开时调用它，包内据此在树顶部显示「已断开，正在重连」，但**不清空已加载
+   * 的树**——断线不是数据丢失。
+   */
+  watch?(ref: NodeRef, handlers: FileTreeWatchHandlers<NodeRef>): () => void;
+  /**
+   * 把树定位到某个节点：返回该节点的**祖先链**（根在前，不含节点自身）。
+   *
+   * 包内据此展开这些目录并选中目标节点。祖先链必须由宿主给出——`NodeRef`
+   * 对包内是不透明的，包无从推断层级关系。
+   */
+  reveal(ref: NodeRef): Promise<NodeRef[]>;
+  /** 按文件名搜索。不实现则搜索框不渲染。 */
+  search?(query: string, roots: NodeRef[]): Promise<FileSearchHit<NodeRef>[]>;
+};
+
+/** 预览内容的读写来源。 */
+export type FilePreviewAdapter<NodeRef = unknown> = {
+  /**
+   * 读取内容。
+   * 三种「读不到」分别用 metadata 里的标记表达，不要用异常：
+   * - 文件不存在 → `metadata.missingFile = true`
+   * - 超过大小上限 → `metadata.oversized = true`（此时 content 为空串）
+   * - 格式无法渲染 → `contentType = 'unsupported'`
+   */
+  read(ref: NodeRef): Promise<{
+    content: string;
+    contentType: PreviewContentType;
+    metadata?: PreviewMetadata;
+  }>;
+  /**
+   * 保存。用 `lastModified` 做乐观并发；文件已变更时返回 `{ kind: 'conflict' }`。
+   *
+   * 保存成功后**应当回传新的 `lastModified`**（`{ kind: 'ok', lastModified }`），
+   * 包内会更新它并用于下一次保存——不回传会让第二次保存带着过期的并发条件，
+   * 必然被判成冲突。
+   */
+  save(ref: NodeRef, content: string, lastModified?: number): Promise<SaveOutcome>;
+};
+
+/** 内置 viewer 的 props。所有 viewer 都是纯展示：输入已解析好的内容。 */
+export type FileViewerProps<NodeRef = unknown> = {
+  /** 文件内容（文本类） */
+  content: string;
+  /** 文件名，用于语言推断与标题 */
+  fileName?: string;
+  /** 语法高亮语言 */
+  language?: string;
+  /** 只读 */
+  readOnly?: boolean;
+  /** 编辑回调；不传则 viewer 进入只读态 */
+  onChange?: (next: string) => void;
+  /** 原始节点引用。宿主自定义 viewer 的逃生口。**不能叫 `ref`**——那是 React
+   * 的保留 prop，在 React 18 上会被 React 从 props 里摘走（React 19 才把 ref
+   * 当普通 prop 传给函数组件），viewer 内部会静默拿到 undefined。 */
+  nodeRef?: NodeRef;
+  /**
+   * 文件元信息。宿主自定义 viewer 可从中读 `targetLine` / `targetColumn`
+   * （打开后定位到行/列）等信息。
+   */
+  metadata?: PreviewMetadata;
+  /**
+   * 把文档里的相对图片地址解析成可加载的 URL。
+   * 宿主实现（桌面端用 ChatFileRef 解析，微应用用 HTTP 地址）。
+   */
+  resolveAssetUrl?: (src: string) => string | undefined;
+  /**
+   * 配色方案。宿主告知当前是浅色还是深色——viewer 的代码高亮、shiki 主题
+   * 都要靠它切换。
+   *
+   * 刻意**不叫 `theme`**：组合件上的 `themeVars` 是 CSS 变量表，两者同名会混。
+   */
+  colorScheme?: 'light' | 'dark';
+};
+
+/**
+ * viewer 注册表：key 是内容类型。
+ *
+ * `'unsupported'` 不在 key 里——那是「读到了但渲染不了」的状态，由包内状态
+ * 分派处理，为它注册 viewer 没有意义。
+ */
+export type FileViewerRegistry<NodeRef = unknown> = Partial<
+  Record<Exclude<PreviewContentType, 'unsupported'>, React.ComponentType<FileViewerProps<NodeRef>>>
+>;

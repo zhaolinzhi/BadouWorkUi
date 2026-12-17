@@ -179,6 +179,48 @@
         "@aionui/web-host": "workspace:*",
       },
     },
+    "packages/file-workspace": {
+      "name": "@badouwork/file-workspace",
+      "version": "0.1.0",
+      "dependencies": {
+        "@codemirror/language": "^6.12.3",
+        "@codemirror/language-data": "^6.5.2",
+        "@codemirror/search": "^6.7.0",
+        "@codemirror/state": "^6.6.0",
+        "@codemirror/view": "^6.38.6",
+        "@uiw/react-codemirror": "^4.25.2",
+        "diff2html": "^3.4.55",
+        "katex": "^0.16.22",
+        "react-markdown": "^10.1.0",
+        "rehype-katex": "^7.0.1",
+        "rehype-raw": "^7.0.0",
+        "remark-breaks": "^4.0.0",
+        "remark-gfm": "^4.0.1",
+        "remark-math": "^6.0.0",
+      },
+      "devDependencies": {
+        "@arco-design/web-react": "^2.66.1",
+        "@icon-park/react": "^1.4.2",
+        "@types/node": "^24.3.1",
+        "@types/react": "^19.2.14",
+        "@types/react-dom": "^19.2.3",
+        "@vitejs/plugin-react": "^4.3.4",
+        "react": "^18.0.0 || ^19.0.0",
+        "react-dom": "^18.0.0 || ^19.0.0",
+        "typescript": "^5.8.3",
+        "vite": "^6.4.1",
+        "vitest": "^4.0.18",
+      },
+      "peerDependencies": {
+        "@arco-design/web-react": "^2.66.1",
+        "@icon-park/react": "^1.4.2",
+        "react": "^18.0.0 || ^19.0.0",
+        "react-dom": "^18.0.0 || ^19.0.0",
+      },
+      "optionalPeers": [
+        "react-dom",
+      ],
+    },
     "packages/microapps/knowledge-base": {
       "name": "@aionui/microapp-knowledge-base",
       "version": "0.0.0",
@@ -485,6 +527,8 @@
     "@babel/traverse": ["@babel/traverse@7.29.14", "https://registry.npmmirror.com/@babel/traverse/-/traverse-7.29.14.tgz", { "dependencies": { "@babel/code-frame": "^7.29.7", "@babel/generator": "^7.29.14", "@babel/helper-globals": "^7.29.7", "@babel/parser": "^7.29.14", "@babel/template": "^7.29.7", "@babel/types": "^7.29.14", "debug": "^4.3.1" } }, "sha512-RAdQJrBgmIH1FWvN0X+1hoDxzMzlP4cv/1Zi4dn4tG1H0cTb+rw7CzUxQJhp1f4ANd8j5vH3fy8BAWFGkBDEsA=="],
 
     "@babel/types": ["@babel/types@7.29.14", "https://registry.npmmirror.com/@babel/types/-/types-7.29.14.tgz", { "dependencies": { "@babel/helper-string-parser": "^7.29.14", "@babel/helper-validator-identifier": "^7.29.7" } }, "sha512-UjI/dKmwJwT9pOszJitq2G6EObZPnsZUfdCr92z2TlF3EZK9J3EdfOKUrCzHl6wFthbzwhzl1Soc/UIwxRiq6w=="],
+
+    "@badouwork/file-workspace": ["@badouwork/file-workspace@workspace:packages/file-workspace"],
 
     "@bcoe/v8-coverage": ["@bcoe/v8-coverage@1.0.2", "https://registry.npmmirror.com/@bcoe/v8-coverage/-/v8-coverage-1.0.2.tgz", {}, "sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA=="],
 

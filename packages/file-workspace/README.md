@@ -1,0 +1,386 @@
+# @badouwork/file-workspace
+
+文件树 + 预览面板的通用 React 组件包。**数据由宿主注入**，包内不碰任何后端、不读本地文件系统、不发网络请求。
+
+包内提供：
+
+- `FileWorkspace`——组合件：左侧文件树 + 搜索框，右侧预览面板，中间可拖拽分栏。
+- `FileTree` / `FileTreeSearch` / `FilePreviewPanel` / `FilePreviewTabs` / `FilePreviewToolbar` / `FileStateMessage`——可单独使用的单组件。
+- 内置 viewer：`MarkdownViewer`、`CodeViewer`、`DiffViewer`、`ImageViewer`。
+- `createMemorySource` / `createMemoryDeltaSource`——内存数据源，既是测试夹具也是下面的上手范例。
+
+## 安装
+
+```bash
+npm install @badouwork/file-workspace
+```
+
+peer 依赖（由宿主提供，包内不打包）：
+
+| 依赖 | 版本范围 |
+| --- | --- |
+| `react` | `^18.0.0 \|\| ^19.0.0` |
+| `react-dom` | `^18.0.0 \|\| ^19.0.0` |
+| `@arco-design/web-react` | `^2.66.1` |
+| `@icon-park/react` | `^1.4.2` |
+
+## 接入前必读：三条契约
+
+这三条是消费者最常踩的坑，前两条**没有任何报错**——样式看起来「全丢了」，但控制台干干净净。
+
+### 1. 必须显式 `import '@badouwork/file-workspace/styles.css'`
+
+包的样式在构建时被抽成独立文件（`dist/styles.css`），**JS 产物不再 import 它**。因此必须自己引一次：
+
+```tsx
+import '@badouwork/file-workspace/styles.css';
+```
+
+不引的后果：包内所有 `var(--fw-*)` 变成 `invalid at computed-value time`，背景透明、文字颜色退化、边框消失——**但不抛任何错**，很容易被误判成「组件没渲染」。
+
+这一行放在应用入口（`main.tsx` / `App.tsx`）即可，位置不限。
+
+### 2. 宿主的覆盖样式表必须晚于包样式表载入
+
+包用 `:root` 提供浅色默认值，宿主如果也在 `:root` 写同名变量，两者**特异度相同**（都是 `:root`），只能靠源码顺序决胜。宿主先载入 → 被包盖掉。
+
+```tsx
+// main.tsx —— 包样式先载入
+import '@badouwork/file-workspace/styles.css';
+import './my-theme.css'; // 宿主覆盖，必须在包样式之后
+```
+
+想与载入顺序无关，就用 `themeVars` prop（行内样式，优先级高于任何 `:root` 规则）：
+
+```tsx
+<FileWorkspace source={source} preview={preview} roots={['']} themeVars={{ '--fw-accent': '#7c3aed' }} />
+```
+
+### 3. 改浅色值必须成对提供深色值
+
+包把浅色默认值写在 `:root`、深色默认值写在 `[data-theme='dark'], .dark`：
+
+- `data-theme='dark'` 挂在 `<html>` 上时（与 `:root` 同一个元素）：两条规则**特异度相同**（都是 0,1,0），深色值生效只因为它写在同一条样式表的**后面**。
+- `data-theme='dark'` 挂在应用的外层容器上时：那条声明在**继承链上更近**，容器子树里的变量一律以它为准。
+
+两种情况下结论一样：**宿主若在更晚载入的样式表里只改 `:root`，那条声明在源码顺序上比包内的深色规则还靠后，深色模式下也会被它盖掉**——表现为「只改了一半」。要改就成对改：
+
+```css
+:root {
+  --fw-accent: #7c3aed;
+}
+
+[data-theme='dark'],
+.dark {
+  --fw-accent: #a78bfa;
+}
+```
+
+（想彻底绕开源码顺序，用 `themeVars` prop——行内样式优先级高于任何 `:root` 规则。）
+
+## 一分钟上手
+
+下面这份代码**可以直接复制即跑**，不依赖任何后端：
+
+```tsx
+import { useMemo } from 'react';
+import {
+  FileWorkspace,
+  createMemorySource,
+  type FilePreviewAdapter,
+  type FileTreeSource,
+  type MemoryTree,
+} from '@badouwork/file-workspace';
+import '@badouwork/file-workspace/styles.css';
+
+const tree: MemoryTree = {
+  'README.md': { kind: 'file', content: '# 标题\n\n正文' },
+  'src': { kind: 'dir' },
+  'src/index.ts': { kind: 'file', content: 'export const a = 1;\n' },
+};
+
+export default function App() {
+  // source / preview 必须是稳定引用，见下文「已知限制」。
+  const source = useMemo<FileTreeSource<string>>(() => createMemorySource({ tree }), []);
+
+  const preview = useMemo<FilePreviewAdapter<string>>(
+    () => ({
+      read: async (ref) => {
+        const entry = tree[ref];
+        if (!entry || entry.kind !== 'file') {
+          return { content: '', contentType: 'unsupported', metadata: { missingFile: true } };
+        }
+        return {
+          content: entry.content ?? '',
+          contentType: ref.endsWith('.md') ? 'markdown' : 'code',
+          metadata: { fileName: ref.split('/').pop() },
+        };
+      },
+      save: async () => ({ kind: 'ok' }),
+    }),
+    []
+  );
+
+  return <FileWorkspace source={source} preview={preview} roots={['']} />;
+}
+```
+
+自己实现数据源时，把 `createMemorySource` 换成自己的实现即可，其余代码不用动：
+
+```tsx
+import type { FilePreviewAdapter, FileTreeSource } from '@badouwork/file-workspace';
+
+const source: FileTreeSource<string> = {
+  listChildren: async (dir) => {
+    const res = await fetch(`/api/tree?dir=${encodeURIComponent(dir)}`);
+    return (await res.json()) as { ref: string; name: string; kind: 'dir' | 'file' }[];
+  },
+  reveal: async (ref) => {
+    const res = await fetch(`/api/tree/ancestors?ref=${encodeURIComponent(ref)}`);
+    return (await res.json()) as string[];
+  },
+};
+
+const preview: FilePreviewAdapter<string> = {
+  read: async (ref) => {
+    const res = await fetch(`/api/file/${encodeURIComponent(ref)}`);
+    const data = (await res.json()) as { content: string; contentType: 'markdown' | 'code' };
+    return { content: data.content, contentType: data.contentType, metadata: { fileName: ref } };
+  },
+  save: async (ref, content) => {
+    const res = await fetch(`/api/file/${encodeURIComponent(ref)}`, { method: 'PUT', body: content });
+    if (res.status === 409) return { kind: 'conflict' };
+    if (!res.ok) return { kind: 'failed', detail: `HTTP ${res.status}` };
+    return { kind: 'ok' };
+  },
+};
+```
+
+## 核心概念
+
+### `FileTreeSource`：树的数据从哪来
+
+```ts
+type FileTreeSource<NodeRef = unknown> = {
+  /** 取某个目录的直接子节点。抛错时该目录显示错误占位，其余树不受影响。 */
+  listChildren(ref: NodeRef): Promise<FileTreeNode<NodeRef>[]>;
+  /** 订阅某个目录的增量推送，返回解订函数。不实现则树退化为「手动刷新」。 */
+  watch?(ref: NodeRef, handlers: FileTreeWatchHandlers<NodeRef>): () => void;
+  /** 返回某节点的祖先链（根在前，不含节点自身）。包内据此展开目录并选中目标。 */
+  reveal(ref: NodeRef): Promise<NodeRef[]>;
+  /** 按文件名搜索。不实现则包内不渲染搜索框。 */
+  search?(query: string, roots: NodeRef[]): Promise<FileSearchHit<NodeRef>[]>;
+};
+```
+
+- `listChildren` **必选**。
+- `watch` / `search` **可选**：不实现 `watch` 时树不再接收增量推送；不实现 `search` 时树上方**不渲染搜索框**（`FileWorkspace` 会据此决定是否渲染 `FileTreeSearch`）。
+- `reveal` **必选**：包内不认识 `NodeRef`，无法自己推断层级，必须由宿主给出祖先链。
+- `NodeRef` 对包内是不透明的身份标识，包只透传、不解释其结构。
+
+### `FilePreviewAdapter`：文件怎么读怎么存
+
+```ts
+type FilePreviewAdapter<NodeRef = unknown> = {
+  read(ref: NodeRef): Promise<{
+    content: string;
+    contentType: PreviewContentType;
+    metadata?: PreviewMetadata;
+  }>;
+  save(ref: NodeRef, content: string, lastModified?: number): Promise<SaveOutcome>;
+};
+```
+
+- `read` 的「读不到」**用 metadata 表达，不要用异常**：
+  - 文件不存在 → `metadata.missingFile = true`
+  - 超过大小上限 → `metadata.oversized = true`（此时 `content` 为空串）
+  - 格式无法渲染 → `contentType = 'unsupported'`
+  - 真的读失败（网络/权限）→ 抛异常，面板会显示错误态与错误消息。
+- `save` 用 `lastModified` 做乐观并发，文件已被别人改过就返回 `{ kind: 'conflict' }`。
+- **保存成功必须回传新的 `lastModified`**（`{ kind: 'ok', lastModified }`）：不回传的话第二次保存会带着过期的并发条件，必然被判成假冲突。
+
+### `viewers`：渲染不了的格式怎么办
+
+`viewers` 是一个「内容类型 → React 组件」的注册表，**宿主注入的 viewer 优先于内置的**：
+
+```tsx
+<FileWorkspace
+  source={source}
+  preview={preview}
+  roots={['']}
+  viewers={{
+    pdf: ({ content }) => <iframe src={content} title='pdf' />,
+    word: ({ content, fileName }) => <MyWordViewer data={content} name={fileName} />,
+  }}
+/>
+```
+
+内置 viewer 覆盖：`markdown`、`code`、`csv`（按代码渲染）、`diff`、`image`。
+`html` / `pdf` / `word` / `excel` / `ppt` / `url` / `browser` 没有内置实现——**未注册时显示「无法预览该格式」**，不会白屏。
+
+`markdown` / `html` / `diff` 这几类还有「原文 / 预览」切换（工具栏左上角），切到「原文」用纯文本 viewer 渲染源码。
+
+viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`language`、`readOnly`、`onChange`、`nodeRef`、`metadata`、`resolveAssetUrl`、`colorScheme`。
+
+## API 参考
+
+### `FileWorkspace`
+
+| prop | 类型 | 说明 |
+| --- | --- | --- |
+| `source` | `FileTreeSource<NodeRef>` | 树的数据来源（必选） |
+| `preview` | `FilePreviewAdapter<NodeRef>` | 预览的读写来源（必选） |
+| `roots` | `NodeRef[]` | 树的根节点（必选） |
+| `viewers` | `FileViewerRegistry<NodeRef>` | 宿主注入的 viewer |
+| `onSave` | `(id, content, ref) => Promise<SaveOutcome> \| SaveOutcome` | 宿主接管保存（见下） |
+| `themeVars` | `FileWorkspaceTheme` | 主题变量覆盖，以行内 style 挂在根元素上 |
+| `colorScheme` | `'light' \| 'dark'` | 告知宿主当前配色，供 viewer 切换代码高亮主题 |
+| `labels` | `Partial<FileWorkspaceLabels>` | 词条覆盖 |
+| `defaultTreeWidth` | `number` | 树占宽百分比，默认 `30` |
+| `renderContextMenu` | `(node) => ReactNode` | 树节点右键菜单插槽 |
+| `className` | `string` | 根元素附加类名 |
+
+`onSave` 契约（**最容易踩的坑**）：传了它，工具栏的保存按钮就由宿主执行，面板不再调用 `preview.save`。宿主**必须回传结果**：
+
+| 返回值 | 面板行为 |
+| --- | --- |
+| `{ kind: 'ok', lastModified? }` | 当前内容记为已保存，**tab 上的脏点消失**，并更新 `lastModified` |
+| `{ kind: 'conflict' }` | 显示冲突提示，脏点保留 |
+| `{ kind: 'failed', detail? }` | 显示失败提示，脏点保留 |
+
+只调用不回传（返回 `undefined`）等于面板不知道结果：脏点不会灭，也没有任何提示。
+
+### `FileTree`
+
+| prop | 类型 | 说明 |
+| --- | --- | --- |
+| `source` | `FileTreeSource<NodeRef>` | 树的数据来源（必选） |
+| `roots` | `NodeRef[]` | 根节点（必选） |
+| `selected` | `NodeRef \| null` | 受控选中项；不给则用组件内部记录 |
+| `onSelect` | `(ref, node) => void` | 选中回调 |
+| `renderContextMenu` | `(node) => ReactNode` | 右键菜单插槽 |
+| `fileIconResolver` | `(node) => ReactNode` | 文件类型图标 |
+| `className` | `string` | 附加类名 |
+
+### `FilePreviewPanel`
+
+| prop | 类型 | 说明 |
+| --- | --- | --- |
+| `adapter` | `FilePreviewAdapter<NodeRef>` | 预览的读写来源（必选） |
+| `fileRef` | `NodeRef` | 要显示的文件；变化时重新读取 |
+| `viewers` | `FileViewerRegistry<NodeRef>` | 宿主注入的 viewer |
+| `resolveAssetUrl` | `(src) => string \| undefined` | 解析 markdown 里的相对图片地址 |
+| `colorScheme` | `'light' \| 'dark'` | 配色方案 |
+| `onSave` | 同 `FileWorkspace` | 宿主接管保存 |
+| `openSeq` | `number` | 「打开」请求的序号，见下 |
+| `className` | `string` | 附加类名 |
+
+面板自带多标签：宿主切文件只是往 store 里加一个 tab，不会把上一个顶掉。
+
+**`openSeq`——想让「关掉的文件再点一次能重新打开」就必须用它**：面板靠 `fileRef` 的变化触发打开，而 `fileRef` 的值没变时 React 不会重跑副作用。把 `fileRef` 设成同一个值是完全没效果的。宿主每次想打开文件就把 `openSeq` 加一：
+
+```tsx
+const [seq, setSeq] = useState(0);
+
+<FilePreviewPanel adapter={preview} fileRef={ref} openSeq={seq} />;
+// 用户点了文件：
+setRef(nextRef);
+setSeq((s) => s + 1);
+```
+
+- tab 已经开着 → 只是聚焦，**不会重读内容**。
+- tab 已经被关掉 → 重新打开并读取。
+
+（组合件 `FileWorkspace` 内部已经维护了这个序号，用它不需要关心。）
+
+### 其余组件
+
+- `FileTreeSearch`：`onSearch`、`searching`、`hits`、`onPick`。包内不认识 `NodeRef`，命中项由宿主喂进来。
+- `FilePreviewTabs`：`tabs`、`activeTabId`、`onSwitchTab`、`onCloseTab`、`onContextMenu`、`onClosePanel`。
+- `FilePreviewToolbar`：`contentType`、`viewMode`、`onViewModeChange`，以及 `onSplitScreenToggle` / `onDownload` / `onRefresh` / `leftExtra` / `rightExtra` 等可选插槽。
+- `FileStateMessage`：`status`（`missing` / `oversized` / `unsupported` / `error`）、`title`、`detail`、`action`。
+
+### 类型
+
+| 类型 | 说明 |
+| --- | --- |
+| `FileTreeNode<NodeRef>` | `{ ref, name, kind: 'dir' \| 'file', childrenLoaded? }` |
+| `FileTreeDelta<NodeRef>` | `{ type: 'add', parent, node }` / `{ type: 'remove', parent, ref }` / `{ type: 'rename', parent, ref, name }` |
+| `FileSearchHit<NodeRef>` | `{ ref, name, detail? }` |
+| `PreviewContentType` | `markdown` / `diff` / `code` / `html` / `pdf` / `ppt` / `word` / `excel` / `image` / `csv` / `unsupported` / `url` / `browser` |
+| `PreviewMetadata` | `title` / `fileName` / `language` / `oversized` / `sizeBytes` / `thresholdBytes` / `lastModified` / `targetLine` / `targetColumn` / `missingFile` |
+| `SaveOutcome` | `{ kind: 'ok', lastModified? }` / `{ kind: 'conflict' }` / `{ kind: 'failed', detail? }` |
+
+## 主题定制
+
+两种方式，**推荐 `themeVars`**（与载入顺序无关）：
+
+```tsx
+<FileWorkspace
+  source={source}
+  preview={preview}
+  roots={['']}
+  themeVars={{
+    '--fw-accent': '#7c3aed',
+    '--fw-radius': '8px',
+  }}
+/>
+```
+
+`themeVars` 只接受以 `--` 开头的键，会被写成根元素上的行内 style。
+
+也可以在自己的样式表里覆盖同名变量，但必须遵守上面的**契约 2**（晚于包样式表）与**契约 3**（成对提供深色值）。
+
+### `--fw-*` 变量清单
+
+| 变量 | 用途 |
+| --- | --- |
+| `--fw-bg-1` | 最底层背景 |
+| `--fw-bg-2` | 次级背景（面板、输入框） |
+| `--fw-bg-3` | 三级背景（悬浮、选中底色） |
+| `--fw-text-primary` | 主要文字 |
+| `--fw-text-secondary` | 次要文字 |
+| `--fw-text-tertiary` | 弱化文字（占位符、说明） |
+| `--fw-border` | 描边 |
+| `--fw-accent` | 主色 |
+| `--fw-accent-hover` | 主色悬浮态 |
+| `--fw-accent-soft` | 主色浅底 |
+| `--fw-accent-contrast` | 主色底上的文字/图标色 |
+| `--fw-danger` | 危险色 |
+| `--fw-warning` | 警告色 |
+| `--fw-radius` | 圆角 |
+| `--fw-font-size` | 基础字号 |
+| `--fw-font-mono` | 等宽字体（代码、diff；无默认值，靠 `var()` 里的兜底） |
+
+## 国际化
+
+包自带中英词条，**不传 `labels` 即默认中文**。要覆盖单个词条：
+
+```tsx
+<FileWorkspace source={source} preview={preview} roots={['']} labels={{ save: 'Save', searchPlaceholder: 'Search' }} />
+```
+
+完整的词条类型是 `FileWorkspaceLabels`（`save`、`searchPlaceholder`、`saveConflict`、`saveFailed`、`noTabs`、`closeTab`、`source`、`preview`、`unsavedChanges`、`missingFileTitle`、`oversizedTitle`、`unsupportedTitle`、`loadFailed`、`retry`、`connectionLost` 等）。
+
+也可以整包换掉：
+
+```tsx
+import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace';
+
+<FileWorkspaceLabelsProvider labels={enLabels}>
+  <FileTree source={source} roots={['']} />
+</FileWorkspaceLabelsProvider>;
+```
+
+包外单独使用 `FileTree` / `FilePreviewPanel` 时，需要自己套 `FileWorkspaceLabelsProvider`（不套也能用，此时是中文默认值）。
+
+## 已知限制
+
+诚实列出当前版本的限制：
+
+1. **markdown viewer 不支持 mermaid 图表，也不做代码块高亮**。内置 `MarkdownViewer` 只渲染 GFM、LaTeX（KaTeX）与换行；代码块保持纯文本。需要图表或高亮的话，宿主在把内容交给 viewer 前处理，或自己注入一个 viewer。
+2. **关闭有未保存修改的 tab 时不会二次确认**。点了就关，脏内容随之丢失。宿主需要的话，可以在 `onSave` 之外自行接管关闭逻辑。
+3. **`dist/` 有 500+ 个文件**（实测 505 个，codemirror 的语言包被整体打进了产物）。装包体积会明显变大（约 13 MB），构建产物目录也会比较碎。
+4. **`source` / `preview` / `viewers` 必须是稳定引用**。父组件每次渲染都新建对象的话，内部 store 会被重建，已展开的目录会收起、已打开的 tab 会消失。用 `useMemo` / `useRef` 持有它们。**这是当前实现的已知限制，尚未解决。**
+5. **已经打开过的文件再次被选中时不会重新读取**。同一个 `fileRef` 再次成为活动文件时只聚焦已有 tab，不重读磁盘内容；需要刷新请关掉该 tab 再重新打开（`FilePreviewPanel` 的 `openSeq` 会让面板重新读取）。
+6. **大文件（超过 30 000 字符）会关闭语法高亮**，内容本身不会被截断。

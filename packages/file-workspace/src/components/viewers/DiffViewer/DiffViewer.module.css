@@ -1,0 +1,23 @@
+.root {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: auto;
+  font-size: var(--fw-font-size, 13px);
+}
+
+/* diff2html 的类名是第三方前缀，用 :global 收在本模块作用域内。 */
+.root :global(.d2h-file-wrapper) {
+  border-radius: var(--fw-radius);
+  border: 1px solid var(--fw-border);
+}
+
+.root :global(.d2h-file-header) {
+  display: flex;
+  align-items: center;
+  background: var(--fw-bg-3);
+}
+
+.root :global(.d2h-tag) {
+  display: none;
+}

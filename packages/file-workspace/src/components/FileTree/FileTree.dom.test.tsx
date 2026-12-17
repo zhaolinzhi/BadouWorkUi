@@ -1,0 +1,99 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { createMemoryDeltaSource, createMemorySource } from '../../testing/createMemorySource';
+import { FileTree } from './FileTree';
+
+const tree = {
+  'README.md': { kind: 'file' as const },
+  'src/index.ts': { kind: 'file' as const },
+};
+
+describe('文件树', () => {
+  it('渲染根节点下的条目', async () => {
+    render(<FileTree source={createMemorySource({ tree })} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+  });
+
+  it('点击文件触发 onSelect', async () => {
+    const onSelect = vi.fn();
+    render(<FileTree source={createMemorySource({ tree })} roots={['']} onSelect={onSelect} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.click(screen.getByText('README.md'));
+    // onSelect(ref, node)：第二个参数是节点本身（宿主据此区分文件/目录）。
+    expect(onSelect).toHaveBeenCalledWith(
+      'README.md',
+      expect.objectContaining({ ref: 'README.md', name: 'README.md', kind: 'file' })
+    );
+  });
+
+  it('目录加载失败时该节点显示错误占位，其余照常', async () => {
+    const source = createMemorySource({ tree, failPaths: ['src'] });
+    render(<FileTree source={source} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    const src = screen.getByText('src');
+    fireEvent.click(src);
+    await waitFor(() => expect(screen.getByTestId('tree-error-src')).toBeTruthy());
+    expect(screen.getByText('README.md')).toBeTruthy();
+  });
+
+  it('断线时顶部显示提示且不清空树', async () => {
+    const source = createMemoryDeltaSource({ tree });
+    render(<FileTree source={source} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    source.setStatus('disconnected');
+    await waitFor(() => expect(screen.getByTestId('tree-connection-banner')).toBeTruthy());
+    expect(screen.getByText('README.md')).toBeTruthy();
+  });
+
+  it('展开目录时才懒加载子节点', async () => {
+    const listChildren = vi.fn(async (ref: string) => {
+      if (ref === '') return [{ ref: 'src', name: 'src', kind: 'dir' as const }];
+      return [{ ref: 'src/index.ts', name: 'index.ts', kind: 'file' as const }];
+    });
+    const source = { listChildren, reveal: async () => [] };
+    render(<FileTree source={source} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('src')).toBeTruthy());
+    // 目录没展开前不能去取子节点
+    expect(listChildren).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('index.ts')).toBeNull();
+
+    fireEvent.click(screen.getByText('src'));
+    await waitFor(() => expect(screen.getByText('index.ts')).toBeTruthy());
+    expect(listChildren).toHaveBeenCalledWith('src');
+  });
+
+  it('目录加载失败后点重试会重新加载该目录', async () => {
+    let failed = true;
+    const listChildren = vi.fn(async (ref: string) => {
+      if (ref === '') return [{ ref: 'src', name: 'src', kind: 'dir' as const }];
+      if (failed) throw new Error('EACCES: src');
+      return [{ ref: 'src/index.ts', name: 'index.ts', kind: 'file' as const }];
+    });
+    const source = { listChildren, reveal: async () => [] };
+    render(<FileTree source={source} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('src')).toBeTruthy());
+
+    fireEvent.click(screen.getByText('src'));
+    await waitFor(() => expect(screen.getByTestId('tree-error-src')).toBeTruthy());
+
+    failed = false;
+    fireEvent.click(screen.getByText('重试'));
+    await waitFor(() => expect(screen.getByText('index.ts')).toBeTruthy());
+    expect(screen.queryByTestId('tree-error-src')).toBeNull();
+  });
+
+  it('宿主注入的文件图标与右键菜单按节点渲染', async () => {
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={['']}
+        fileIconResolver={(node) => <span data-testid={`icon-${node.name}`}>{node.kind}</span>}
+        renderContextMenu={(node) => <span data-testid={`menu-${node.name}`}>菜单</span>}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    expect(screen.getByTestId('icon-README.md').textContent).toBe('file');
+    expect(screen.getByTestId('menu-README.md')).toBeTruthy();
+  });
+});
