@@ -7,6 +7,8 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, Input, Modal, Select, Tooltip } from '@arco-design/web-react';
 import { AppIcon } from '@aionui/ui';
+import EngineSettingsSection from '../components/EngineSettingsSection';
+import { useLocalAsrSettings } from '../hooks/useLocalAsrSettings';
 import styles from './RecordingSettingsModal.module.css';
 
 export type RecordingSettingsModalProps = {
@@ -53,6 +55,8 @@ const RecordingSettingsModal: React.FC<RecordingSettingsModalProps> = ({
   const [micSelected, setMicSelected] = useState(true);
   const [advanced, setAdvanced] = useState(false);
   const [name, setName] = useState('');
+  // 转写引擎配置（远程 / 本地 + 模型 + LLM 整理）。
+  const localAsr = useLocalAsrSettings();
 
   // 每次打开都回到初始状态:名字回到自动命名,高级设置收起。
   // 自动命名在**打开的那一刻**才算 —— 名字里带当前时间,提前算会过时。
@@ -244,6 +248,25 @@ const RecordingSettingsModal: React.FC<RecordingSettingsModalProps> = ({
                 </span>
               </Tooltip>
             </div>
+
+            <EngineSettingsSection
+              engine={localAsr.config.engine ?? 'remote'}
+              models={localAsr.catalog.models}
+              runtimeInstalled={localAsr.runtimeReady}
+              runtimeDownloading={
+                !!localAsr.progress['sherpa-onnx'] &&
+                (localAsr.progress['sherpa-onnx'].status === 'downloading' ||
+                  localAsr.progress['sherpa-onnx'].status === 'pending')
+              }
+              selectedModelId={localAsr.config.local_model_id ?? ''}
+              polishEnabled={localAsr.config.polish_enabled ?? true}
+              progress={localAsr.progress}
+              onEngineChange={(engine) => void localAsr.updateConfig({ engine })}
+              onModelSelect={(local_model_id) => void localAsr.updateConfig({ local_model_id })}
+              onPolishEnabledChange={(polish_enabled) => void localAsr.updateConfig({ polish_enabled })}
+              onDownloadModel={(modelId) => void localAsr.startModelDownload(modelId)}
+              onDownloadRuntime={() => void localAsr.startRuntimeDownload('sherpa-onnx')}
+            />
           </div>
         ) : null}
       </div>

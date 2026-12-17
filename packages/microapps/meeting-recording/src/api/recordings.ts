@@ -37,11 +37,17 @@ export const createRecording = async (input: CreateRecordingInput): Promise<stri
  * `getBaseUrl()` 会返回 `''`，请求打到 Vite dev server 上 404，后端永远收不到。
  * 症状是「记录建成了、切片一片都没上传」，后端日志里连 PUT 都没有。
  */
-export const uploadChunk = async (recordingId: string, chunkIndex: number, blob: Blob): Promise<void> => {
+export const uploadChunk = async (
+  recordingId: string,
+  chunkIndex: number,
+  blob: Blob,
+  pcmBlob?: Blob
+): Promise<void> => {
   await ipcBridge.meetingRecording.uploadChunk.invoke({
     recordingId,
     chunkIndex,
     blob,
+    pcmBlob,
   });
 };
 

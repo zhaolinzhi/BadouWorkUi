@@ -29,6 +29,8 @@ describe('buildTranscriptSummary', () => {
   it('returns empty text and zero counts for no chunks', () => {
     expect(buildTranscriptSummary(rec([]))).toEqual({
       text: '',
+      polished: '',
+      polishStatus: 'pending',
       transcribedCount: 0,
       failedCount: 0,
       pendingCount: 0,

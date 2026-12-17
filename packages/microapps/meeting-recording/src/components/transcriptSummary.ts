@@ -3,7 +3,7 @@
  * Copyright 2026 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
  */
-import type { MeetingRecording, RecordingChunkStatus } from '@common/types/meetingRecording';
+import type { MeetingRecording, RecordingChunkStatus, RecordingPolishStatus } from '@common/types/meetingRecording';
 
 export type TranscriptChunkMeta = {
   index: number;
@@ -19,6 +19,10 @@ export type TranscriptSummary = {
   pendingCount: number;
   /** Per-chunk metadata for the footer summary line; includes non-transcribed chunks. */
   chunks: ReadonlyArray<TranscriptChunkMeta>;
+  /** LLM 整理后的标准书面中文；未整理时为空串。 */
+  polished: string;
+  /** 整理状态。 */
+  polishStatus: RecordingPolishStatus;
 };
 
 /**
@@ -62,5 +66,7 @@ export const buildTranscriptSummary = (recording: MeetingRecording): TranscriptS
     failedCount,
     pendingCount,
     chunks,
+    polished: recording.polishedText ?? '',
+    polishStatus: recording.polishStatus ?? 'pending',
   };
 };

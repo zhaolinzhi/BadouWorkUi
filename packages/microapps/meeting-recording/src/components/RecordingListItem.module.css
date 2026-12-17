@@ -225,3 +225,28 @@
   vertical-align: middle;
   will-change: transform;
 }
+
+/*
+ * 整理版：LLM 把口语文本整理成标准书面中文后的整段展示。
+ * 它是录音级的（不是分片级），所以样式上与分片区分开。
+ */
+.polished {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--color-fill-1);
+}
+
+.polishedLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-3);
+}
+
+.polishedText {
+  font-size: 13px;
+  line-height: 1.6;
+}

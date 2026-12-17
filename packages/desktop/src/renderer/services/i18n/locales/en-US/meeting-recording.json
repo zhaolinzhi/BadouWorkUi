@@ -85,6 +85,25 @@
     "languageLabel": "Recognition language",
     "languageDefault": "Mandarin (CN)",
     "unsupportedHint": "System audio, microphone device and recognition language are not supported yet",
-    "autoNamePrefix": "Recording · "
-  }
+    "autoNamePrefix": "Recording · ",
+    "engineLabel": "Transcription engine",
+    "engineRemote": "Remote API",
+    "engineLocal": "Local transcription",
+    "runtimeLabel": "Engine runtime",
+    "runtimeReady": "Installed",
+    "runtimeDownloading": "Downloading…",
+    "runtimeInstall": "Install",
+    "modelLabel": "Model",
+    "modelReady": "Ready",
+    "modelDownload": "Download",
+    "polishLabel": "Polish into standard Chinese with AI (dialect speech → written Chinese)",
+    "tier": {
+      "default": "Recommended (Mandarin · fast · accurate)",
+      "fast": "Fastest",
+      "high-accuracy": "High accuracy",
+      "dialect": "Dialect",
+      "multilingual": "Multilingual"
+    }
+  },
+  "polishedLabel": "Polished version (standard Chinese)"
 }

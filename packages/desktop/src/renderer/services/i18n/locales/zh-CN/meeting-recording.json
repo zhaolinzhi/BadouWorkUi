@@ -85,6 +85,25 @@
     "languageLabel": "识别语言",
     "languageDefault": "中文普通话",
     "unsupportedHint": "系统声音、麦克风设备与识别语言尚未支持",
-    "autoNamePrefix": "录音 · "
-  }
+    "autoNamePrefix": "录音 · ",
+    "engineLabel": "转写引擎",
+    "engineRemote": "远程接口",
+    "engineLocal": "本地转写",
+    "runtimeLabel": "转写引擎运行时",
+    "runtimeReady": "已安装",
+    "runtimeDownloading": "下载中…",
+    "runtimeInstall": "安装",
+    "modelLabel": "选择模型",
+    "modelReady": "已就绪",
+    "modelDownload": "下载",
+    "polishLabel": "用 AI 整理为标准中文（方言口语 → 书面中文）",
+    "tier": {
+      "default": "推荐（普通话 · 快 · 准）",
+      "fast": "极速",
+      "high-accuracy": "高精度",
+      "dialect": "方言",
+      "multilingual": "多语言"
+    }
+  },
+  "polishedLabel": "整理版（标准中文）"
 }

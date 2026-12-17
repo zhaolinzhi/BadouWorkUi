@@ -46,6 +46,8 @@ function createSeedRecordings(): MeetingRecording[] {
       updatedAt: createdAt,
       mimeType: 'audio/wav',
       durationMs: 125,
+      polishedText: '',
+      polishStatus: 'pending',
       chunks: [chunk],
     },
   ];
@@ -80,6 +82,8 @@ export function createStandaloneMockBridge(): { meetingRecording: MeetingRecordi
             updatedAt: now,
             mimeType: mime_type,
             durationMs: duration_ms,
+            polishedText: '',
+            polishStatus: 'pending',
             chunks: [],
           });
           return { id };

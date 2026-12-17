@@ -29,6 +29,10 @@ export interface ApiMeetingRecording {
   chunks: ApiRecordingChunk[];
   created_at: number;
   updated_at: number;
+  /** LLM 整理后的标准书面中文；后端未整理时为 null / 缺省。 */
+  polished_text?: string | null;
+  /** `pending` | `running` | `done` | `failed`。 */
+  polish_status?: string;
 }
 
 export interface ApiCreateRecordingResponse {
@@ -46,6 +50,9 @@ export interface RecordingChunk {
   error?: string;
 }
 
+/** LLM 整理状态。 */
+export type RecordingPolishStatus = 'pending' | 'running' | 'done' | 'failed';
+
 export interface MeetingRecording {
   id: string;
   name: string;
@@ -54,6 +61,14 @@ export interface MeetingRecording {
   chunks: RecordingChunk[];
   createdAt: number;
   updatedAt: number;
+  /**
+   * LLM 整理后的标准书面中文；未整理时为空串。
+   *
+   * 可选：后端在迁移 043 之前不返回这个字段，旧录音也没有整理结果。
+   */
+  polishedText?: string;
+  /** 整理状态；缺省视为 `pending`。 */
+  polishStatus?: RecordingPolishStatus;
 }
 
 export function fromApiRecordingChunk(api: ApiRecordingChunk): RecordingChunk {
@@ -75,6 +90,8 @@ export function fromApiRecording(api: ApiMeetingRecording): MeetingRecording {
     chunks: (api.chunks ?? []).map(fromApiRecordingChunk),
     createdAt: api.created_at,
     updatedAt: api.updated_at,
+    polishedText: api.polished_text ?? '',
+    polishStatus: (api.polish_status ?? 'pending') as RecordingPolishStatus,
   };
 }
 

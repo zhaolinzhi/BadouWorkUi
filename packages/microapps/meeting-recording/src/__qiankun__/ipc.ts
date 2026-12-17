@@ -16,6 +16,7 @@
  * 自己 fetch，避免 Electron 模式下 `baseApi` 缺失导致请求打到 Vite dev server。
  */
 import { createIpcResolver } from '@aionui/microapp-shared';
+import type { LocalAsrCatalog, LocalAsrDownloadProgress, MeetingRecordingSttConfig } from '@common/types/localAsr';
 import type { MeetingRecording, RecordingChunk } from '@common/types/meetingRecording';
 
 type InvokeFn<TParams, TResult> = (params: TParams) => Promise<TResult>;
@@ -32,7 +33,7 @@ export interface MeetingRecordingBridge {
    * 解析不出后端端口,自己 fetch 会打到 Vite dev server 上,后端收不到。
    */
   uploadChunk: {
-    invoke: InvokeFn<{ recordingId: string; chunkIndex: number; blob: Blob }, RecordingChunk>;
+    invoke: InvokeFn<{ recordingId: string; chunkIndex: number; blob: Blob; pcmBlob?: Blob }, RecordingChunk>;
   };
   /** 取一片音频的字节,用于 `<audio>` 播放。 */
   chunkBytes: { invoke: InvokeFn<{ id: string; chunkIndex: number }, Blob> };
@@ -40,6 +41,29 @@ export interface MeetingRecordingBridge {
   transcribe: { invoke: InvokeFn<{ id: string }, { id: string }> };
   cancelTranscribe: { invoke: InvokeFn<{ id: string }, void> };
 }
+
+/** 与主进程 `ipcBridge.localAsr` 的形状一一对应。 */
+export interface LocalAsrBridge {
+  catalog: { invoke: InvokeFn<void, LocalAsrCatalog> };
+  installModel: { invoke: InvokeFn<{ modelId: string }, { task_id: string }> };
+  installRuntime: { invoke: InvokeFn<{ runtimeId: string }, { task_id: string }> };
+  taskProgress: { invoke: InvokeFn<{ taskId: string }, LocalAsrDownloadProgress> };
+  getConfig: { invoke: InvokeFn<void, MeetingRecordingSttConfig | undefined> };
+  setConfig: { invoke: InvokeFn<MeetingRecordingSttConfig, void> };
+}
+
+const looksLikeLocalAsrBridge = (b: unknown): b is LocalAsrBridge => {
+  if (typeof b !== 'object' || b === null) return false;
+  const candidate = b as { catalog?: { invoke?: unknown } };
+  return typeof candidate.catalog?.invoke === 'function';
+};
+
+const resolveLocalAsr = createIpcResolver<LocalAsrBridge>(
+  'localAsr',
+  looksLikeLocalAsrBridge,
+  '[meeting-recording microapp] ipcBridge.localAsr is unavailable. ' +
+    'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
+);
 
 const looksLikeMeetingRecordingBridge = (b: unknown): b is MeetingRecordingBridge => {
   if (typeof b !== 'object' || b === null) return false;
@@ -58,6 +82,9 @@ const resolveMeetingRecording = createIpcResolver<MeetingRecordingBridge>(
 export const ipcBridge = {
   get meetingRecording(): MeetingRecordingBridge {
     return resolveMeetingRecording();
+  },
+  get localAsr(): LocalAsrBridge {
+    return resolveLocalAsr();
   },
 };
 
