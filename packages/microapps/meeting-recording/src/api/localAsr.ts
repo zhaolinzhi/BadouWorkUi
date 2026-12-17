@@ -31,10 +31,26 @@ export const installRuntime = async (runtimeId: string): Promise<string> => {
 export const fetchTaskProgress = async (taskId: string): Promise<LocalAsrDownloadProgress> =>
   ipcBridge.localAsr.taskProgress.invoke({ taskId });
 
-/** 读录音转写配置。 */
+/**
+ * 配置的默认值 —— 与后端 `RecordingSttConfig::default()` 一致。
+ *
+ * 必须带上默认值再写回：这个 key 此前**没有任何前端写过**，读回来往往是空的；
+ * 直接把 `{engine: 'local'}` 写回去会让后端丢失其它字段的覆盖值。
+ */
+const DEFAULT_STT_CONFIG: MeetingRecordingSttConfig = {
+  base_url: 'http://extranet.badousoft.com:28021',
+  model: 'whisper-large-v3',
+  language: 'zh',
+  prompt: '请准确转录会议录音。',
+  api_key: 'local',
+  engine: 'remote',
+  polish_enabled: true,
+};
+
+/** 读录音转写配置（缺字段用默认值补齐）。 */
 export const fetchSttConfig = async (): Promise<MeetingRecordingSttConfig> => {
   const config = await ipcBridge.localAsr.getConfig.invoke();
-  return config ?? ({} as MeetingRecordingSttConfig);
+  return { ...DEFAULT_STT_CONFIG, ...(config ?? {}) };
 };
 
 /** 写录音转写配置（整体覆盖 —— 读-改-写由调用方保证）。 */
