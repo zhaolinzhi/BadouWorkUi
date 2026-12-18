@@ -64,18 +64,28 @@ interface RecorderPanelProps {
   recorder: MeetingRecorder;
   /** 录音停止并上传完成后回调 —— 页面用它刷新列表。 */
   onRecorded?: () => void;
+  /**
+   * 提供时「开始录音」先打开录音设置弹窗（引擎 / 模型 / 来源都在里面），
+   * 弹窗确认后才真正开录。不提供则维持旧直录行为（仅测试场景）。
+   */
+  onRequestSettings?: () => void;
 }
 
 /**
  * 录音开关 —— 设计稿里是页头右上角的「开始录音」主按钮(36px 高、蓝底白字),
  * 录音中切成浅蓝底的「停止」,旁边跟一个计时。
  */
-const RecorderPanel: React.FC<RecorderPanelProps> = ({ recorder, onRecorded }) => {
+const RecorderPanel: React.FC<RecorderPanelProps> = ({ recorder, onRecorded, onRequestSettings }) => {
   const { t } = useTranslation();
   const { status, durationMs, errorCode, start, stop } = recorder;
 
   const handleClick = async () => {
     if (status === 'idle' || status === 'error') {
+      // 走设置弹窗而不是直接开录 —— 用户要在弹窗里选转写引擎。
+      if (onRequestSettings) {
+        onRequestSettings();
+        return;
+      }
       await start();
       return;
     }

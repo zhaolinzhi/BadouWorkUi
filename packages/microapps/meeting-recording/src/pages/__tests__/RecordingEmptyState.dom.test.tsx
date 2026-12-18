@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -21,6 +21,11 @@ vi.mock('../../hooks/useRecordingName', () => ({
 
 import RecordingEmptyState from '../RecordingEmptyState';
 import type { MeetingRecorder } from '../../components/RecorderPanel';
+
+/**
+ * 「录音设置」链接的弹窗由**页面**持有（`RecordingListPage`），空态只负责触发 ——
+ * 完整的「开弹窗 → 改名字 → 开始录音」链路在 `RecordingListPage.dom.test.tsx` 里测。
+ */
 
 const createRecorder = (overrides: Partial<MeetingRecorder> = {}): MeetingRecorder =>
   ({
@@ -51,24 +56,14 @@ describe('RecordingEmptyState', () => {
     expect((screen.getByRole('button', { name: '开始录音' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('「录音设置」打开设置弹窗,确认后用弹窗里的名字开始录音', async () => {
-    const recorder = createRecorder();
-    render(<RecordingEmptyState recorder={recorder} />);
+  it('「录音设置」把请求抛给页面 —— 弹窗由页面持有', () => {
+    const onRequestSettings = vi.fn();
+    render(<RecordingEmptyState recorder={createRecorder()} onRequestSettings={onRequestSettings} />);
 
-    // 「录音设置」可点 —— 不再置灰
     const settingsButton = screen.getByRole('button', { name: '录音设置' }) as HTMLButtonElement;
     expect(settingsButton.disabled).toBe(false);
     fireEvent.click(settingsButton);
 
-    // 弹窗出现
-    await waitFor(() => expect(screen.getByText('按需调整声音来源，确认后开始录音。')).toBeTruthy());
-    // 展开「更多设置」后可以改名字
-    fireEvent.click(screen.getByRole('button', { name: '更多设置' }));
-    const nameInput = screen.getByLabelText('录音名称（选填）') as HTMLInputElement;
-    fireEvent.change(nameInput, { target: { value: '周会录音' } });
-
-    // 弹窗里的「开始录音」用 testid 定位 —— 页面上还有面板的同名按钮
-    fireEvent.click(screen.getByTestId('recording-settings-start'));
-    await waitFor(() => expect(recorder.start).toHaveBeenCalledWith({ name: '周会录音' }));
+    expect(onRequestSettings).toHaveBeenCalledTimes(1);
   });
 });

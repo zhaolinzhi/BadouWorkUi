@@ -3,14 +3,12 @@
  * Copyright 2026 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
  */
-import React, { useState } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Tooltip } from '@arco-design/web-react';
 import { AppIcon } from '@aionui/ui';
 import RecorderPanel from '../components/RecorderPanel';
 import type { MeetingRecorder } from '../components/RecorderPanel';
-import { useRecordingName } from '../hooks/useRecordingName';
-import RecordingSettingsModal from './RecordingSettingsModal';
 import styles from './RecordingEmptyState.module.css';
 
 export type RecordingEmptyStateProps = {
@@ -18,6 +16,8 @@ export type RecordingEmptyStateProps = {
   recorder: MeetingRecorder;
   /** 录音保存成功后回调 —— 页面据此刷新列表,空态随之退场。 */
   onRecorded?: () => void;
+  /** 打开录音设置弹窗 —— 弹窗由页面持有,空态只负责触发。 */
+  onRequestSettings?: () => void;
 };
 
 /**
@@ -32,21 +32,9 @@ export type RecordingEmptyStateProps = {
  * 「录音设置」是可点的:打开录音设置弹窗,确认后直接开始录音。
  * 「导入已有音频」没有对应的 IPC 能力,仍然置灰并用 Tooltip 说明。
  */
-const RecordingEmptyState: React.FC<RecordingEmptyStateProps> = ({ recorder, onRecorded }) => {
+const RecordingEmptyState: React.FC<RecordingEmptyStateProps> = ({ recorder, onRecorded, onRequestSettings }) => {
   const { t } = useTranslation();
   const comingSoon = t('meeting-recording.featureComingSoon', { defaultValue: '功能开发中' });
-  const [settingsVisible, setSettingsVisible] = useState(false);
-  /**
-   * 自动命名的生成器 —— 名字里带当前时间,只能在弹窗**打开的那一刻**才算,
-   * 所以传函数给弹窗,而不是提前算好一个字符串。
-   */
-  const { buildDefaultName } = useRecordingName();
-
-  /** 弹窗确认后关闭弹窗并开录 —— 用的是面板同一个录音机实例。 */
-  const handleConfirm = async (name: string) => {
-    setSettingsVisible(false);
-    await recorder.start({ name });
-  };
 
   return (
     <div className={styles.emptyHome} data-testid='recording-empty-state'>
@@ -66,7 +54,7 @@ const RecordingEmptyState: React.FC<RecordingEmptyStateProps> = ({ recorder, onR
       </p>
 
       <div className={styles.actions}>
-        <RecorderPanel recorder={recorder} onRecorded={onRecorded} />
+        <RecorderPanel recorder={recorder} onRecorded={onRecorded} onRequestSettings={onRequestSettings} />
         <Tooltip content={comingSoon}>
           <span className={styles.tooltipTarget}>
             <Button className={styles.secondaryButton} disabled>
@@ -81,17 +69,10 @@ const RecordingEmptyState: React.FC<RecordingEmptyStateProps> = ({ recorder, onR
         <span className={styles.settingsHint}>
           {t('meeting-recording.defaultInputHint', { defaultValue: '默认麦克风 · 中文普通话' })}
         </span>
-        <Button type='text' className={styles.settingsLink} onClick={() => setSettingsVisible(true)}>
+        <Button type='text' className={styles.settingsLink} onClick={onRequestSettings}>
           {t('meeting-recording.recordingSettings', { defaultValue: '录音设置' })}
         </Button>
       </div>
-
-      <RecordingSettingsModal
-        visible={settingsVisible}
-        buildDefaultName={buildDefaultName}
-        onCancel={() => setSettingsVisible(false)}
-        onConfirm={handleConfirm}
-      />
     </div>
   );
 };

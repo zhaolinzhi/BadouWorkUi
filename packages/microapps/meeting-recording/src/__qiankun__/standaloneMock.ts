@@ -27,7 +27,8 @@
  * - 数据只在内存里:刷新页面即回到种子数据。
  */
 import type { MeetingRecording, RecordingChunk } from '@common/types/meetingRecording';
-import type { MeetingRecordingBridge } from './ipc';
+import type { LocalAsrCatalog, LocalAsrDownloadProgress, MeetingRecordingSttConfig } from '@common/types/localAsr';
+import type { LocalAsrBridge, MeetingRecordingBridge } from './ipc';
 
 /** 种子数据:一条已经转写完的录音,够把列表 / 详情都点一遍。 */
 function createSeedRecordings(): MeetingRecording[] {
@@ -53,9 +54,68 @@ function createSeedRecordings(): MeetingRecording[] {
   ];
 }
 
-/** 内存里的假 bridge。方法签名与 `__qiankun__/ipc.ts` 声明的 `MeetingRecordingBridge` 对齐。 */
-export function createStandaloneMockBridge(): { meetingRecording: MeetingRecordingBridge } {
+/**
+ * 本地转写清单的假数据 —— 独立运行时后端不在手边,但设置面板要能看到
+ * 「有哪些模型可选」。这里给一份与真实清单同形的静态清单。
+ */
+function createStandaloneCatalog(): LocalAsrCatalog {
+  return {
+    runtimes: [
+      {
+        runtime_id: 'sherpa-onnx',
+        version: 'v2.0.4',
+        installed: true,
+        platform: 'osx-x64',
+        size_bytes: 33_829_674,
+      },
+    ],
+    models: [
+      {
+        model_id: 'paraformer-zh-small-2024-03-09',
+        display_name: 'Paraformer 中文（普通话 · 快 · 准）',
+        description: '普通话 + 英文；50 秒音频约 1 秒转完，体积小',
+        tier: 'default',
+        size_bytes: 77_920_048,
+        installed: true,
+        requires: ['punct-ct-transformer-zh-en-int8'],
+      },
+      {
+        model_id: 'sense-voice-zh-en-ja-ko-yue-int8-2025-09-09',
+        display_name: 'SenseVoice（极速 · 多语种）',
+        description: '中英日韩粤；自带标点，无需标点模型',
+        tier: 'fast',
+        size_bytes: 165_800_000,
+        installed: false,
+        requires: [],
+      },
+      {
+        model_id: 'paraformer-zh-int8-2025-10-07',
+        display_name: 'Paraformer 川渝方言',
+        description: '四川话 / 重庆话；识别方言口语后由 AI 整理成标准书面中文',
+        tier: 'dialect',
+        size_bytes: 228_300_000,
+        installed: false,
+        requires: ['punct-ct-transformer-zh-en-int8'],
+      },
+    ],
+  };
+}
+
+/**
+ * 内存里的假 bridge。方法签名与 `__qiankun__/ipc.ts` 声明的
+ * `MeetingRecordingBridge` / `LocalAsrBridge` 对齐。
+ */
+export function createStandaloneMockBridge(): { meetingRecording: MeetingRecordingBridge; localAsr: LocalAsrBridge } {
   const recordings = createSeedRecordings();
+  let sttConfig: MeetingRecordingSttConfig = {
+    base_url: 'http://extranet.badousoft.com:28021',
+    model: 'whisper-large-v3',
+    language: 'zh',
+    prompt: '请准确转录会议录音。',
+    api_key: 'local',
+    engine: 'remote',
+    polish_enabled: true,
+  };
 
   return {
     meetingRecording: {
@@ -108,8 +168,58 @@ export function createStandaloneMockBridge(): { meetingRecording: MeetingRecordi
           return { id };
         },
       },
+      uploadChunk: {
+        invoke: async ({ recordingId, chunkIndex, blob, pcmBlob }) => {
+          const recording = recordings.find((r) => r.id === recordingId);
+          if (!recording) throw new Error(`[meeting-recording standalone mock] recording "${recordingId}" not found`);
+          const chunk: RecordingChunk = {
+            index: chunkIndex,
+            durationMs: 0,
+            transcription: '',
+            status: 'pending',
+          };
+          recording.chunks.push(chunk);
+          // 假 bridge 只是把字节丢掉 —— 但要知道上传过多少字节,
+          // 才能在 standalone 下确认「PCM 分片」那条链路真的被触发过。
+          void blob;
+          void pcmBlob;
+          return chunk;
+        },
+      },
+      chunkBytes: {
+        invoke: async () => new Blob([]),
+      },
       cancelTranscribe: {
         invoke: async () => {},
+      },
+    },
+
+    localAsr: {
+      catalog: {
+        invoke: async () => createStandaloneCatalog(),
+      },
+      installModel: {
+        invoke: async () => ({ task_id: `mock_task_${crypto.randomUUID()}` }),
+      },
+      installRuntime: {
+        invoke: async () => ({ task_id: `mock_task_${crypto.randomUUID()}` }),
+      },
+      taskProgress: {
+        invoke: async (): Promise<LocalAsrDownloadProgress> => ({
+          task_id: 'mock_task',
+          file_name: '',
+          downloaded_bytes: 0,
+          total_bytes: 0,
+          status: 'done',
+        }),
+      },
+      getConfig: {
+        invoke: async () => ({ ...sttConfig }),
+      },
+      setConfig: {
+        invoke: async (config) => {
+          sttConfig = { ...sttConfig, ...config };
+        },
       },
     },
   };

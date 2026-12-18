@@ -50,7 +50,7 @@ const DEFAULT_STT_CONFIG: MeetingRecordingSttConfig = {
 /** 读录音转写配置（缺字段用默认值补齐）。 */
 export const fetchSttConfig = async (): Promise<MeetingRecordingSttConfig> => {
   const config = await ipcBridge.localAsr.getConfig.invoke();
-  return { ...DEFAULT_STT_CONFIG, ...(config ?? {}) };
+  return { ...DEFAULT_STT_CONFIG, ...config };
 };
 
 /** 写录音转写配置（整体覆盖 —— 读-改-写由调用方保证）。 */

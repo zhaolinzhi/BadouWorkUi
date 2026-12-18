@@ -13,7 +13,9 @@ import { useRecordingPolling } from '../hooks/useRecordingPolling';
 import RecorderPanel from '../components/RecorderPanel';
 import RecordingList from '../components/RecordingList';
 import { useMeetingRecorder } from '../hooks/useMeetingRecorder';
+import { useRecordingName } from '../hooks/useRecordingName';
 import RecordingEmptyState from './RecordingEmptyState';
+import RecordingSettingsModal from './RecordingSettingsModal';
 import { recordingNoResultsIllustration } from './assets';
 import styles from './RecordingListPage.module.css';
 
@@ -35,6 +37,36 @@ const RecordingListPage: React.FC = () => {
   const [keyword, setKeyword] = useState('');
   // 录音机由页面持有 —— 空态里的录音面板、录音设置弹窗共用同一个实例。
   const recorder = useMeetingRecorder();
+  // 录音设置弹窗由页面持有 —— 空态的「录音设置」链接与页头的「开始录音」
+  // 按钮都要打开它,两处各持一份弹窗会重复渲染,统一提到页面层。
+  const [settingsVisible, setSettingsVisible] = useState(false);
+  /**
+   * 自动命名的生成器 —— 名字带当前时间,只能在弹窗**打开的那一刻**才算,
+   * 所以传函数给弹窗,而不是提前算好一个字符串。
+   */
+  const { buildDefaultName } = useRecordingName();
+
+  /** 打开录音设置弹窗。 */
+  const openSettings = useCallback(() => setSettingsVisible(true), []);
+
+  /** 弹窗确认:关闭弹窗并按填写的名字开录。 */
+  const handleSettingsConfirm = useCallback(
+    async (name: string) => {
+      setSettingsVisible(false);
+      await recorder.start({ name });
+    },
+    [recorder]
+  );
+
+  /** 录音设置弹窗 —— 空态与列表两个分支共用（Arco Modal 是 Portal，放哪都行）。 */
+  const settingsModal = (
+    <RecordingSettingsModal
+      visible={settingsVisible}
+      buildDefaultName={buildDefaultName}
+      onCancel={() => setSettingsVisible(false)}
+      onConfirm={handleSettingsConfirm}
+    />
+  );
 
   const refresh = useCallback(async () => {
     try {
@@ -117,7 +149,8 @@ const RecordingListPage: React.FC = () => {
             </p>
           </div>
         </header>
-        <RecordingEmptyState recorder={recorder} onRecorded={handleRecorded} />
+        <RecordingEmptyState recorder={recorder} onRecorded={handleRecorded} onRequestSettings={openSettings} />
+        {settingsModal}
       </div>
     );
   }
@@ -132,7 +165,11 @@ const RecordingListPage: React.FC = () => {
           </p>
         </div>
         <div className={styles.headingActions}>
-          <RecorderPanel recorder={recorder} onRecorded={handleRecorded} />
+          {/*
+            「开始录音」先弹设置弹窗 —— 转写引擎 / 模型 / 录音来源都在里面,
+            直接开录就没有机会选引擎了。
+          */}
+          <RecorderPanel recorder={recorder} onRecorded={handleRecorded} onRequestSettings={openSettings} />
         </div>
       </header>
 
@@ -222,6 +259,9 @@ const RecordingListPage: React.FC = () => {
           { count: recordings.length }
         )}
       </footer>
+
+      {/* 录音设置弹窗 —— 空态屏与列表屏共用这一份，两个入口（页头按钮 / 空态链接）都开它。 */}
+      {settingsModal}
     </div>
   );
 };

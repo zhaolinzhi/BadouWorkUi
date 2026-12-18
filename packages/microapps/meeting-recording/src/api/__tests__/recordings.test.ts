@@ -13,6 +13,7 @@
  * 这些测试守住「音频字节不自己发」这条不变量。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 
 const bridgeMocks = vi.hoisted(() => ({
   uploadChunk: vi.fn(),
@@ -33,8 +34,8 @@ vi.mock('../../__qiankun__/ipc', () => ({
 import { fetchChunkBytes, uploadChunk } from '../recordings';
 
 describe('meeting-recording api', () => {
-  let fetchSpy: ReturnType<typeof vi.fn>;
-  let xhrSpy: ReturnType<typeof vi.fn>;
+  let fetchSpy: Mock<() => void>;
+  let xhrSpy: Mock<() => void>;
 
   beforeEach(() => {
     bridgeMocks.uploadChunk.mockReset();
@@ -48,15 +49,11 @@ describe('meeting-recording api', () => {
 
     fetchSpy = vi.fn();
     xhrSpy = vi.fn();
+    // 只关心「有没有人 new 出 XHR」—— 所以桩件只需可被 `new`，不模拟真实 XHR。
     vi.stubGlobal('fetch', fetchSpy);
-    vi.stubGlobal(
-      'XMLHttpRequest',
-      class {
-        constructor() {
-          xhrSpy();
-        }
-      }
-    );
+    vi.stubGlobal('XMLHttpRequest', function XhrStub(this: unknown) {
+      xhrSpy();
+    });
   });
 
   describe('uploadChunk', () => {

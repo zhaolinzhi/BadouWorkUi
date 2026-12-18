@@ -26,6 +26,11 @@ const ipcMocks = vi.hoisted(() => ({
   listMock: vi.fn(async () => [] as unknown[]),
 }));
 
+/** 录音机 mock —— `start` 必须跨渲染稳定，否则断言不到调用。 */
+const recorderMocks = vi.hoisted(() => ({
+  start: vi.fn(async (_options?: { name?: string }) => {}),
+}));
+
 vi.mock('../../__qiankun__/ipc', () => ({
   ipcBridge: {
     get meetingRecording() {
@@ -42,9 +47,25 @@ vi.mock('../../hooks/useMeetingRecorder', () => ({
     status: 'idle' as const,
     durationMs: 0,
     errorCode: undefined,
-    start: vi.fn(async () => {}),
+    start: recorderMocks.start,
     stop: vi.fn(async () => undefined),
     reset: vi.fn(),
+  }),
+}));
+
+// 弹窗内部会读本地转写配置 / 模型清单（走真实 IPC）—— 页面级测试只关心
+// 「谁触发弹窗、确认时开不开录」，这里把数据源换成静态值，避免依赖 IPC 注入。
+vi.mock('../../hooks/useLocalAsrSettings', () => ({
+  useLocalAsrSettings: () => ({
+    config: { engine: 'remote' },
+    catalog: { runtimes: [], models: [] },
+    progress: {},
+    loading: false,
+    error: null,
+    runtimeReady: false,
+    updateConfig: vi.fn(async () => {}),
+    startModelDownload: vi.fn(async () => {}),
+    startRuntimeDownload: vi.fn(async () => {}),
   }),
 }));
 
@@ -86,6 +107,35 @@ describe('RecordingListPage', () => {
     expect(settingsButton.disabled).toBe(false);
     fireEvent.click(settingsButton);
     await waitFor(() => expect(screen.getByText('按需调整声音来源，确认后开始录音。')).toBeTruthy());
+  });
+
+  it('空态里的「开始录音」先开设置弹窗,确认后按弹窗里的名字开录', async () => {
+    ipcMocks.listMock.mockResolvedValue([]);
+    recorderMocks.start.mockClear();
+    render(<RecordingListPage />);
+    await waitFor(() => expect(screen.getByTestId('recording-empty-state')).toBeTruthy());
+
+    // 点主按钮 → 弹窗（不是直接开录）
+    fireEvent.click(screen.getByRole('button', { name: '开始录音' }));
+    await waitFor(() => expect(screen.getByText('按需调整声音来源，确认后开始录音。')).toBeTruthy());
+    expect(recorderMocks.start).not.toHaveBeenCalled();
+
+    // 展开「更多设置」改名字 → 确认 → 按这个名字开录
+    fireEvent.click(screen.getByRole('button', { name: '更多设置' }));
+    fireEvent.change(screen.getByLabelText('录音名称（选填）'), { target: { value: '周会录音' } });
+    fireEvent.click(screen.getByTestId('recording-settings-start'));
+    await waitFor(() => expect(recorderMocks.start).toHaveBeenCalledWith({ name: '周会录音' }));
+  });
+
+  it('有录音时页头的「开始录音」同样先开设置弹窗', async () => {
+    ipcMocks.listMock.mockResolvedValue([recording('rec-1', '周会')]);
+    recorderMocks.start.mockClear();
+    render(<RecordingListPage />);
+    await waitFor(() => expect(screen.getByText('周会')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: '开始录音' }));
+    await waitFor(() => expect(screen.getByText('按需调整声音来源，确认后开始录音。')).toBeTruthy());
+    expect(recorderMocks.start).not.toHaveBeenCalled();
   });
 
   it('tab 上显示录音条数,底栏显示同步状态', async () => {
