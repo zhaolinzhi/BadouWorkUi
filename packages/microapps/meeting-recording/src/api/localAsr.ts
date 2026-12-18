@@ -57,3 +57,19 @@ export const fetchSttConfig = async (): Promise<MeetingRecordingSttConfig> => {
 export const saveSttConfig = async (config: MeetingRecordingSttConfig): Promise<void> => {
   await ipcBridge.localAsr.setConfig.invoke(config);
 };
+
+/**
+ * 是否已经弹过一次录音设置。
+ *
+ * 用来决定「首次录音前是否要先弹设置」：只有从没确认过的人才会被打断一次，
+ * 之后点「开始录音」直接开录，改设置走录音按钮旁的设置按钮。
+ */
+export const fetchSettingsConfirmed = async (): Promise<boolean> => {
+  const confirmed = await ipcBridge.localAsr.getSettingsConfirmed.invoke();
+  return confirmed === true;
+};
+
+/** 标记「录音设置已完成」。 */
+export const markSettingsConfirmed = async (): Promise<void> => {
+  await ipcBridge.localAsr.setSettingsConfirmed.invoke(true);
+};

@@ -57,13 +57,24 @@ describe('RecordingEmptyState', () => {
   });
 
   it('「录音设置」把请求抛给页面 —— 弹窗由页面持有', () => {
-    const onRequestSettings = vi.fn();
-    render(<RecordingEmptyState recorder={createRecorder()} onRequestSettings={onRequestSettings} />);
+    const onOpenSettings = vi.fn();
+    render(<RecordingEmptyState recorder={createRecorder()} onOpenSettings={onOpenSettings} />);
 
     const settingsButton = screen.getByRole('button', { name: '录音设置' }) as HTMLButtonElement;
     expect(settingsButton.disabled).toBe(false);
     fireEvent.click(settingsButton);
 
-    expect(onRequestSettings).toHaveBeenCalledTimes(1);
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('「开始录音」把请求抛给页面 —— 是否先弹设置由页面决定', () => {
+    const onStartRequest = vi.fn();
+    const recorder = createRecorder();
+    render(<RecordingEmptyState recorder={recorder} onStartRequest={onStartRequest} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '开始录音' }));
+
+    expect(onStartRequest).toHaveBeenCalledTimes(1);
+    expect(recorder.start).not.toHaveBeenCalled();
   });
 });

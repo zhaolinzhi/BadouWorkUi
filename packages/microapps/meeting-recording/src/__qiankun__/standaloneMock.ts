@@ -116,6 +116,8 @@ export function createStandaloneMockBridge(): { meetingRecording: MeetingRecordi
     engine: 'remote',
     polish_enabled: true,
   };
+  /** 「是否已确认过录音设置」—— 假 bridge 里用内存变量记。 */
+  let settingsConfirmed = false;
 
   return {
     meetingRecording: {
@@ -219,6 +221,14 @@ export function createStandaloneMockBridge(): { meetingRecording: MeetingRecordi
       setConfig: {
         invoke: async (config) => {
           sttConfig = { ...sttConfig, ...config };
+        },
+      },
+      getSettingsConfirmed: {
+        invoke: async () => settingsConfirmed,
+      },
+      setSettingsConfirmed: {
+        invoke: async (confirmed) => {
+          settingsConfirmed = confirmed;
         },
       },
     },

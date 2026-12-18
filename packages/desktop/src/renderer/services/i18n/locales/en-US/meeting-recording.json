@@ -65,6 +65,9 @@
   "settings": {
     "title": "Recording settings",
     "description": "Adjust the audio sources as needed, then start recording.",
+    "engineSettingsTitle": "Transcription settings",
+    "engineSettingsDescription": "Choose the transcription engine and model — changes apply immediately.",
+    "done": "Done",
     "sourcesLabel": "Recording sources (multi-select)",
     "sourcesHint": "Pick at least one; online meetings can record both.",
     "sourceMic": "Microphone",

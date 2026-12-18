@@ -79,3 +79,11 @@ export type LocalAsrDownloadProgress = {
   status: 'pending' | 'downloading' | 'done' | 'failed';
   error?: string;
 };
+
+/**
+ * 「录音设置」弹窗的模式。
+ *
+ * - `start`：首次录音前的设置 —— 确认后**直接开始录音**（旧行为）。
+ * - `settings`：录音按钮旁的「录音设置」—— 确认即**保存并关闭**，不开录。
+ */
+export type RecordingSettingsMode = 'start' | 'settings';

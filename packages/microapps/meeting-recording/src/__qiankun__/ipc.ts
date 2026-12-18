@@ -50,6 +50,10 @@ export interface LocalAsrBridge {
   taskProgress: { invoke: InvokeFn<{ taskId: string }, LocalAsrDownloadProgress> };
   getConfig: { invoke: InvokeFn<void, MeetingRecordingSttConfig | undefined> };
   setConfig: { invoke: InvokeFn<MeetingRecordingSttConfig, void> };
+  /** 读「是否已经弹过一次录音设置」。 */
+  getSettingsConfirmed: { invoke: InvokeFn<void, boolean | undefined> };
+  /** 写「是否已经弹过一次录音设置」。 */
+  setSettingsConfirmed: { invoke: InvokeFn<boolean, void> };
 }
 
 const looksLikeLocalAsrBridge = (b: unknown): b is LocalAsrBridge => {

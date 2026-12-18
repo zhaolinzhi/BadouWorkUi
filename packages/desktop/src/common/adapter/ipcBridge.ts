@@ -373,6 +373,15 @@ export const meetingRecording = {
 /** 录音转写配置在 client preference 里的 key。 */
 const MEETING_RECORDING_STT_CONFIG_KEY = 'tools.meetingRecordingSpeechToText';
 
+/**
+ * 「已经弹过一次录音设置」的标记 —— 存在 client preference 里，跨设备同步。
+ *
+ * 单独一个 key，不塞进 STT 配置 blob：那个 blob 是 Rust 侧逐字段解析的
+ * （`RecordingSttConfig::load`），塞进去后后端得跟着改，而它根本不关心
+ * 前端弹过几次窗。独立 key 走通用 `PUT /api/settings/client`，后端零改动。
+ */
+const MEETING_RECORDING_SETTINGS_CONFIRMED_KEY = 'tools.meetingRecordingSettingsConfirmed';
+
 export const localAsr = {
   /** 模型与运行时清单（含已安装状态）。 */
   catalog: httpGet<LocalAsrCatalog, void>('/api/local-asr/catalog'),
@@ -395,6 +404,12 @@ export const localAsr = {
   /** 写录音转写配置。 */
   setConfig: httpPut<void, MeetingRecordingSttConfig>('/api/settings/client', (p) => ({
     [MEETING_RECORDING_STT_CONFIG_KEY]: p,
+  })),
+  /** 读「是否已经弹过一次录音设置」。 */
+  getSettingsConfirmed: httpGetClientSetting<boolean>(MEETING_RECORDING_SETTINGS_CONFIRMED_KEY),
+  /** 写「是否已经弹过一次录音设置」。 */
+  setSettingsConfirmed: httpPut<void, boolean>('/api/settings/client', (p) => ({
+    [MEETING_RECORDING_SETTINGS_CONFIRMED_KEY]: p,
   })),
 };
 

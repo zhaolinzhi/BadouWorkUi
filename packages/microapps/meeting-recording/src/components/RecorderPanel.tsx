@@ -65,25 +65,30 @@ interface RecorderPanelProps {
   /** 录音停止并上传完成后回调 —— 页面用它刷新列表。 */
   onRecorded?: () => void;
   /**
-   * 提供时「开始录音」先打开录音设置弹窗（引擎 / 模型 / 来源都在里面），
-   * 弹窗确认后才真正开录。不提供则维持旧直录行为（仅测试场景）。
+   * 「开始录音」被点击时先走这里 —— 页面据此决定是直接开录还是先弹
+   * 首次设置弹窗。不提供则直接开录（仅测试场景）。
    */
-  onRequestSettings?: () => void;
+  onStartRequest?: () => void;
+  /**
+   * 提供时在录音按钮旁渲染「设置」按钮（转写引擎等），点击打开设置弹窗。
+   * 空态屏不传 —— 那里已有底部的「录音设置」链接。
+   */
+  onOpenSettings?: () => void;
 }
 
 /**
  * 录音开关 —— 设计稿里是页头右上角的「开始录音」主按钮(36px 高、蓝底白字),
  * 录音中切成浅蓝底的「停止」,旁边跟一个计时。
  */
-const RecorderPanel: React.FC<RecorderPanelProps> = ({ recorder, onRecorded, onRequestSettings }) => {
+const RecorderPanel: React.FC<RecorderPanelProps> = ({ recorder, onRecorded, onStartRequest, onOpenSettings }) => {
   const { t } = useTranslation();
   const { status, durationMs, errorCode, start, stop } = recorder;
 
   const handleClick = async () => {
     if (status === 'idle' || status === 'error') {
-      // 走设置弹窗而不是直接开录 —— 用户要在弹窗里选转写引擎。
-      if (onRequestSettings) {
-        onRequestSettings();
+      // 交给页面决策：首次录音先弹设置弹窗，之后直接开录。
+      if (onStartRequest) {
+        onStartRequest();
         return;
       }
       await start();
@@ -101,6 +106,7 @@ const RecorderPanel: React.FC<RecorderPanelProps> = ({ recorder, onRecorded, onR
   const isBusy = status === 'requesting' || status === 'finalizing';
   const stopLabel = t('meeting-recording.stopRecording', { defaultValue: '停止' });
   const startLabel = t('meeting-recording.startRecording', { defaultValue: '开始录音' });
+  const settingsLabel = t('meeting-recording.recordingSettings', { defaultValue: '录音设置' });
 
   return (
     <div className={styles.panel}>
@@ -119,6 +125,16 @@ const RecorderPanel: React.FC<RecorderPanelProps> = ({ recorder, onRecorded, onR
           </>
         )}
       </Button>
+      {onOpenSettings ? (
+        <Button
+          className={styles.settingsButton}
+          onClick={onOpenSettings}
+          aria-label={settingsLabel}
+          data-testid='recorder-settings-button'
+        >
+          <AppIcon name='setting' size={16} />
+        </Button>
+      ) : null}
       {isRecording || status === 'finalizing' ? (
         <span className={styles.timer} aria-live='polite'>
           {formatMs(durationMs)}

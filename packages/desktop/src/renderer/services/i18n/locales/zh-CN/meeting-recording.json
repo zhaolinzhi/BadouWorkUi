@@ -65,6 +65,9 @@
   "settings": {
     "title": "录音设置",
     "description": "按需调整声音来源，确认后开始录音。",
+    "engineSettingsTitle": "转写设置",
+    "engineSettingsDescription": "选择转写引擎与模型，改动即时生效。",
+    "done": "完成",
     "sourcesLabel": "录音来源（可多选）",
     "sourcesHint": "至少选择一项；线上会议可同时勾选两项。",
     "sourceMic": "麦克风",
