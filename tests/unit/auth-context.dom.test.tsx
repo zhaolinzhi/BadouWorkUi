@@ -3,6 +3,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, act, screen, waitFor } from '@testing-library/react';
 import { Message } from '@arco-design/web-react';
 
+import { AIPAAS_BASE_URL } from '@/renderer/api';
+
+import { createStubResponse } from '../stubs/response';
+
+/** Same endpoint `logout()` posts to — the stub below must see exactly this. */
+const LOGOUT_ENDPOINT = `${AIPAAS_BASE_URL}/system/security/logout/logout`;
+
 type ExternalLoginCompletedListener = (payload: { token: string; user: { id: string; username: string } }) => void;
 
 /** The provider's `notifyTokenExpired`, so a test can simulate an expired token. */
@@ -81,6 +88,16 @@ function renderProbe() {
   );
 }
 
+/**
+ * The stubbed `fetch`: every call is recorded so assertions can name it.
+ *
+ * A *complete* `Response`, not a bare `{ ok: true }`: the NewAPI key fetch is
+ * not mocked here, so the real implementation runs against this stub and
+ * reads `resp.text()` / `resp.headers` — a stub without those throws inside
+ * its catch block and logs noise that reads like a backend failure.
+ */
+const fetchMock = vi.fn(async (): Promise<Response> => createStubResponse());
+
 describe('AuthContext (external login)', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -88,9 +105,16 @@ describe('AuthContext (external login)', () => {
     mocks.setActive.mockClear();
     mocks.claimPending.mockReset();
     mocks.claimPending.mockResolvedValue(null);
+    // The sign-out posts the session token to AIPAAS to invalidate it
+    // server-side. Stub `fetch` so no request leaves the test process: the
+    // real endpoint rejects the token being tested, and its round-trip is
+    // slow enough to make `waitFor`'s 1s default timeout flaky.
+    fetchMock.mockClear();
+    vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(() => {
     localStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   it('starts unauthenticated when no external_auth is stored', async () => {
@@ -196,6 +220,13 @@ describe('AuthContext (external login)', () => {
     });
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'));
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    // The AIPaaS session is invalidated server-side — asserted on the stub,
+    // never against the real endpoint.
+    expect(fetchMock).toHaveBeenCalledWith(LOGOUT_ENDPOINT, {
+      method: 'POST',
+      headers: { token: 'tok-1' },
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it('reports an expired session and signs the user out', async () => {

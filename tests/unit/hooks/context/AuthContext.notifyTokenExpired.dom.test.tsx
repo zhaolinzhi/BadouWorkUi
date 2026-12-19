@@ -3,9 +3,11 @@
  * Copyright 2026 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
  */
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createStubResponse } from '../../../stubs/response';
 
 const messageWarningMock = vi.fn();
 
@@ -43,9 +45,13 @@ beforeEach(() => {
   // fetch is invoked inside logout() to ping the AIPAAS logout endpoint. Mock it so the
   // logout promise resolves synchronously under fake timers; otherwise the setStatus call
   // inside logout never runs and our post-1s assertion sees status === 'authenticated'.
+  //
+  // The stub is a *complete* Response: the session-keep-alive path reads the
+  // body and headers, and a bare `{ ok: true }` makes those throw inside a
+  // catch block — noise that reads like a real backend failure.
   vi.stubGlobal(
     'fetch',
-    vi.fn(() => Promise.resolve({ ok: true } as Response))
+    vi.fn(() => Promise.resolve(createStubResponse()))
   );
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
