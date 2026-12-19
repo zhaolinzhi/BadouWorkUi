@@ -132,7 +132,14 @@
     "printedToConsole": "Informations de l'élément enregistrées dans la console",
     "inspectElement": "Inspecter l'élément",
     "inspectElementEnable": "Activer l'inspecteur d'éléments",
-    "inspectElementDisable": "Désactiver l'inspecteur d'éléments"
+    "inspectElementDisable": "Désactiver l'inspecteur d'éléments",
+    "deviceAuto": "Automatique",
+    "deviceMobile": "Mobile",
+    "deviceTablet": "Tablette",
+    "deviceDesktop": "Bureau",
+    "deviceLabel": "Largeur de l'aperçu",
+    "fullscreen": "Plein écran",
+    "exitFullscreen": "Quitter le plein écran"
   },
   "ppt": {
     "loading": "Démarrage de l'aperçu PPT...",

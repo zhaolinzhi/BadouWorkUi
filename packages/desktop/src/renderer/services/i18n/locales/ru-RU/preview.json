@@ -132,7 +132,14 @@
     "printedToConsole": "Информация об элементе выведена в консоль",
     "inspectElement": "Инспектировать элемент",
     "inspectElementEnable": "Включить инспектор элементов",
-    "inspectElementDisable": "Отключить инспектор элементов"
+    "inspectElementDisable": "Отключить инспектор элементов",
+    "deviceAuto": "Авто",
+    "deviceMobile": "Мобильный",
+    "deviceTablet": "Планшет",
+    "deviceDesktop": "Десктоп",
+    "deviceLabel": "Ширина предпросмотра",
+    "fullscreen": "Полный экран",
+    "exitFullscreen": "Выйти из полноэкранного режима"
   },
   "ppt": {
     "loading": "Запуск предпросмотра PPT...",

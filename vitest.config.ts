@@ -76,6 +76,7 @@ export default defineConfig({
             'packages/web-host/src/**/*.test.ts',
             'packages/desktop/src/renderer/micro-app/**/*.test.ts',
             'packages/desktop/src/renderer/shared/**/*.test.ts',
+            'packages/desktop/src/renderer/pages/**/*.test.ts',
             'packages/desktop/src/process/resources/**/*.test.ts',
             'packages/desktop/src/process/backend/**/*.test.ts',
             'packages/microapps/**/*.test.ts',
@@ -99,6 +100,11 @@ export default defineConfig({
             // 不排除的话这些需要 DOM 的用例会在 node 环境里跑。
             'packages/file-workspace/src/**/*.dom.test.ts',
             'packages/file-workspace/src/**/*.dom.test.tsx',
+            // `packages/desktop/src/renderer/pages/**/*.test.ts` 只跑纯函数用例 ——
+            // 需要 DOM 的必须命名成 `*.dom.test.ts(x)`，否则会在 node 环境里跑，
+            // 报 `document is not defined`。
+            'packages/desktop/src/renderer/pages/**/*.dom.test.ts',
+            'packages/desktop/src/renderer/pages/**/*.dom.test.tsx',
           ],
           setupFiles: ['./tests/vitest.setup.ts'],
         },
@@ -118,6 +124,9 @@ export default defineConfig({
             'packages/desktop/src/renderer/micro-app/**/*.test.tsx',
             'packages/desktop/src/renderer/shared/**/*.dom.test.tsx',
             'packages/desktop/src/renderer/shared/**/*.test.tsx',
+            'packages/desktop/src/renderer/pages/**/*.dom.test.ts',
+            'packages/desktop/src/renderer/pages/**/*.dom.test.tsx',
+            'packages/desktop/src/renderer/pages/**/*.test.tsx',
             'packages/microapps/**/*.dom.test.ts',
             'packages/microapps/**/*.dom.test.tsx',
             'packages/microapps/**/*.test.tsx',

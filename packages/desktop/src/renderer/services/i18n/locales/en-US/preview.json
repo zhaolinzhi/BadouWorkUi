@@ -132,7 +132,14 @@
     "printedToConsole": "Element info logged to console",
     "inspectElement": "Inspect element",
     "inspectElementEnable": "Enable element inspector",
-    "inspectElementDisable": "Disable element inspector"
+    "inspectElementDisable": "Disable element inspector",
+    "deviceAuto": "Auto",
+    "deviceMobile": "Mobile",
+    "deviceTablet": "Tablet",
+    "deviceDesktop": "Desktop",
+    "deviceLabel": "Preview width",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen"
   },
   "ppt": {
     "loading": "Starting PPT preview...",

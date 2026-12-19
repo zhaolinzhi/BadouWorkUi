@@ -132,7 +132,14 @@
     "printedToConsole": "要素情報をコンソールに出力しました",
     "inspectElement": "要素を検証",
     "inspectElementEnable": "要素インスペクターを有効化",
-    "inspectElementDisable": "要素インスペクターを無効化"
+    "inspectElementDisable": "要素インスペクターを無効化",
+    "deviceAuto": "自動",
+    "deviceMobile": "モバイル",
+    "deviceTablet": "タブレット",
+    "deviceDesktop": "デスクトップ",
+    "deviceLabel": "プレビュー幅",
+    "fullscreen": "全画面",
+    "exitFullscreen": "全画面を終了"
   },
   "ppt": {
     "loading": "PPTプレビューを起動中...",

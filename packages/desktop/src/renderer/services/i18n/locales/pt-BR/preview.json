@@ -132,7 +132,14 @@
     "printedToConsole": "Informações do elemento enviadas ao console",
     "inspectElement": "Inspecionar elemento",
     "inspectElementEnable": "Habilitar inspecionador de elemento",
-    "inspectElementDisable": "Desabilitar inspecionador de elemento"
+    "inspectElementDisable": "Desabilitar inspecionador de elemento",
+    "deviceAuto": "Automático",
+    "deviceMobile": "Celular",
+    "deviceTablet": "Tablet",
+    "deviceDesktop": "Desktop",
+    "deviceLabel": "Largura da pré-visualização",
+    "fullscreen": "Tela cheia",
+    "exitFullscreen": "Sair da tela cheia"
   },
   "ppt": {
     "loading": "Iniciando visualização do PPT...",
