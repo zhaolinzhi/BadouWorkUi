@@ -129,6 +129,7 @@ import {
   type ApiRecordingChunk,
   type RecordingChunk,
 } from './recordingMapper';
+import type { LocalAsrCatalog, LocalAsrDownloadProgress, MeetingRecordingSttConfig } from '../types/localAsr';
 import type { IAddTeamAssistantParams, ICreateTeamParams } from './teamMapper';
 import {
   fromBackendAssistant,
@@ -305,6 +306,12 @@ export type UploadChunkParams = {
   recordingId: string;
   chunkIndex: number;
   blob: Blob;
+  /**
+   * 同一片的 WAV（16kHz 单声道 PCM）—— 本地转写引擎专用，可选。
+   * 后端把两个字段分开落盘：webm 是长期保留的原始录音，WAV 只在本地
+   * 转写期间存在。远程引擎模式不传，节省上传带宽。
+   */
+  pcmBlob?: Blob;
 };
 
 export const meetingRecording = {
@@ -329,8 +336,11 @@ export const meetingRecording = {
       (p) => `/api/meeting-recordings/${encodeURIComponent(p.recordingId)}/chunks/${p.chunkIndex}`,
       (p) => {
         const form = new FormData();
-        // 后端只取名为 `file` 的字段，文件名由它按 chunk_index 重新生成。
+        // 后端只取名为 `file` / `pcm` 的字段，文件名由它按 chunk_index 重新生成。
         form.append('file', p.blob, `${String(p.chunkIndex).padStart(3, '0')}.webm`);
+        if (p.pcmBlob) {
+          form.append('pcm', p.pcmBlob, `${String(p.chunkIndex).padStart(3, '0')}.wav`);
+        }
         return form;
       }
     ),
@@ -350,6 +360,57 @@ export const meetingRecording = {
   cancelTranscribe: httpPost<void, { id: string }>(
     (p) => `/api/meeting-recordings/${encodeURIComponent(p.id)}/cancel-transcribe`
   ),
+};
+
+// ---------------------------------------------------------------------------
+// Local ASR —— 清单 / 安装 / 进度 / 录音转写配置。
+//
+// 与 meetingRecording 同一套约束：微应用必须经宿主 bridge 访问后端，
+// 不能自己 fetch（qiankun 沙箱下它的 httpBridge 副本拿不到后端端口，
+// 请求会打到 Vite dev server 上 404）。
+// ---------------------------------------------------------------------------
+
+/** 录音转写配置在 client preference 里的 key。 */
+const MEETING_RECORDING_STT_CONFIG_KEY = 'tools.meetingRecordingSpeechToText';
+
+/**
+ * 「已经弹过一次录音设置」的标记 —— 存在 client preference 里，跨设备同步。
+ *
+ * 单独一个 key，不塞进 STT 配置 blob：那个 blob 是 Rust 侧逐字段解析的
+ * （`RecordingSttConfig::load`），塞进去后后端得跟着改，而它根本不关心
+ * 前端弹过几次窗。独立 key 走通用 `PUT /api/settings/client`，后端零改动。
+ */
+const MEETING_RECORDING_SETTINGS_CONFIRMED_KEY = 'tools.meetingRecordingSettingsConfirmed';
+
+export const localAsr = {
+  /** 模型与运行时清单（含已安装状态）。 */
+  catalog: httpGet<LocalAsrCatalog, void>('/api/local-asr/catalog'),
+  /** 发起一个模型的下载任务，返回 task_id。 */
+  installModel: httpPost<{ task_id: string }, { modelId: string }>(
+    (p) => `/api/local-asr/models/${encodeURIComponent(p.modelId)}/install`,
+    () => ({})
+  ),
+  /** 发起一个运行时的下载任务，返回 task_id。 */
+  installRuntime: httpPost<{ task_id: string }, { runtimeId: string }>(
+    (p) => `/api/local-asr/runtimes/${encodeURIComponent(p.runtimeId)}/install`,
+    () => ({})
+  ),
+  /** 查下载进度。 */
+  taskProgress: httpGet<LocalAsrDownloadProgress, { taskId: string }>(
+    (p) => `/api/local-asr/tasks/${encodeURIComponent(p.taskId)}`
+  ),
+  /** 读录音转写配置。 */
+  getConfig: httpGetClientSetting<MeetingRecordingSttConfig>(MEETING_RECORDING_STT_CONFIG_KEY),
+  /** 写录音转写配置。 */
+  setConfig: httpPut<void, MeetingRecordingSttConfig>('/api/settings/client', (p) => ({
+    [MEETING_RECORDING_STT_CONFIG_KEY]: p,
+  })),
+  /** 读「是否已经弹过一次录音设置」。 */
+  getSettingsConfirmed: httpGetClientSetting<boolean>(MEETING_RECORDING_SETTINGS_CONFIRMED_KEY),
+  /** 写「是否已经弹过一次录音设置」。 */
+  setSettingsConfirmed: httpPut<void, boolean>('/api/settings/client', (p) => ({
+    [MEETING_RECORDING_SETTINGS_CONFIRMED_KEY]: p,
+  })),
 };
 
 // ---------------------------------------------------------------------------

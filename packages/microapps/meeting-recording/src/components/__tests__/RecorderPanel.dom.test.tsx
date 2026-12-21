@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -62,5 +62,28 @@ describe('RecorderPanel', () => {
     render(<RecorderPanel recorder={recorder} />);
     screen.getByRole('button', { name: '开始录音' }).click();
     expect(recorder.start).toHaveBeenCalled();
+  });
+
+  it('给了 onStartRequest 时,开始录音交给页面决定', () => {
+    const recorder = createRecorder();
+    const onStartRequest = vi.fn();
+    render(<RecorderPanel recorder={recorder} onStartRequest={onStartRequest} />);
+    screen.getByRole('button', { name: '开始录音' }).click();
+    expect(onStartRequest).toHaveBeenCalled();
+    expect(recorder.start).not.toHaveBeenCalled();
+  });
+
+  it('给了 onOpenSettings 时,录音按钮旁出现设置按钮', () => {
+    const onOpenSettings = vi.fn();
+    render(<RecorderPanel recorder={createRecorder()} onOpenSettings={onOpenSettings} />);
+    const settingsButton = screen.getByTestId('recorder-settings-button');
+    expect(settingsButton).toBeTruthy();
+    fireEvent.click(settingsButton);
+    expect(onOpenSettings).toHaveBeenCalled();
+  });
+
+  it('没给 onOpenSettings 时不渲染设置按钮', () => {
+    render(<RecorderPanel recorder={createRecorder()} />);
+    expect(screen.queryByTestId('recorder-settings-button')).toBeNull();
   });
 });

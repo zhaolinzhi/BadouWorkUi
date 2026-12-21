@@ -295,6 +295,19 @@ const RecordingListItem: React.FC<RecordingListItemProps> = ({ recording, onDele
               </div>
             );
           })}
+
+          {/*
+            整理版：LLM 把口语文本整理成标准书面中文后整段展示。
+            它是**整条录音**级的（不是分片级），所以放在分片列表下面。
+          */}
+          {summary.polished ? (
+            <div className={styles.polished} data-testid={`polished-${recording.id}`}>
+              <span className={styles.polishedLabel}>
+                {t('meeting-recording.polishedLabel', { defaultValue: '整理版（标准中文）' })}
+              </span>
+              <Typography.Text className={styles.polishedText}>{summary.polished}</Typography.Text>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

@@ -104,8 +104,15 @@ export default defineConfig(({ command }) => ({
     // 预转换源码模块:dev server 启动后就先把 src 下的模块编译好,
     // 第一次打开子应用时不用现编译(几百个模块的 esbuild 转换是首次点击
     // 卡顿的主要来源之一)。只影响 dev,打包产物不受影响。
+    //
+    // 必须排除测试文件:浏览器永远不会加载它们,预热纯属浪费;更糟的是
+    // 测试文件里 import 了 dev 工具(vitest / vite 等),warmup 把它送进模块图后,
+    // 依赖优化器的爬取会沿模块图跟下去,把 `vite` 当浏览器依赖去预构建 ——
+    // vite 又带 chokidar → fsevents(原生 .node),esbuild 报
+    // `No loader is configured for ".node" files`,依赖缓存永远写不进去,
+    // 每次启动都重复失败。详见 packages/microapps/notes/vite.config.ts。
     warmup: {
-      clientFiles: ['./src/**/*.{ts,tsx}'],
+      clientFiles: ['./src/**/*.{ts,tsx}', '!./src/**/__tests__/**', '!./src/**/*.{test,spec}.{ts,tsx}'],
     },
     port: 7991,
     // 端口被占用时直接报错:默认行为是静默顺延到下一个端口,而主应用的
