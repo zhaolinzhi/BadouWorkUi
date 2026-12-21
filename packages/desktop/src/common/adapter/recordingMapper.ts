@@ -29,10 +29,12 @@ export interface ApiMeetingRecording {
   chunks: ApiRecordingChunk[];
   created_at: number;
   updated_at: number;
-  /** LLM 整理后的标准书面中文；后端未整理时为 null / 缺省。 */
+  /** 成品文本：分片合并原文（未整理/整理失败时）或整理稿（`done` 时）。 */
   polished_text?: string | null;
-  /** `pending` | `running` | `done` | `failed`。 */
+  /** `pending` | `transcribed` | `running` | `done` | `failed`。 */
   polish_status?: string;
+  /** 失败原因；仅 `failed` 时有值。 */
+  polish_error?: string | null;
 }
 
 export interface ApiCreateRecordingResponse {
@@ -50,8 +52,16 @@ export interface RecordingChunk {
   error?: string;
 }
 
-/** LLM 整理状态。 */
-export type RecordingPolishStatus = 'pending' | 'running' | 'done' | 'failed';
+/**
+ * 成品文本的产出状态。
+ *
+ * - `pending`：转写未完成，还没有文本产出
+ * - `transcribed`：分片合并原文已就绪，尚未整理
+ * - `running`：LLM 整理进行中
+ * - `done`：整理完成，`polishedText` 是整理稿
+ * - `failed`：有分片转写失败或整理失败，`polishedText` 保留合并原文
+ */
+export type RecordingPolishStatus = 'pending' | 'transcribed' | 'running' | 'done' | 'failed';
 
 export interface MeetingRecording {
   id: string;
@@ -61,14 +71,12 @@ export interface MeetingRecording {
   chunks: RecordingChunk[];
   createdAt: number;
   updatedAt: number;
-  /**
-   * LLM 整理后的标准书面中文；未整理时为空串。
-   *
-   * 可选：后端在迁移 043 之前不返回这个字段，旧录音也没有整理结果。
-   */
+  /** 成品文本：分片合并原文（未整理/整理失败时）或整理稿（`done` 时）。 */
   polishedText?: string;
-  /** 整理状态；缺省视为 `pending`。 */
+  /** 成品文本的产出状态；缺省视为 `pending`。 */
   polishStatus?: RecordingPolishStatus;
+  /** 失败原因；仅 `failed` 时有值。 */
+  polishError?: string;
 }
 
 export function fromApiRecordingChunk(api: ApiRecordingChunk): RecordingChunk {
@@ -92,6 +100,7 @@ export function fromApiRecording(api: ApiMeetingRecording): MeetingRecording {
     updatedAt: api.updated_at,
     polishedText: api.polished_text ?? '',
     polishStatus: (api.polish_status ?? 'pending') as RecordingPolishStatus,
+    polishError: api.polish_error ?? undefined,
   };
 }
 

@@ -104,4 +104,25 @@ describe('buildTranscriptSummary', () => {
       { index: 2, durationMs: 3000, status: 'pending' },
     ]);
   });
+
+  it('keeps the polished text when it differs from the joined transcript', () => {
+    const summary = buildTranscriptSummary({
+      ...rec([chunk({ index: 0, transcription: '口语原文', status: 'transcribed' })]),
+      polishedText: '整理后的书面中文。',
+      polishStatus: 'done',
+    });
+    expect(summary.polished).toBe('整理后的书面中文。');
+    expect(summary.polishStatus).toBe('done');
+  });
+
+  it('drops the polished text when it is identical to the joined transcript', () => {
+    // 还没整理或整理失败时，后端存的就是合并原文 —— 渲染「整理版」会重复。
+    const summary = buildTranscriptSummary({
+      ...rec([chunk({ index: 0, transcription: '口语原文', status: 'transcribed' })]),
+      polishedText: '口语原文',
+      polishStatus: 'transcribed',
+    });
+    expect(summary.text).toBe('口语原文');
+    expect(summary.polished).toBe('');
+  });
 });

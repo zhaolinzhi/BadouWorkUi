@@ -60,13 +60,21 @@ export const buildTranscriptSummary = (recording: MeetingRecording): TranscriptS
     }
   }
 
+  const text = textSegments.join('\n\n');
+
+  // 成品文本（后端 polished_text）在「还没整理」或「整理失败」时就是各片
+  // 合并的原文 —— 与这里自己合并出来的 text 相同。此时不该再渲染「整理版」
+  // 区块，否则同一段文字会出现两遍。
+  const polishedText = recording.polishedText ?? '';
+  const polished = polishedText && polishedText !== text ? polishedText : '';
+
   return {
-    text: textSegments.join('\n\n'),
+    text,
     transcribedCount,
     failedCount,
     pendingCount,
     chunks,
-    polished: recording.polishedText ?? '',
+    polished,
     polishStatus: recording.polishStatus ?? 'pending',
   };
 };
