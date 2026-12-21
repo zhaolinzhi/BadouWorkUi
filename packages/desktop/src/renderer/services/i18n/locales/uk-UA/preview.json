@@ -132,7 +132,14 @@
     "printedToConsole": "Інформацію про елемент виведено в консоль",
     "inspectElement": "Інспектувати елемент",
     "inspectElementEnable": "Увімкнути інспектор елементів",
-    "inspectElementDisable": "Вимкнути інспектор елементів"
+    "inspectElementDisable": "Вимкнути інспектор елементів",
+    "deviceAuto": "Авто",
+    "deviceMobile": "Мобільний",
+    "deviceTablet": "Планшет",
+    "deviceDesktop": "Десктоп",
+    "deviceLabel": "Ширина перегляду",
+    "fullscreen": "Повний екран",
+    "exitFullscreen": "Вийти з повноекранного режиму"
   },
   "ppt": {
     "loading": "Запуск перегляду PPT...",

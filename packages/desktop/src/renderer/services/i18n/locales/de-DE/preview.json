@@ -132,7 +132,14 @@
     "printedToConsole": "Element-Info in der Konsole ausgegeben",
     "inspectElement": "Element inspizieren",
     "inspectElementEnable": "Element-Inspektor aktivieren",
-    "inspectElementDisable": "Element-Inspektor deaktivieren"
+    "inspectElementDisable": "Element-Inspektor deaktivieren",
+    "deviceAuto": "Automatisch",
+    "deviceMobile": "Mobil",
+    "deviceTablet": "Tablet",
+    "deviceDesktop": "Desktop",
+    "deviceLabel": "Vorschau-Breite",
+    "fullscreen": "Vollbild",
+    "exitFullscreen": "Vollbild verlassen"
   },
   "ppt": {
     "loading": "PPT-Vorschau wird gestartet...",

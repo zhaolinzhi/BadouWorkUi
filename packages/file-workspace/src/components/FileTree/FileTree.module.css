@@ -1,0 +1,56 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.banner {
+  padding: 4px 10px;
+  font-size: var(--fw-font-size);
+  color: var(--fw-warning);
+  background: var(--fw-bg-2);
+  border-bottom: 1px solid var(--fw-border);
+  flex-shrink: 0;
+}
+
+.tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fw-danger);
+  font-size: var(--fw-font-size);
+}
+
+.errorText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.retry {
+  border: none;
+  background: transparent;
+  color: var(--fw-accent);
+  cursor: pointer;
+  font-size: var(--fw-font-size);
+}

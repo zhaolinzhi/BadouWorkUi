@@ -1,0 +1,43 @@
+/**
+ * FileWorkspace 主题 token。
+ *
+ * 包内所有颜色只允许引用这里的变量，绝不硬编码色值。宿主要换主题，
+ * 只需在自己的样式表里覆盖同名变量。
+ */
+
+:root {
+  --fw-bg-1: #f9fafb;
+  --fw-bg-2: #f2f3f5;
+  --fw-bg-3: #e5e6eb;
+  --fw-text-primary: #000000;
+  --fw-text-secondary: #454d5f;
+  --fw-text-tertiary: #86909c;
+  --fw-border: #e5e6eb;
+  --fw-accent: #165dff;
+  --fw-accent-hover: #4080ff;
+  --fw-accent-soft: #e8f3ff;
+  /** 强调色底上的文字/图标色。单独一个 token 而不是借用 --fw-bg-1：
+   *  --fw-bg-1 是「最底层背景」，语义完全不同，借用它只是碰巧颜色接近。 */
+  --fw-accent-contrast: #ffffff;
+  --fw-danger: #f53f3f;
+  --fw-warning: #ff7d00;
+  --fw-radius: 4px;
+  --fw-font-size: 12px;
+}
+
+[data-theme='dark'],
+.dark {
+  --fw-bg-1: #1a1a1a;
+  --fw-bg-2: #262626;
+  --fw-bg-3: #333333;
+  --fw-text-primary: #ffffff;
+  --fw-text-secondary: #ced3da;
+  --fw-text-tertiary: #86909c;
+  --fw-border: #333333;
+  --fw-accent: #4080ff;
+  --fw-accent-hover: #6aa1ff;
+  --fw-accent-soft: #1c2a45;
+  --fw-accent-contrast: #ffffff;
+  --fw-danger: #f76560;
+  --fw-warning: #ffb21a;
+}

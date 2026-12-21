@@ -132,7 +132,14 @@
     "printedToConsole": "요소 정보가 콘솔에 기록되었습니다",
     "inspectElement": "요소 검사",
     "inspectElementEnable": "요소 검사기 활성화",
-    "inspectElementDisable": "요소 검사기 비활성화"
+    "inspectElementDisable": "요소 검사기 비활성화",
+    "deviceAuto": "자동",
+    "deviceMobile": "모바일",
+    "deviceTablet": "태블릿",
+    "deviceDesktop": "데스크톱",
+    "deviceLabel": "미리보기 너비",
+    "fullscreen": "전체 화면",
+    "exitFullscreen": "전체 화면 종료"
   },
   "ppt": {
     "loading": "PPT 미리보기 시작 중...",

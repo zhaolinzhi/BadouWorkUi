@@ -1,0 +1,60 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+}
+
+.input {
+  width: 100%;
+}
+
+.status {
+  font-size: var(--fw-font-size);
+  color: var(--fw-text-tertiary);
+  padding: 2px 0;
+}
+
+.hits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 200px;
+  overflow: auto;
+}
+
+.hit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: var(--fw-radius);
+  cursor: pointer;
+  font-size: var(--fw-font-size);
+  color: var(--fw-text-primary);
+}
+
+.hit:hover {
+  background: var(--fw-bg-3);
+}
+
+.hitName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hitDetail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--fw-text-tertiary);
+}

@@ -132,7 +132,14 @@
     "printedToConsole": "已在主控台輸出元素資訊",
     "inspectElement": "檢查元素",
     "inspectElementEnable": "啟用元素檢查",
-    "inspectElementDisable": "停用元素檢查"
+    "inspectElementDisable": "停用元素檢查",
+    "deviceAuto": "自動",
+    "deviceMobile": "手機",
+    "deviceTablet": "平板",
+    "deviceDesktop": "桌面",
+    "deviceLabel": "預覽寬度",
+    "fullscreen": "全螢幕",
+    "exitFullscreen": "退出全螢幕"
   },
   "ppt": {
     "loading": "正在啟動 PPT 預覽...",

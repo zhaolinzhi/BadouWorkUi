@@ -1,0 +1,210 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { FilePreviewAdapter, FileTreeSource, FileViewerRegistry } from '../../core/ports';
+import type { FileSearchHit, FileTreeNode, SaveOutcome } from '../../core/types';
+import { FileWorkspaceLabelsProvider, type FileWorkspaceLabels } from '../../i18n/useLabels';
+import { themeToStyle, type FileWorkspaceTheme } from '../../theme';
+import { FilePreviewPanel } from '../FilePreviewPanel/FilePreviewPanel';
+import { FileTree } from '../FileTree/FileTree';
+import { FileTreeSearch } from '../FileTreeSearch/FileTreeSearch';
+import styles from './FileWorkspace.module.css';
+
+/** 树栏宽度的下限/上限（百分比）。 */
+const MIN_TREE_WIDTH = 20;
+const MAX_TREE_WIDTH = 80;
+
+export type FileWorkspaceProps<NodeRef = unknown> = {
+  source: FileTreeSource<NodeRef>;
+  preview: FilePreviewAdapter<NodeRef>;
+  roots: NodeRef[];
+  /** 宿主注入的 viewer */
+  viewers?: FileViewerRegistry<NodeRef>;
+  /**
+   * 主题变量（覆盖包内默认值），以行内 style 挂在工作区根元素上。
+   *
+   * 刻意**不叫 `theme`**：viewer 那侧的 `colorScheme` 才是明暗，命名混了
+   * 迟早会传错。
+   */
+  themeVars?: FileWorkspaceTheme;
+  /** 当前配色方案。宿主知道自己是浅色还是深色，透传给 viewer 做代码高亮。 */
+  colorScheme?: 'light' | 'dark';
+  /** 词条覆盖 */
+  labels?: Partial<FileWorkspaceLabels>;
+  /**
+   * 保存回调：宿主接管保存。
+   *
+   * 传了它，工具栏的保存按钮就由宿主执行（面板不再调 `preview.save`）。
+   * **宿主必须回传结果**：回传 `{ kind: 'ok' }` 时面板清掉 tab 上的脏点；
+   * 回传 `{ kind: 'conflict' }` / `{ kind: 'failed' }` 时显示冲突/失败提示。
+   *
+   * 参数里的 `content` 是面板里的当前内容（用户在 viewer 里改过的），`ref`
+   * 是节点的原始引用——宿主据此决定写到哪里。
+   */
+  onSave?: (id: string, content: string, ref: NodeRef) => Promise<SaveOutcome> | SaveOutcome;
+  /** 树占宽百分比（默认 30） */
+  defaultTreeWidth?: number;
+  /** 树节点右键菜单插槽 */
+  renderContextMenu?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
+  className?: string;
+};
+
+/**
+ * 组合件：左侧文件树（含搜索框）+ 右侧预览面板，中间是可拖拽的分栏。
+ *
+ * 组装关系：树与预览各自持有自己的 store（`FileTree` / `FilePreviewPanel` 内部
+ * 创建），组合件只负责**把选中的节点喂给预览**。因此：
+ * - 选中目录不会去预览（目录不是文件，`preview.read` 会失败）；
+ * - 搜索命中点开时同样只喂给预览面板。
+ */
+export const FileWorkspace = <NodeRef,>({
+  source,
+  preview,
+  roots,
+  viewers,
+  themeVars,
+  colorScheme,
+  labels,
+  onSave,
+  defaultTreeWidth = 30,
+  renderContextMenu,
+  className,
+}: FileWorkspaceProps<NodeRef>) => {
+  const [treeWidth, setTreeWidth] = useState(defaultTreeWidth);
+  /** 树上当前选中的节点（目录或文件都有） */
+  const [selected, setSelected] = useState<NodeRef | undefined>(undefined);
+  /** 交给预览面板的文件。目录不进来。 */
+  const [previewRef, setPreviewRef] = useState<NodeRef | undefined>(undefined);
+  /**
+   * 「打开」请求的序号。
+   *
+   * 用户关掉某个 tab 后再点树上同一个文件，`previewRef` 的值**根本没变**，
+   * React 不会重跑 `FilePreviewPanel` 里的打开副作用——面板毫无反应。
+   * 每次选中文件都自增这个序号，让面板重新执行一次 `open`（对已打开的
+   * tab 是幂等的，不会重读内容）。
+   */
+  const [openSeq, setOpenSeq] = useState(0);
+  const [hits, setHits] = useState<FileSearchHit<NodeRef>[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+
+  const handleSearch = useCallback(
+    (next: string) => {
+      const query = next.trim();
+      if (!query) {
+        setHits([]);
+        setSearching(false);
+        return;
+      }
+      const search = source.search;
+      // 宿主没实现 search 时搜索框根本不渲染，这里的判断只是兜底。
+      if (!search) return;
+      setSearching(true);
+      void search(query, roots)
+        .then((result) => {
+          setHits(result ?? []);
+        })
+        .catch(() => {
+          // 搜索失败按「无命中」处理，不把异常抛给宿主。
+          setHits([]);
+        })
+        .finally(() => {
+          setSearching(false);
+        });
+    },
+    [source, roots]
+  );
+
+  const handleSelect = useCallback((ref: NodeRef, node: FileTreeNode<NodeRef>) => {
+    setSelected(ref);
+    if (node.kind === 'file') {
+      setPreviewRef(ref);
+      // 自增序号：让预览面板把「再打开一次」当成新动作，tab 已关掉时能重开。
+      setOpenSeq((seq) => seq + 1);
+    }
+  }, []);
+
+  const handlePick = useCallback((hit: FileSearchHit<NodeRef>) => {
+    setSelected(hit.ref);
+    setPreviewRef(hit.ref);
+    setOpenSeq((seq) => seq + 1);
+  }, []);
+
+  const onPointerMove = useCallback((e: PointerEvent) => {
+    if (!dragging.current) return;
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width === 0) return;
+    const percent = ((e.clientX - rect.left) / rect.width) * 100;
+    setTreeWidth(Math.min(MAX_TREE_WIDTH, Math.max(MIN_TREE_WIDTH, percent)));
+  }, []);
+
+  const stopDragging = useCallback(() => {
+    dragging.current = false;
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', stopDragging);
+  }, [onPointerMove]);
+
+  const startDragging = useCallback(() => {
+    dragging.current = true;
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', stopDragging);
+  }, [onPointerMove, stopDragging]);
+
+  // 拖拽中途组件被卸载：全局监听必须撤掉，否则回调会打到已卸载的组件上。
+  useEffect(() => {
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', stopDragging);
+    };
+  }, [onPointerMove, stopDragging]);
+
+  const style = useMemo(() => themeToStyle(themeVars), [themeVars]);
+
+  return (
+    <FileWorkspaceLabelsProvider labels={labels}>
+      <div
+        ref={containerRef}
+        className={[styles.root, className].filter(Boolean).join(' ')}
+        style={style as React.CSSProperties}
+      >
+        <div className={styles.tree} style={{ width: `${treeWidth}%` }}>
+          {source.search && (
+            <FileTreeSearch onSearch={handleSearch} searching={searching} hits={hits} onPick={handlePick} />
+          )}
+          <FileTree
+            source={source}
+            roots={roots}
+            selected={selected}
+            onSelect={handleSelect}
+            renderContextMenu={renderContextMenu}
+          />
+        </div>
+        <div
+          className={styles.handle}
+          role='separator'
+          aria-orientation='vertical'
+          onPointerDown={startDragging}
+          data-testid='file-workspace-handle'
+        />
+        <div className={styles.preview}>
+          <FilePreviewPanel
+            adapter={preview}
+            fileRef={previewRef}
+            openSeq={openSeq}
+            viewers={viewers}
+            colorScheme={colorScheme}
+            onSave={onSave}
+          />
+        </div>
+      </div>
+    </FileWorkspaceLabelsProvider>
+  );
+};

@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    // rootDir 必须显式固定:靠 TS 推断时,一旦 src/**/* 之外混进任何 .ts,
+    // 输出目录会整体位移,`dist/types` 入口路径随之失效。
+    "rootDir": "src",
+    "outDir": "dist/types",
+    "jsx": "react-jsx"
+  },
+  "include": ["src/**/*"],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.spec.ts",
+    "src/**/*.stories.tsx",
+    "src/**/__tests__/**",
+    "src/**/__mocks__/**"
+  ]
+}

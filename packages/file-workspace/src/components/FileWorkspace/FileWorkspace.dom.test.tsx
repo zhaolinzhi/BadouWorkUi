@@ -1,0 +1,155 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import type { FilePreviewAdapter, FileTreeSource } from '../../core/ports';
+import { FileWorkspace } from './FileWorkspace';
+
+const searchMock = vi.fn(async () => [{ ref: 'README.md', name: 'README.md' }]);
+
+const source: FileTreeSource<string> = {
+  listChildren: vi.fn(async () => [{ ref: 'README.md', name: 'README.md', kind: 'file' as const }]),
+  reveal: vi.fn(async () => []),
+  search: searchMock,
+};
+
+const adapter: FilePreviewAdapter<string> = {
+  read: vi.fn(async () => ({ content: '# 文档', contentType: 'markdown' as const, metadata: { title: 'README.md' } })),
+  save: vi.fn(async () => ({ kind: 'ok' as const })),
+};
+
+/**
+ * 宿主注入的可编辑 viewer。内置 CodeViewer 在 jsdom 里不好驱动，
+ * 用 textarea 触发 onChange 即可制造脏内容。
+ */
+const EditableCodeViewer = ({ content, onChange }: { content: string; onChange?: (next: string) => void }) => (
+  <textarea data-testid='host-editor' value={content} onChange={(e) => onChange?.(e.target.value)} />
+);
+
+describe('组合件', () => {
+  it('同时渲染树与预览', async () => {
+    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+  });
+
+  it('点击树中的文件在预览区打开', async () => {
+    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.click(screen.getByText('README.md'));
+    await waitFor(() => expect(screen.getByText('文档')).toBeTruthy());
+  });
+
+  it('点开目录不进预览，预览区保持没有打开的文件', async () => {
+    const dirSource: FileTreeSource<string> = {
+      listChildren: vi.fn(async (ref: string) => {
+        if (ref === '') {
+          return [
+            { ref: 'src', name: 'src', kind: 'dir' as const },
+            { ref: 'README.md', name: 'README.md', kind: 'file' as const },
+          ];
+        }
+        return [{ ref: 'src/a.ts', name: 'a.ts', kind: 'file' as const }];
+      }),
+      reveal: vi.fn(async () => []),
+    };
+    render(<FileWorkspace source={dirSource} preview={adapter} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('src')).toBeTruthy());
+    fireEvent.click(screen.getByText('src'));
+    // 目录被展开（子节点出现），但预览区不读目录内容
+    await waitFor(() => expect(screen.getByText('a.ts')).toBeTruthy());
+    expect(screen.getByText('没有打开的文件')).toBeTruthy();
+    expect(adapter.read).not.toHaveBeenCalledWith('src');
+  });
+
+  it('搜索框按文件名搜索', async () => {
+    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    const input = screen.getByPlaceholderText('按文件名搜索');
+    fireEvent.change(input, { target: { value: 'read' } });
+    await waitFor(() => expect(searchMock).toHaveBeenCalled());
+  });
+
+  it('点中搜索命中会在预览区打开该文件', async () => {
+    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.change(screen.getByPlaceholderText('按文件名搜索'), { target: { value: 'read' } });
+    await waitFor(() => expect(screen.getByTestId('file-search-hits')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('file-search-hit-README.md'));
+    await waitFor(() => expect(screen.getByText('文档')).toBeTruthy());
+  });
+
+  it('onSave 透传到预览面板：宿主接管保存后脏点消失', async () => {
+    const onSave = vi.fn(async () => ({ kind: 'ok' as const }));
+    const readAdapter: FilePreviewAdapter<string> = {
+      read: vi.fn(async () => ({
+        content: '原始内容',
+        contentType: 'code' as const,
+        metadata: { title: 'a.ts', fileName: 'a.ts' },
+      })),
+      save: vi.fn(async () => ({ kind: 'ok' as const })),
+    };
+    render(
+      <FileWorkspace
+        source={source}
+        preview={readAdapter}
+        roots={['']}
+        viewers={{ code: EditableCodeViewer }}
+        onSave={onSave}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.click(screen.getByText('README.md'));
+    await waitFor(() => expect(screen.getByTestId('host-editor')).toBeTruthy());
+
+    // 改内容 → 脏点亮起
+    fireEvent.change(screen.getByTestId('host-editor'), { target: { value: '改过的内容' } });
+    await waitFor(() => expect(screen.getByTitle('有未保存的修改')).toBeTruthy());
+
+    // 保存由宿主执行，回传 ok → 脏点灭
+    fireEvent.click(screen.getByText('保存'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('README.md', '改过的内容', 'README.md'));
+    await waitFor(() => expect(screen.queryByTitle('有未保存的修改')).toBeNull());
+    // 宿主接管后不再走 adapter.save
+    expect(readAdapter.save).not.toHaveBeenCalled();
+  });
+
+  it('关掉 tab 后再点同一个文件会重新打开', async () => {
+    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.click(screen.getByText('README.md'));
+    await waitFor(() => expect(screen.getByText('文档')).toBeTruthy());
+
+    // 关掉 tab
+    fireEvent.click(screen.getByTitle('关闭'));
+    await waitFor(() => expect(screen.getByText('没有打开的文件')).toBeTruthy());
+
+    // 再点树上同一个文件：必须重新打开（而不是毫无反应）
+    fireEvent.click(screen.getByText('README.md'));
+    await waitFor(() => expect(screen.getByText('文档')).toBeTruthy());
+  });
+
+  it('onSave 回传 conflict 时显示冲突提示', async () => {
+    const onSave = vi.fn(async () => ({ kind: 'conflict' as const }));
+    const readAdapter: FilePreviewAdapter<string> = {
+      read: vi.fn(async () => ({
+        content: '原始内容',
+        contentType: 'code' as const,
+        metadata: { title: 'a.ts', fileName: 'a.ts' },
+      })),
+      save: vi.fn(async () => ({ kind: 'ok' as const })),
+    };
+    render(
+      <FileWorkspace
+        source={source}
+        preview={readAdapter}
+        roots={['']}
+        viewers={{ code: EditableCodeViewer }}
+        onSave={onSave}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.click(screen.getByText('README.md'));
+    await waitFor(() => expect(screen.getByTestId('host-editor')).toBeTruthy());
+
+    fireEvent.click(screen.getByText('保存'));
+    await waitFor(() => expect(screen.getByText('文件已被其他改动更新，保存被拒绝')).toBeTruthy());
+  });
+});
