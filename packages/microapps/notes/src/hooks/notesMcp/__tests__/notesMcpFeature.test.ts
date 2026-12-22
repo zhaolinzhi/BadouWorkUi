@@ -72,4 +72,25 @@ describe('笔记 MCP 灰度开关', () => {
 
     expect(isNotesMcpEnabled()).toBe(false);
   });
+
+  it('localStorage 抛错时 —— 仍走环境变量判定（按没设处理，不是短路成关）', () => {
+    installStorage({
+      getItem: () => {
+        throw new Error('SecurityError: access denied');
+      },
+    });
+    vi.stubEnv('VITE_NOTES_MCP', 'on');
+
+    expect(isNotesMcpEnabled()).toBe(true);
+  });
+
+  it('环境变量的大小写不敏感 —— TRUE / On 也算开', () => {
+    installStorage({ getItem: () => null });
+
+    vi.stubEnv('VITE_NOTES_MCP', 'TRUE');
+    expect(isNotesMcpEnabled()).toBe(true);
+
+    vi.stubEnv('VITE_NOTES_MCP', 'On');
+    expect(isNotesMcpEnabled()).toBe(true);
+  });
 });
