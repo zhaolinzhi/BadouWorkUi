@@ -13,11 +13,14 @@
  */
 
 import React from 'react';
-import { act, render, screen, cleanup } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 vi.mock('@/renderer/pages/conversation/explorer/monitorTransport', () => ({ initExplorerRuntime: () => ({}) }));
+// Pin the WebUI branch (jsdom already has no `window.electronAPI`, so this only
+// makes the current behavior explicit) — the more-button test relies on it.
+vi.mock('@/renderer/utils/platform', () => ({ isElectronDesktop: () => false }));
 
 import type { DirRef, Entry, PeKey } from '@/renderer/pages/conversation/explorer/explorerModel';
 import { peKey, refToKey } from '@/renderer/pages/conversation/explorer/explorerModel';
@@ -149,5 +152,187 @@ describe('ExplorerPanel reveal highlight + scroll-into-view', () => {
       await flush();
     });
     expect(scrollSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ExplorerPanel contextMenuItems (host-injected items)', () => {
+  it('renders the custom item and calls onSelect with the node context', async () => {
+    configureExplorerStore(makePort({ [peKey('pe1', '')]: [file('a.ts')] }));
+    const onSelect = vi.fn();
+    render(
+      <ExplorerPanel
+        projectId='p1'
+        roots={[{ pe_id: 'pe1', title: 'app', role: 'workspace' }]}
+        contextMenuItems={() => [{ key: 'custom-x', label: 'Custom X', onSelect }]}
+      />
+    );
+    fireEvent.contextMenu(await screen.findByText('a.ts'));
+    fireEvent.click(await screen.findByText('Custom X'));
+    expect(onSelect).toHaveBeenCalledWith({
+      peId: 'pe1',
+      relativePath: 'a.ts',
+      name: 'a.ts',
+      isFile: true,
+      isRoot: false,
+    });
+  });
+
+  it('places the custom item after "Add to chat"', async () => {
+    configureExplorerStore(makePort({ [peKey('pe1', '')]: [file('a.ts')] }));
+    render(
+      <ExplorerPanel
+        projectId='p1'
+        roots={[{ pe_id: 'pe1', title: 'app', role: 'workspace' }]}
+        onAddToChat={() => {}}
+        contextMenuItems={() => [{ key: 'custom-x', label: 'Custom X', onSelect: () => {} }]}
+      />
+    );
+    fireEvent.contextMenu(await screen.findByText('a.ts'));
+    const menu = (await screen.findByText('Custom X')).closest('[role="menu"]');
+    // 菜单在 Dropdown 里时 Arco 的前缀是 `arco-dropdown-menu`（不是 `arco-menu`），
+    // 项类名为 `arco-dropdown-menu-item`；querySelectorAll 按文档序返回 = 菜单顺序。
+    const labels = [...(menu?.querySelectorAll('.arco-dropdown-menu-item') ?? [])].map((el) => el.textContent);
+    const addToChat = labels.indexOf('conversation.explorer.contextMenu.addToChat');
+    const custom = labels.indexOf('Custom X');
+    expect(addToChat).toBeGreaterThanOrEqual(0);
+    expect(custom).toBeGreaterThan(addToChat);
+  });
+
+  it('does not open preview when the custom item is clicked (stopPropagation guard)', async () => {
+    configureExplorerStore(makePort({ [peKey('pe1', '')]: [file('a.ts')] }));
+    const onOpenFile = vi.fn();
+    render(
+      <ExplorerPanel
+        projectId='p1'
+        roots={[{ pe_id: 'pe1', title: 'app', role: 'workspace' }]}
+        onOpenFile={onOpenFile}
+        contextMenuItems={() => [{ key: 'custom-x', label: 'Custom X', onSelect: () => {} }]}
+      />
+    );
+    fireEvent.contextMenu(await screen.findByText('a.ts'));
+    fireEvent.click(await screen.findByText('Custom X'));
+    expect(onOpenFile).not.toHaveBeenCalled();
+  });
+
+  it('opens the menu when only a custom item is present (no built-in item)', async () => {
+    configureExplorerStore(makePort({ [peKey('pe1', '')]: [file('a.ts')] }));
+    render(
+      <ExplorerPanel
+        projectId='p1'
+        roots={[{ pe_id: 'pe1', title: 'app', role: 'workspace' }]}
+        contextMenuItems={() => [{ key: 'custom-x', label: 'Custom X', onSelect: () => {} }]}
+      />
+    );
+    fireEvent.contextMenu(await screen.findByText('a.ts'));
+    expect(await screen.findByText('Custom X')).toBeTruthy();
+  });
+
+  it('hides the custom item for nodes the host declines (empty array)', async () => {
+    configureExplorerStore(makePort({ [peKey('pe1', '')]: [file('a.ts')] }));
+    render(
+      <ExplorerPanel
+        projectId='p1'
+        roots={[{ pe_id: 'pe1', title: 'app', role: 'workspace' }]}
+        contextMenuItems={() => []}
+      />
+    );
+    fireEvent.contextMenu(await screen.findByText('a.ts'));
+    expect(await screen.findByText('a.ts')).toBeTruthy();
+    expect(screen.queryByText('Custom X')).toBeNull();
+  });
+
+  it('does not fire onSelect for a disabled custom item', async () => {
+    configureExplorerStore(makePort({ [peKey('pe1', '')]: [file('a.ts')] }));
+    const onSelect = vi.fn();
+    render(
+      <ExplorerPanel
+        projectId='p1'
+        roots={[{ pe_id: 'pe1', title: 'app', role: 'workspace' }]}
+        contextMenuItems={() => [{ key: 'custom-x', label: 'Custom X', disabled: true, onSelect }]}
+      />
+    );
+    fireEvent.contextMenu(await screen.findByText('a.ts'));
+    fireEvent.click(screen.getByText('Custom X'));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('reports the pe-root node context (isRoot, empty relativePath) and lets the host decline per node', async () => {
+    configureExplorerStore(makePort({ [peKey('pe1', '')]: [file('a.ts')] }));
+    const onSelect = vi.fn();
+    const custom = { key: 'custom-x', label: 'Custom X', onSelect };
+    render(
+      <ExplorerPanel
+        projectId='p1'
+        roots={[{ pe_id: 'pe1', title: 'app', role: 'workspace' }]}
+        contextMenuItems={(node) => (node.isRoot ? [] : [custom])}
+      />
+    );
+
+    // Root node 'app' (role: 'workspace' → isRoot, not a leaf → isFile false):
+    // the host declines → no dropdown is mounted at all (hasMenu false).
+    fireEvent.contextMenu(await screen.findByText('app'));
+    expect(screen.queryByText('Custom X')).toBeNull();
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    // File node: the host returns the item → menu mounts, context is exact.
+    fireEvent.contextMenu(screen.getByText('a.ts'));
+    fireEvent.click(await screen.findByText('Custom X'));
+    expect(onSelect).toHaveBeenCalledWith({
+      peId: 'pe1',
+      relativePath: 'a.ts',
+      name: 'a.ts',
+      isFile: true,
+      isRoot: false,
+    });
+  });
+
+  it('does not silently mis-dispatch when the host returns duplicate keys (second item wins)', async () => {
+    configureExplorerStore(makePort({ [peKey('pe1', '')]: [file('a.ts')] }));
+    const first = vi.fn();
+    const second = vi.fn();
+    render(
+      <ExplorerPanel
+        projectId='p1'
+        roots={[{ pe_id: 'pe1', title: 'app', role: 'workspace' }]}
+        contextMenuItems={() => [
+          { key: 'dup', label: 'Dup First', onSelect: first },
+          { key: 'dup', label: 'Dup Second', onSelect: second },
+        ]}
+      />
+    );
+    fireEvent.contextMenu(await screen.findByText('a.ts'));
+    fireEvent.click(await screen.findByText('Dup Second'));
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers custom items from the WebUI more button (showWebActions branch)', async () => {
+    configureExplorerStore(makePort({ [peKey('pe1', '')]: [file('a.ts')] }));
+    const onSelect = vi.fn();
+    const onOpenFile = vi.fn();
+    render(
+      <ExplorerPanel
+        projectId='p1'
+        roots={[{ pe_id: 'pe1', title: 'app', role: 'workspace' }]}
+        onOpenFile={onOpenFile}
+        contextMenuItems={() => [{ key: 'custom-x', label: 'Custom X', onSelect }]}
+      />
+    );
+
+    await screen.findByText('a.ts');
+    const moreButton = screen.getAllByLabelText('common.more').at(-1);
+    expect(moreButton).toBeDefined();
+    fireEvent.click(moreButton!);
+    fireEvent.click(await screen.findByText('Custom X'));
+
+    expect(onSelect).toHaveBeenCalledWith({
+      peId: 'pe1',
+      relativePath: 'a.ts',
+      name: 'a.ts',
+      isFile: true,
+      isRoot: false,
+    });
+    // The stopPropagation guard must hold on the WebUI path too.
+    expect(onOpenFile).not.toHaveBeenCalled();
   });
 });

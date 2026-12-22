@@ -645,7 +645,10 @@
     "removeFailed": "Couldn't remove the folder",
     "contextMenu": {
       "rename": "تغییر نام",
-      "addToChat": "افزودن به گفتگو"
+      "addToChat": "افزودن به گفتگو",
+      "copyRelativePath": "کپی کردن مسیر نسبی",
+      "copyAbsolutePath": "کپی کردن مسیر مطلق",
+      "addToNote": "افزودن به یادداشت"
     },
     "namePlaceholder": "نام",
     "deleteConfirm": "«{{name}}» حذف شود؟ این عمل قابل بازگردانی نیست.",
@@ -664,6 +667,9 @@
       "searching": "در حال جستجو…",
       "empty": "هیچ فایلی مطابقت ندارد",
       "limitReached": "نمایش {{count}} مورد اول — جستجو را محدود کنید"
-    }
+    },
+    "pathCopied": "مسیر کپی شد",
+    "copyFailed": "کپی مسیر ناموفق بود",
+    "addToNoteComingSoon": "قابلیت «افزودن به یادداشت» به‌زودی ارائه می‌شود."
   }
 }

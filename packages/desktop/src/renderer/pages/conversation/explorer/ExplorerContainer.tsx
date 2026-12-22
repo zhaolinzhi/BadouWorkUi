@@ -18,7 +18,7 @@
 
 import { Button, Input, Message, Modal, Spin, Tooltip } from '@arco-design/web-react';
 import { FolderPlus } from '@icon-park/react';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 
@@ -41,7 +41,7 @@ import type { ChatFileRef } from '@/common/types/chatFile';
 import type { FileOrFolderItem } from '@/renderer/utils/file/fileTypes';
 import { resolvePreviewPayload } from '@/renderer/utils/file/previewPayload';
 
-import { ExplorerPanel } from './ExplorerPanel';
+import { ExplorerPanel, type ExplorerContextMenuItem, type ExplorerMenuNode } from './ExplorerPanel';
 import { buildRemoveRequest, buildRenameRequest, parentRel, peKey, type RenameRequest } from './explorerModel';
 import { initExplorerRuntime } from './monitorTransport';
 import { toRootRefs } from './projectRoots';
@@ -328,6 +328,36 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
       .catch(() => Message.error(t('conversation.explorer.copyFailed')));
   };
 
+  // Host-injected context-menu item: "add to note" placeholder. The real
+  // semantics (new note / append / reference) are out of scope for this round —
+  // clicking it only surfaces a "coming soon" toast. Pe roots are project
+  // bindings, not content, so the item is hidden on them.
+  //
+  // Every OTHER node gets the item — folders included, not just files. That is
+  // deliberate for this round (the placeholder is inert), but the real
+  // semantics may well need to split on `node.isFile`: a folder has no
+  // `relativePath` to append to a note.
+  //
+  // Wrapped in useCallback: the panel's renderTitle is itself a useCallback, so
+  // an unstable array here would rebuild every tree title on every render.
+  const contextMenuItems = useCallback(
+    (node: ExplorerMenuNode): ExplorerContextMenuItem[] => {
+      if (node.isRoot) return [];
+      return [
+        {
+          key: 'addToNote',
+          label: t('conversation.explorer.contextMenu.addToNote'),
+          // The node IS the input the real semantics need: the pe id and the
+          // relative path identify what a note would reference. The parameter
+          // is kept (prefixed `_` only because this placeholder ignores it) so
+          // the next round wires it up instead of rewriting the handler.
+          onSelect: (_node) => Message.info(t('conversation.explorer.addToNoteComingSoon')),
+        },
+      ];
+    },
+    [t]
+  );
+
   // Search result default action: locate the hit in the tree — switch to the
   // files tab, expand its ancestor chain (reveal subscribes the parent dir), and
   // select it. Reuses the store's existing reveal path; does NOT open preview
@@ -475,6 +505,7 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
             onCopyRelativePath={handleCopyRelativePath}
             onCopyAbsolutePath={handleCopyAbsolutePath}
             onImportFiles={handleImportFiles}
+            contextMenuItems={contextMenuItems}
           />
         </SearchPanel>
       </div>

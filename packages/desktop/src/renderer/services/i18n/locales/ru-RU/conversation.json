@@ -645,7 +645,10 @@
     "removeFailed": "Couldn't remove the folder",
     "contextMenu": {
       "rename": "Переименовать",
-      "addToChat": "Добавить в чат"
+      "addToChat": "Добавить в чат",
+      "copyRelativePath": "Копировать относительный путь",
+      "copyAbsolutePath": "Копировать абсолютный путь",
+      "addToNote": "Добавить в заметку"
     },
     "namePlaceholder": "Имя",
     "deleteConfirm": "Удалить «{{name}}»? Это действие нельзя отменить.",
@@ -664,6 +667,9 @@
       "searching": "Поиск…",
       "empty": "Нет совпадающих файлов",
       "limitReached": "Показаны первые {{count}} — уточните запрос"
-    }
+    },
+    "pathCopied": "Путь скопирован",
+    "copyFailed": "Не удалось скопировать путь",
+    "addToNoteComingSoon": "Функция «Добавить в заметку» скоро появится."
   }
 }

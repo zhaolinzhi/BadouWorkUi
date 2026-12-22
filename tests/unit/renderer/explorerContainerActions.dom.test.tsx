@@ -11,6 +11,10 @@ import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProjectDetailDto, ProjectEntryDto } from '@/common/types/project';
+// Type-only import: erased at compile time, so the `vi.mock` factory below
+// (which replaces the module's runtime exports) cannot interfere with it. Using
+// the REAL types keeps the mock's prop shape from drifting from the panel's.
+import type { ExplorerContextMenuItem, ExplorerMenuNode } from '@/renderer/pages/conversation/explorer/ExplorerPanel';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
@@ -48,6 +52,7 @@ vi.mock('@/renderer/pages/conversation/explorer/ExplorerPanel', () => ({
     onCopyRelativePath,
     onCopyAbsolutePath,
     onImportFiles,
+    contextMenuItems,
   }: {
     roots: Array<{ title: string }>;
     onRemoveRoot?: (id: string) => void;
@@ -56,36 +61,89 @@ vi.mock('@/renderer/pages/conversation/explorer/ExplorerPanel', () => ({
     onCopyRelativePath?: (pe: string, rel: string, name: string) => void;
     onCopyAbsolutePath?: (pe: string, rel: string) => void;
     onImportFiles?: (pe: string, rel: string, paths: string[]) => void;
-  }) => (
-    <div>
-      <span data-testid='roots'>{roots.map((r) => r.title).join(',')}</span>
-      <span data-testid='add-to-chat-enabled'>{onAddToChat ? 'yes' : 'no'}</span>
-      <button data-testid='do-copy-rel' onClick={() => onCopyRelativePath?.('peA', 'src/main.ts', 'main.ts')}>
-        copy-rel
-      </button>
-      <button data-testid='do-copy-rel-root' onClick={() => onCopyRelativePath?.('peA', '', 'Root')}>
-        copy-rel-root
-      </button>
-      <button data-testid='do-copy-abs' onClick={() => onCopyAbsolutePath?.('peA', 'src/main.ts')}>
-        copy-abs
-      </button>
-      <button data-testid='do-copy-abs-root' onClick={() => onCopyAbsolutePath?.('peA', '')}>
-        copy-abs-root
-      </button>
-      <button data-testid='do-remove' onClick={() => onRemoveRoot?.('peA')}>
-        rm
-      </button>
-      <button data-testid='do-open' onClick={() => onOpenFile?.('peA', 'docs/readme.md')}>
-        open
-      </button>
-      <button data-testid='do-add-to-chat' onClick={() => onAddToChat?.('peA', 'src/main.ts', 'main.ts', true)}>
-        add
-      </button>
-      <button data-testid='do-import' onClick={() => onImportFiles?.('peA', 'sub', ['/os/a.txt', '/os/b.txt'])}>
-        import
-      </button>
-    </div>
-  ),
+    contextMenuItems?: (node: ExplorerMenuNode) => ExplorerContextMenuItem[];
+  }) => {
+    // Exposes how many host-injected items the panel resolved for a PE ROOT
+    // node, so the test can assert the root short-circuit. -1 = not resolved
+    // yet (the button was never clicked).
+    const [rootItemCount, setRootItemCount] = React.useState(-1);
+    // Resolve the host's items for a FILE node at render time (the same call
+    // the panel makes), so the item's label is observable. The label is the
+    // item's only user-visible text — without this a mistyped i18n key would
+    // pass unnoticed.
+    const fileItems = contextMenuItems?.({
+      peId: 'peA',
+      relativePath: 'src/main.ts',
+      name: 'main.ts',
+      isFile: true,
+      isRoot: false,
+    });
+    return (
+      <div>
+        <span data-testid='roots'>{roots.map((r) => r.title).join(',')}</span>
+        <span data-testid='add-to-chat-enabled'>{onAddToChat ? 'yes' : 'no'}</span>
+        <span data-testid='context-menu-root-count'>{rootItemCount}</span>
+        <span data-testid='context-menu-add-label'>{fileItems?.[0]?.label}</span>
+        <button data-testid='do-copy-rel' onClick={() => onCopyRelativePath?.('peA', 'src/main.ts', 'main.ts')}>
+          copy-rel
+        </button>
+        <button data-testid='do-copy-rel-root' onClick={() => onCopyRelativePath?.('peA', '', 'Root')}>
+          copy-rel-root
+        </button>
+        <button data-testid='do-copy-abs' onClick={() => onCopyAbsolutePath?.('peA', 'src/main.ts')}>
+          copy-abs
+        </button>
+        <button data-testid='do-copy-abs-root' onClick={() => onCopyAbsolutePath?.('peA', '')}>
+          copy-abs-root
+        </button>
+        <button data-testid='do-remove' onClick={() => onRemoveRoot?.('peA')}>
+          rm
+        </button>
+        <button data-testid='do-open' onClick={() => onOpenFile?.('peA', 'docs/readme.md')}>
+          open
+        </button>
+        <button data-testid='do-add-to-chat' onClick={() => onAddToChat?.('peA', 'src/main.ts', 'main.ts', true)}>
+          add
+        </button>
+        <button data-testid='do-import' onClick={() => onImportFiles?.('peA', 'sub', ['/os/a.txt', '/os/b.txt'])}>
+          import
+        </button>
+        <button
+          data-testid='do-context-menu-add'
+          onClick={() => {
+            const target = fileItems?.find((item) => item.key === 'addToNote');
+            target?.onSelect({
+              peId: 'peA',
+              relativePath: 'src/main.ts',
+              name: 'main.ts',
+              isFile: true,
+              isRoot: false,
+            });
+          }}
+        >
+          context-menu-add
+        </button>
+        <button
+          data-testid='do-context-menu-root'
+          onClick={() => {
+            // A PE ROOT is a project binding, not content — the host is expected
+            // to offer no custom item there.
+            const items =
+              contextMenuItems?.({
+                peId: 'peA',
+                relativePath: '',
+                name: 'Root',
+                isFile: false,
+                isRoot: true,
+              }) ?? [];
+            setRootItemCount(items.length);
+          }}
+        >
+          context-menu-root
+        </button>
+      </div>
+    );
+  },
 }));
 
 const projectGet = vi.fn<(p: { project_id: string }) => Promise<ProjectDetailDto>>();
@@ -376,5 +434,33 @@ describe('ExplorerContainer A-paste import', () => {
     renderIt();
     fireEvent.click(await screen.findByTestId('do-copy-abs'));
     await waitFor(() => expect(Message.error).toHaveBeenCalledWith('conversation.explorer.copyFailed'));
+  });
+});
+
+describe('ExplorerContainer context-menu placeholder (add to note)', () => {
+  it('shows a coming-soon toast when the host-injected item is clicked', async () => {
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-add'));
+    await waitFor(() => expect(Message.info).toHaveBeenCalledWith('conversation.explorer.addToNoteComingSoon'));
+  });
+
+  it('labels the item with the context-menu i18n key (a mistyped key must not pass)', async () => {
+    renderIt();
+    await screen.findByTestId('roots');
+    // The label is the item's only user-visible text; the toast key sits one
+    // namespace level away, so the two are easy to mix up.
+    await waitFor(() =>
+      expect(screen.getByTestId('context-menu-add-label').textContent).toBe(
+        'conversation.explorer.contextMenu.addToNote'
+      )
+    );
+  });
+
+  it('does not offer the item on a pe root (project binding, not content)', async () => {
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-root'));
+    await waitFor(() => expect(screen.getByTestId('context-menu-root-count').textContent).toBe('0'));
   });
 });

@@ -29,6 +29,27 @@ import { openProject, select, setExpandedKeys } from './explorerStore';
 import { initExplorerRuntime } from './monitorTransport';
 import { useExplorerView } from './useExplorerView';
 
+/** The node a context-menu action was invoked for. Identity fields mirror the
+ * built-in handlers' signature (peId / relativePath / name) plus node shape. */
+export type ExplorerMenuNode = {
+  peId: string;
+  relativePath: string;
+  name: string;
+  isFile: boolean;
+  isRoot: boolean;
+};
+
+/** A host-injected context-menu item. `key` names the item; the panel renders it
+ * under an index-prefixed key (`custom:<index>:<key>`), so it never collides with
+ * the built-in keys and duplicate keys still dispatch to their own item. */
+export type ExplorerContextMenuItem = {
+  key: string;
+  /** Menu label. The host translates it (see contextMenuItems doc). */
+  label: React.ReactNode;
+  disabled?: boolean;
+  onSelect: (node: ExplorerMenuNode) => void;
+};
+
 export type ExplorerPanelProps = {
   projectId: string;
   roots: RootRef[];
@@ -62,6 +83,25 @@ export type ExplorerPanelProps = {
    * (Electron only — empty in the browser, where the drop is ignored). Omit to
    * disable drop import. */
   onImportFiles?: (targetPeId: string, targetRelativePath: string, filePaths: string[]) => void;
+  /**
+   * Host-injected context-menu items, rendered inside the SAME <Menu> as the
+   * built-in items (right after "add to chat"). The function receives the node
+   * being right-clicked and returns the items to show for THAT node — the host
+   * decides per node (e.g. pe roots are project bindings, not content, and
+   * should not offer "add to note").
+   *
+   * Labels are React nodes: the host translates them with its own i18n before
+   * passing them in, matching the "zero user-facing text in the shared panel"
+   * convention. The panel never invents copy for these items.
+   *
+   * Items render through the panel's menu-level onClickMenuItem so the
+   * stopPropagation guard (a menu click must never bubble into the node's
+   * select handler and open the preview) still applies. Custom keys are
+   * prefixed internally (`custom:<index>:<key>`) so they cannot collide with
+   * built-in keys, and the index makes dispatch exact even if the host returns
+   * duplicate keys.
+   */
+  contextMenuItems?: (node: ExplorerMenuNode) => ExplorerContextMenuItem[];
 };
 
 export const ExplorerPanel: React.FC<ExplorerPanelProps> = ({
@@ -77,6 +117,7 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = ({
   onCopyRelativePath,
   onCopyAbsolutePath,
   onImportFiles,
+  contextMenuItems,
 }) => {
   const view = useExplorerView();
   const { t } = useTranslation();
@@ -217,12 +258,19 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = ({
       // backend-side and must not be exposed to a remote WebUI.
       const canCopyAbsolutePath = Boolean(onCopyAbsolutePath) && isElectronDesktop();
       const showWebActions = !isElectronDesktop();
+      // Host-injected items for THIS node. Rendered with an index-prefixed key
+      // (`custom:<index>:<key>`) so they can never collide with the built-in
+      // menu keys — a collision would make the menu-level handler fire both the
+      // built-in action and the custom one for one click — and so duplicate
+      // keys from the host still dispatch to the exact item clicked.
+      const customItems = contextMenuItems ? contextMenuItems({ peId, relativePath: rel, name, isFile, isRoot }) : [];
       const hasMenu =
         onAddToChat ||
         canReveal ||
         onCopyRelativePath ||
         canCopyAbsolutePath ||
-        (isRoot ? onRemoveRoot : onRename || onDelete);
+        (isRoot ? onRemoveRoot : onRename || onDelete) ||
+        customItems.length > 0;
       if (!hasMenu) return title;
 
       // Stop menu-item clicks from bubbling. arco renders the droplist as a React
@@ -245,6 +293,14 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = ({
         else if (menuKey === 'revealInFolder') onRevealInFolder?.(peId, rel);
         else if (menuKey === 'copyRelativePath') onCopyRelativePath?.(peId, rel, name);
         else if (menuKey === 'copyAbsolutePath') onCopyAbsolutePath?.(peId, rel);
+        else if (menuKey.startsWith('custom:')) {
+          // Keys are `custom:<index>:<item.key>` — the index is what identifies
+          // the item, so duplicate keys from the host dispatch deterministically
+          // (a key-only lookup would fire the FIRST match for every duplicate).
+          const index = Number(menuKey.slice('custom:'.length).split(':', 1)[0]);
+          const custom = Number.isInteger(index) ? customItems[index] : undefined;
+          custom?.onSelect({ peId, relativePath: rel, name, isFile, isRoot });
+        }
       };
 
       const renderMenu = () => (
@@ -252,6 +308,11 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = ({
         // height cap (arco-override.css) so all items show without a scrollbar.
         <Menu className='explorer-context-menu' onClickMenuItem={onClickMenuItem}>
           {onAddToChat && <Menu.Item key='addToChat'>{t('conversation.explorer.contextMenu.addToChat')}</Menu.Item>}
+          {customItems.map((item, index) => (
+            <Menu.Item key={`custom:${index}:${item.key}`} disabled={item.disabled}>
+              {item.label}
+            </Menu.Item>
+          ))}
           {canReveal && (
             <Menu.Item key='revealInFolder'>{t('conversation.workspace.contextMenu.openLocation')}</Menu.Item>
           )}
@@ -296,7 +357,21 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = ({
         </Dropdown>
       );
     },
-    [onRemoveRoot, onRename, onDelete, onAddToChat, onImportFiles, dragOverKey, workspacePeId, t, view.expanded]
+    [
+      onRemoveRoot,
+      onRename,
+      onDelete,
+      onAddToChat,
+      onRevealInFolder,
+      onCopyRelativePath,
+      onCopyAbsolutePath,
+      onImportFiles,
+      contextMenuItems,
+      dragOverKey,
+      workspacePeId,
+      t,
+      view.expanded,
+    ]
   );
 
   // Container-level import target: the workspace root ('' rel). Node drops set
