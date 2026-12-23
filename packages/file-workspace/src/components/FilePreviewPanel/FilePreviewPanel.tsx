@@ -5,7 +5,7 @@
  */
 
 import { Button, Skeleton } from '@arco-design/web-react';
-import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FilePreviewAdapter, FileViewerProps, FileViewerRegistry } from '../../core/ports';
 import type { PreviewContentType, SaveOutcome } from '../../core/types';
 import { useLabels } from '../../i18n/useLabels';
@@ -59,6 +59,14 @@ export type FilePreviewPanelProps<NodeRef = unknown> = {
    * 宿主同样要自己维护。）
    */
   openSeq?: number;
+  /**
+   * 节点身份 → 字符串 id，也是 tab 的 id。
+   *
+   * 默认 `String(ref)`，**对对象型 ref 是错的**（`[object Object]`）——每个文件
+   * 都命中同一个 tab id，永远开不出第二个。宿主用对象型身份时必须传自己的
+   * id 函数，且要与 `FileTree` 用的是同一个。
+   */
+  idOf?: (ref: NodeRef) => string;
   className?: string;
 };
 
@@ -95,10 +103,19 @@ export const FilePreviewPanel = <NodeRef,>({
   colorScheme,
   onSave,
   openSeq,
+  idOf: idOfProp,
   className,
 }: FilePreviewPanelProps<NodeRef>) => {
   const labels = useLabels();
-  const store = useMemo(() => createPreviewStore(adapter), [adapter]);
+  /**
+   * idOf 用 ref 兜住「最新的值」，对外暴露一个**恒定**的函数：
+   * 宿主多半传内联箭头（每次渲染新身份），直接进 `useMemo` 依赖会把
+   * store 反复重建——tabs 是 store 私有状态，重建即全部丢失。
+   */
+  const idOfPropRef = useRef(idOfProp);
+  idOfPropRef.current = idOfProp;
+  const idOf = useCallback((ref: NodeRef) => (idOfPropRef.current ? idOfPropRef.current(ref) : String(ref)), []);
+  const store = useMemo(() => createPreviewStore(adapter, idOf), [adapter, idOf]);
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const [viewMode, setViewMode] = useState<'source' | 'preview'>('preview');
   /**

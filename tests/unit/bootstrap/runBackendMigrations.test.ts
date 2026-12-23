@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IMAGE_GEN_ENV_KEYS } from '@/common/config/imageGenerationMcpEnv';
+import { NOTES_MCP_SERVER_NAME } from '@/common/chat/notesMcp';
 import { BUILTIN_IMAGE_GEN_NAME, type IMcpServer, type IProvider } from '@/common/config/storage';
 import { resolveImageGenerationMigrationConfig, runBackendMigrations } from '@/process/utils/runBackendMigrations';
 
@@ -214,5 +215,57 @@ describe('runBackendMigrations', () => {
       'yes',
       'yes'
     );
+  });
+
+  it('imports the built-in notes MCP server when it is missing', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    listServersMock.mockResolvedValue([imageServer()]);
+
+    await runBackendMigrations(configFile as never);
+
+    const imported = batchImportServersMock.mock.calls[0][0].servers as Array<{
+      name: string;
+      builtin: boolean;
+      enabled: boolean;
+      transport: { type: string; command: string; args: string[] };
+    }>;
+    const notes = imported.find((server) => server.name === NOTES_MCP_SERVER_NAME);
+    expect(notes).toBeDefined();
+    expect(notes?.builtin).toBe(true);
+    expect(notes?.enabled).toBe(true);
+    // The row carries no env: the bridge address travels by process inheritance.
+    expect(notes?.transport).toEqual({
+      type: 'stdio',
+      command: 'node',
+      args: ['/mock/builtin-mcp-notes.js'],
+    });
+  });
+
+  it('repairs a stale script path in the built-in notes MCP record', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    listServersMock.mockResolvedValue([
+      imageServer(),
+      {
+        id: 'notes-server-id',
+        name: NOTES_MCP_SERVER_NAME,
+        description: 'stale',
+        enabled: true,
+        builtin: true,
+        transport: { type: 'stdio', command: 'node', args: ['/old/path/builtin-mcp-notes.js'] },
+        created_at: 1,
+        updated_at: 1,
+        original_json: '{"legacy":true}',
+      },
+    ]);
+
+    await runBackendMigrations(configFile as never);
+
+    const update = updateServerMock.mock.calls.find((call) => call[0].id === 'notes-server-id');
+    expect(update).toBeDefined();
+    expect(update?.[0].data.transport).toEqual({
+      type: 'stdio',
+      command: 'node',
+      args: ['/mock/builtin-mcp-notes.js'],
+    });
   });
 });

@@ -194,7 +194,6 @@
   "notesAiWriteThinkingDone": "Düşünme tamamlandı",
   "notesAiWriteToolRunning": "Araç çalıştırılıyor…",
   "notesAiWriteToolRunningNamed": "{{name}} aracı çalıştırılıyor…",
-  "notesAiWriteMcpEnabled": "Not araçları etkin — asistan notlarınızı arayabilir",
   "notesAiWriteToolFailed": "Araç çalıştırma başarısız oldu, tekrar deneyin",
   "notesAiWriteEmptyAnswer": "Bu turda içerik üretilmedi",
   "notesAiWriteInterrupted": "Bağlantı kesildi",

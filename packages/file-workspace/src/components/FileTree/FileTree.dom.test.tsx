@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { createMemoryDeltaSource, createMemorySource } from '../../testing/createMemorySource';
+import { createMemoryDeltaSource, createMemorySource, createObjectRefSource } from '../../testing/createMemorySource';
 import { FileTree } from './FileTree';
 
 const tree = {
@@ -95,5 +95,16 @@ describe('文件树', () => {
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
     expect(screen.getByTestId('icon-README.md').textContent).toBe('file');
     expect(screen.getByTestId('menu-README.md')).toBeTruthy();
+  });
+
+  it('对象型 ref 下节点 key 唯一（不全是 [object Object]）', async () => {
+    const source = createObjectRefSource({ tree });
+    render(<FileTree source={source} roots={[{ path: '' }]} idOf={(ref) => ref.path} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    // 根（path ''）与它的两个子节点都是带 data-tree-key 的行：三个 id 必须互不相同。
+    const keys = [...document.querySelectorAll('[data-tree-key]')].map((el) => el.getAttribute('data-tree-key'));
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(3);
+    expect(keys).not.toContain('[object Object]');
   });
 });

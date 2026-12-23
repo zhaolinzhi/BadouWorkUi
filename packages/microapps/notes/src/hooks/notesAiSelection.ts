@@ -3,11 +3,7 @@
  * Copyright 2026 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
  *
- * 「AI 帮写」的**引用提示** —— 选区快照的判据与展示。
- *
- * 提示的**格式定义**（build / parse）在 `notesMcp/notesMcpHint.ts` —— 多段提示
- * 共用一份契约，这里只转出选区段的 build 函数、并包一个只剥选区段的 parse，
- * 避免两处漂移。
+ * 「AI 帮写」的**引用提示契约** —— 隐藏提示的格式与解析。
  *
  * 隐藏提示
  * ========
@@ -23,30 +19,19 @@
  * 1. 用户气泡会露出内部提示（界面 bug）；
  * 2. 但那段提示里**正好带着这一轮引用的原文** —— 解析回来就能让历史轮次
  *    也显示「引用了哪一段」，不必依赖会话内存里的快照。
+ *
+ * 所以 build 与 parse 放在同一个模块：**格式只有这一处定义**，两边不会漂移
+ * （提示格式一改，解析就失效）。
  */
 
 /**
- * 引用提示契约 —— 从多段提示契约里转出去。
+ * 隐藏提示的前缀与后缀。
  *
- * 实现只有一份（在 `notesMcp/notesMcpHint.ts`）—— 选区段只是多段提示里的
- * 一段，格式与解析都在那里定义，这里只做转发，避免两处漂移。
+ * **build 与 parse 共用同一份定义** —— 提示格式一改，解析跟着变，两边不可能
+ * 漂移（提示是发给模型的原文，解析要能把它原样剥回来）。
  */
-import { parseNoteHints } from './notesMcp/notesMcpHint';
-
-export { buildNoteSelectionHint } from './notesMcp/notesMcpHint';
-
-/**
- * 解析一段用户消息 —— 返回「用户原话 + 引用原文」。
- *
- * 委托给多段契约的 `parseNoteHints` —— 它把选区段、上下文段、工具引导段
- * **全部**剥掉（不止选区段）—— 否则新格式的消息在界面上会露出内部提示。
- *
- * 返回值形状不变：只给调用方要的那两个字段。
- */
-export const parseNoteSelectionHint = (content: string): { question: string; selection: string | null } => {
-  const parsed = parseNoteHints(content);
-  return { question: parsed.question, selection: parsed.selection };
-};
+const HINT_PREFIX = '\n以下是用户在笔记中选中的内容（本次任务的处理对象）：\n<note_selection>\n';
+const HINT_SUFFIX = '\n</note_selection>\n请基于这段选中的内容完成任务；用户的问题与选区无关时，以用户的问题为准。';
 
 /**
  * 一轮的引用。
@@ -123,4 +108,35 @@ export const isSelectionSnapshotAlive = (
   if (!range.startContainer.isConnected || !range.endContainer.isConnected) return false;
   // 内容比对 —— 节点还在，但里面已经不是当初引用的那段了。
   return range.toString() === text;
+};
+
+/**
+ * 拼出引用选区的隐藏提示（给模型看）。
+ *
+ * 选区为空时返回 `null` —— 调用方据此不改用户原文。
+ */
+export const buildNoteSelectionHint = (selection: { text: string } | null | undefined): string | null => {
+  const text = selection?.text?.trim();
+  if (!text) return null;
+  return `${HINT_PREFIX}${text}${HINT_SUFFIX}`;
+};
+
+/**
+ * 从一段（可能带隐藏提示的）用户消息里拆出「问题」与「引用的原文」。
+ *
+ * - 没带提示 → 原样返回，引用为 `null`；
+ * - 带了提示 → 整段剥掉（**界面上不能露出它**），并把里面的原文取出来。
+ *
+ * 前缀用 **`lastIndexOf`** 定位：提示**总是追加在末尾**，用户自己的问题里
+ * 恰好写了整段前缀时（`indexOf` 会切在用户那句上，把问题切碎、把提示留在
+ * 正文里），从**最后**一处开始剥才对。
+ */
+export const parseNoteSelectionHint = (content: string): { question: string; selection: string | null } => {
+  const prefixIndex = content.lastIndexOf(HINT_PREFIX);
+  if (prefixIndex === -1) return { question: content.trim(), selection: null };
+  const bodyStart = prefixIndex + HINT_PREFIX.length;
+  const suffixIndex = content.indexOf(HINT_SUFFIX, bodyStart);
+  const selection = (suffixIndex === -1 ? content.slice(bodyStart) : content.slice(bodyStart, suffixIndex)).trim();
+  const question = content.slice(0, prefixIndex).trim();
+  return { question, selection: selection || null };
 };

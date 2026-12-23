@@ -19,10 +19,6 @@ import {
   isSelectionSnapshotAlive,
   parseNoteSelectionHint,
 } from '../notesAiSelection';
-import {
-  buildNoteSelectionHint as buildNoteSelectionHintFromContract,
-  buildNoteHintTail,
-} from '../notesMcp/notesMcpHint';
 
 describe('引用提示', () => {
   it('没有选区时不拼提示', () => {
@@ -99,24 +95,5 @@ describe('选区文本的空白压缩', () => {
 
   it('普通文本原样保留', () => {
     expect(collapseSelectionWhitespace('让资料沉淀与内容创作形成闭环')).toBe('让资料沉淀与内容创作形成闭环');
-  });
-});
-
-describe('选区提示（委托多段提示契约）', () => {
-  it('转出来的 build 与新契约一致 —— 格式只有一处定义', () => {
-    expect(buildNoteSelectionHint({ text: 'X' })).toBe(buildNoteSelectionHintFromContract({ text: 'X' }));
-  });
-
-  it('parse 把上下文段与工具段也剥掉 —— 界面不露内部标记', () => {
-    const suffix =
-      buildNoteHintTail({
-        selection: { text: '被选中的原文' },
-        context: { id: 'n-1' },
-        tools: { toolNames: ['query_note'] },
-      }) ?? '';
-    const parsed = parseNoteSelectionHint(`问题${suffix}`);
-
-    expect(parsed.question).toBe('问题');
-    expect(parsed.selection).toBe('被选中的原文');
   });
 });

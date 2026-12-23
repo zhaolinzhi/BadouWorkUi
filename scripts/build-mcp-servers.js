@@ -42,6 +42,11 @@ async function main() {
       entryPoints: [path.join(ROOT, 'packages/desktop/src/process/resources/builtinMcp/askUserServer.ts')],
       outfile: path.join(ROOT, 'out/main/builtin-mcp-ask-user.js'),
     }),
+    esbuild.build({
+      ...SHARED_OPTIONS,
+      entryPoints: [path.join(ROOT, 'packages/desktop/src/process/resources/builtinMcp/notesServer.ts')],
+      outfile: path.join(ROOT, 'out/main/builtin-mcp-notes.js'),
+    }),
   ]);
 }
 

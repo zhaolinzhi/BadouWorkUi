@@ -18,6 +18,14 @@ export type FileTreeSearchProps<NodeRef = unknown> = {
   hits?: FileSearchHit<NodeRef>[];
   /** 命中被点选 */
   onPick?: (hit: FileSearchHit<NodeRef>) => void;
+  /**
+   * 节点身份 → 字符串 id。
+   *
+   * 默认 `String(ref)`，**对对象型 ref 是错的**（`[object Object]`）——所有命中
+   * 会拿到同一个 React key。宿主用对象型身份时必须传自己的 id 函数，且要与
+   * `FileTree` / `FilePreviewPanel` 用的是同一个。
+   */
+  idOf?: (ref: NodeRef) => string;
   className?: string;
 };
 
@@ -35,10 +43,13 @@ export const FileTreeSearch = <NodeRef,>({
   searching = false,
   hits = [],
   onPick,
+  idOf,
   className,
 }: FileTreeSearchProps<NodeRef>) => {
   const labels = useLabels();
   const [value, setValue] = React.useState('');
+  /** 宿主没给 idOf 时退到 `String(ref)`——与 `FileTree` 的默认值一致。 */
+  const nodeIdOf = idOf ?? ((ref: NodeRef) => String(ref));
 
   return (
     <div className={[styles.root, className].filter(Boolean).join(' ')}>
@@ -62,9 +73,9 @@ export const FileTreeSearch = <NodeRef,>({
         <ul className={styles.hits} data-testid='file-search-hits'>
           {hits.map((hit) => (
             <li
-              key={String(hit.ref)}
+              key={nodeIdOf(hit.ref)}
               className={styles.hit}
-              data-testid={`file-search-hit-${String(hit.ref)}`}
+              data-testid={`file-search-hit-${nodeIdOf(hit.ref)}`}
               onClick={() => onPick?.(hit)}
             >
               <span className={styles.hitName}>{hit.name}</span>

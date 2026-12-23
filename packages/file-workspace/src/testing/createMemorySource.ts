@@ -89,6 +89,36 @@ export const createMemorySource = (options: MemorySourceOptions): FileTreeSource
 };
 
 /**
+ * 对象型 ref 的身份。**故意用对象** —— `String(ref)` 对它是 `"[object Object]"，
+ * 正是桌面的 `ChatFileRef` 会踩的坑。字符串路径的 fake 掩盖了这个缺陷。
+ */
+export type ObjectRef = { path: string };
+
+/**
+ * 对象型 ref 的内存数据源。返回的 ref 是 `{ path }` 对象，宿主必须自己提供
+ * `idOf` 才能得到稳定 id。
+ */
+export const createObjectRefSource = (options: MemorySourceOptions): FileTreeSource<ObjectRef> => {
+  const base = createMemorySource(options);
+  const toRef = (path: string): ObjectRef => ({ path });
+  return {
+    async listChildren(ref) {
+      const nodes = await base.listChildren(ref.path);
+      return nodes.map((node) => ({ ...node, ref: toRef(node.ref) }));
+    },
+    async reveal(ref) {
+      // 内存树全量可见，没有祖先链需要展开。
+      void ref;
+      return [];
+    },
+    async search(query) {
+      const hits = await (base.search?.(query, []) ?? []);
+      return hits.map((hit) => ({ ...hit, ref: toRef(hit.ref) }));
+    },
+  };
+};
+
+/**
  * 带增量推送的内存数据源。
  *
  * 显式重声明 `watch` 为**必选**：`FileTreeSource` 上它是可选的（宿主可以不实现，

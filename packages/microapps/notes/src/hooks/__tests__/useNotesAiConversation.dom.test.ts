@@ -2,11 +2,9 @@
  * 「AI 帮写」的会话 hook —— 每条笔记一条 conversation。
  *
  * 锁四件事：
- *   1. 首次发问现建会话（灰度开关默认关 —— 不挂 MCP 快照，帮写与改动前一致；
- *      开关开启时建会话挂笔记 MCP 的内联快照）；
+ *   1. 首次发问现建会话（挂上内置笔记 MCP 的快照，让面板里的模型能读到用户自己的笔记）；
  *   2. 会话名来自用户的第一句话（共享层 `buildConversationName`）；
- *   3. 有选区时把选区拼成隐藏提示发给后端，气泡里只有用户问的那句
- *      （MCP 开启时提示还带当前笔记信息与工具引导段）；
+ *   3. 有选区时把选区拼成隐藏提示发给后端，气泡里只有用户问的那句；
  *   4. 切笔记换会话，刷新后能恢复历史。
  */
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -16,6 +14,7 @@ const createConversation = vi.fn();
 const sendMessage = vi.fn();
 const stopConversation = vi.fn();
 const getConversationMessages = vi.fn();
+const getNotesMcpSnapshot = vi.fn();
 
 const streamHandlers: Array<(event: unknown) => void> = [];
 
@@ -38,12 +37,14 @@ vi.mock('../../__qiankun__/ipc', () => ({
     database: {
       getConversationMessages: { invoke: (...args: unknown[]) => getConversationMessages(...args) },
     },
+    notesMcp: {
+      getSessionSnapshot: { invoke: (...args: unknown[]) => getNotesMcpSnapshot(...args) },
+    },
   },
 }));
 
 import { useNotesAiConversation } from '../useNotesAiConversation';
 import { buildNoteSelectionHint } from '../notesAiSelection';
-import { buildNoteHintTail, type NoteContextSource } from '../notesMcp/notesMcpHint';
 
 /** 把一帧流事件推给所有订阅者。 */
 const emit = (event: Record<string, unknown>): void => {
@@ -55,17 +56,16 @@ describe('useNotesAiConversation', () => {
     vi.clearAllMocks();
     streamHandlers.length = 0;
     sessionStorage.clear();
-    // localStorage 也要清 —— 开关状态会跨用例残留（下一个用例若依赖「默认关闭」就会踩坑）。
-    localStorage.clear();
     createConversation.mockResolvedValue({ id: 'conv-1' });
     sendMessage.mockResolvedValue({ msg_id: 'm-1', turn_id: 't-1' });
     // stop 必须 resolve —— 传输层的 onAbort 里是 `api.stop(...).catch(...)`；
     // 若返回 undefined，`undefined.catch` 会在中止在途的一轮时抛未处理异常。
     stopConversation.mockResolvedValue({});
     getConversationMessages.mockResolvedValue({ items: [] });
+    getNotesMcpSnapshot.mockResolvedValue(null);
   });
 
-  it('首次发问现建会话 —— 不挂 MCP 快照，会话名是用户问的那句', async () => {
+  it('首次发问现建会话 —— 挂上内置笔记 MCP 快照，会话名是用户问的那句', async () => {
     const { result } = renderHook(() =>
       useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', model: { id: 'p-1', use_model: 'model-a' } })
     );
@@ -82,11 +82,34 @@ describe('useNotesAiConversation', () => {
     expect(params.assistant).toEqual({ id: 'aionrs-0' });
     expect(params.model).toEqual({ id: 'p-1', use_model: 'model-a' });
     /*
-     * `extra` 必须存在（后端缺这个键会 400），但不能带 MCP snapshot ——
-     * 帮写是纯 LLM 对话。
+     * `extra` 必须存在（后端缺这个键会 400）。拿不到笔记 MCP 快照时是空的 ——
+     * 内置 server 没注册（例如旧版本的数据目录）不该让整轮对话建不起来。
      */
     expect(params.extra).toEqual({});
     expect(params.extra).not.toHaveProperty('selected_session_mcp_servers');
+  });
+
+  it('拿到笔记 MCP 快照时 —— 把它内联进建会话的 extra', async () => {
+    const snapshot = {
+      id: 'mcp_1',
+      name: 'badouwork-notes',
+      transport: { type: 'stdio' as const, command: 'node', args: ['/app/builtin-mcp-notes.js'] },
+    };
+    getNotesMcpSnapshot.mockResolvedValue(snapshot);
+
+    const { result } = renderHook(() =>
+      useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', model: { id: 'p-1', use_model: 'model-a' } })
+    );
+
+    act(() => {
+      void result.current.send('帮我润色这段话');
+    });
+
+    await waitFor(() => {
+      expect(createConversation).toHaveBeenCalledTimes(1);
+    });
+    const params = createConversation.mock.calls[0][0] as { extra?: { selected_session_mcp_servers?: unknown[] } };
+    expect(params.extra?.selected_session_mcp_servers).toEqual([snapshot]);
   });
 
   it('后端说会话还在跑（409）—— 换个会话自动重发这一问', async () => {
@@ -361,272 +384,5 @@ describe('useNotesAiConversation', () => {
       emit({ type: 'finish', conversation_id: 'conv-1' });
     });
     await waitFor(() => expect(result.current.status).toBe('done'));
-  });
-
-  it('MCP 开关关闭时 —— 建会话不挂快照，提示只有选区段', async () => {
-    localStorage.setItem('notes-ai-mcp', 'off');
-
-    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
-
-    act(() => {
-      void result.current.send('帮我润色这段话');
-    });
-
-    await waitFor(() => {
-      expect(createConversation).toHaveBeenCalledTimes(1);
-    });
-    const params = createConversation.mock.calls[0][0] as Record<string, unknown>;
-    expect(params.extra).toEqual({});
-    expect(params.extra).not.toHaveProperty('selected_session_mcp_servers');
-
-    // 发出去的消息里只有选区段 —— 上下文段与工具段都不该有。
-    await waitFor(() => {
-      expect(sendMessage).toHaveBeenCalled();
-    });
-    const sent = sendMessage.mock.calls[0][0] as { input: string };
-    expect(sent.input).toBe('帮我润色这段话');
-    expect(sent.input).not.toContain('<note_context>');
-    expect(sent.input).not.toContain('<note_mcp>');
-  });
-
-  it('MCP 开关开启时 —— 建会话挂内联快照', async () => {
-    localStorage.setItem('notes-ai-mcp', 'on');
-
-    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
-
-    act(() => {
-      void result.current.send('帮我润色这段话');
-    });
-
-    await waitFor(() => {
-      expect(createConversation).toHaveBeenCalledTimes(1);
-    });
-    const params = createConversation.mock.calls[0][0] as Record<string, unknown>;
-    expect(params.extra).toEqual({
-      selected_session_mcp_servers: [
-        { id: 'notes-server', name: 'notes-server', transport: { type: 'sse', url: expect.any(String) } },
-      ],
-    });
-  });
-
-  it('MCP 开关开启时 —— 每轮提示带上当前笔记信息', async () => {
-    localStorage.setItem('notes-ai-mcp', 'on');
-
-    const { result } = renderHook(() =>
-      useNotesAiConversation({
-        noteId: 'note-1',
-        assistantId: 'aionrs-0',
-        noteContext: { id: 'note-1', title: '季度总结', notebookName: '工作' },
-      })
-    );
-
-    act(() => {
-      void result.current.send('帮我润色这段话');
-    });
-
-    await waitFor(() => {
-      expect(sendMessage).toHaveBeenCalled();
-    });
-    const sent = sendMessage.mock.calls[0][0] as { input: string };
-    expect(sent.input).toContain('<note_context>');
-    expect(sent.input).toContain('note-1');
-    expect(sent.input).toContain('季度总结');
-    expect(sent.input).toContain('<note_mcp>');
-  });
-
-  it('恢复历史时 —— 用户气泡不露出任何内部提示', async () => {
-    // 后端持久化的是发出去的完整原文（含隐藏提示）。刷新恢复时必须剥干净。
-    getConversationMessages.mockResolvedValue({
-      items: [
-        {
-          type: 'text',
-          position: 'right',
-          content: {
-            content: `帮我润色${
-              buildNoteHintTail({
-                selection: { text: '被选中的原文' },
-                context: { id: 'note-1' },
-                tools: { toolNames: ['query_note'] },
-              }) ?? ''
-            }`,
-          },
-        },
-        { type: 'text', position: 'left', content: { content: '改好了' } },
-      ],
-    });
-    sessionStorage.setItem('notes-ai:note-1', 'conv-existing');
-
-    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
-
-    await waitFor(() => {
-      expect(result.current.messages).toHaveLength(2);
-    });
-
-    const userMessage = result.current.messages.find((m) => m.role === 'user');
-    expect(userMessage?.content).toBe('帮我润色');
-  });
-
-  it('MCP 开关关闭时 —— 提示里只有选区段，没有上下文段与工具段', async () => {
-    localStorage.setItem('notes-ai-mcp', 'off');
-
-    const { result } = renderHook(() =>
-      useNotesAiConversation({
-        noteId: 'note-1',
-        assistantId: 'aionrs-0',
-        noteContext: { id: 'note-1', title: '季度总结' },
-      })
-    );
-
-    act(() => {
-      void result.current.send('帮我润色这段话', { text: '被选中的原文' });
-    });
-
-    await waitFor(() => {
-      expect(sendMessage).toHaveBeenCalled();
-    });
-    const sent = sendMessage.mock.calls[0][0] as { input: string };
-    // 有选区 → 有选区段（原文在里头）
-    expect(sent.input).toContain('<note_selection>');
-    expect(sent.input).toContain('被选中的原文');
-    // 但**没有**上下文段与工具段 —— 开关关着时它们一律不拼
-    expect(sent.input).not.toContain('<note_context>');
-    expect(sent.input).not.toContain('<note_mcp>');
-    expect(sent.input).not.toContain('季度总结');
-  });
-
-  it('笔记元信息变化时 —— 传输层不被重建，上一轮的取消请求仍然等落地', async () => {
-    /*
-     * `noteContext` 的身份会随编辑器每次保存而变（notes 数组换新 →
-     * activeNote 换新身份 → noteContext 换新身份）。
-     *
-     * 若把它放进 transport 的 useMemo 依赖，transport 就会每次保存重建一次 ——
-     * 闭包里的 `pendingCancel`（「上一轮的取消请求还没落地」）随之丢失，
-     * 下一轮会在后端还没停掉上一轮时发出去 → 后端回 409 CONFLICT。
-     *
-     * 所以这里钉住的是**可观察的后果**：第二轮必须等上一轮的取消落地才发出去。
-     */
-    let resolveStop: (() => void) | undefined;
-    // 开着 MCP —— 上下文段才会被拼进去（顺带验证 ref 同步的是**最新**的值）。
-    localStorage.setItem('notes-ai-mcp', 'on');
-    stopConversation.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveStop = () => resolve({});
-        })
-    );
-
-    const { result, rerender } = renderHook(
-      ({ noteContext }: { noteContext: NoteContextSource | null }) =>
-        useNotesAiConversation({
-          noteId: 'note-1',
-          assistantId: 'aionrs-0',
-          noteContext,
-        }),
-      {
-        initialProps: { noteContext: { id: 'note-1', title: '旧标题' } as NoteContextSource | null },
-      }
-    );
-
-    await waitFor(() => {
-      expect(result.current.restoring).toBe(false);
-    });
-
-    // 第一轮 —— 不发 finish 帧，这一轮一直「在跑」。
-    act(() => {
-      void result.current.send('第一问');
-    });
-    await waitFor(() => {
-      expect(sendMessage).toHaveBeenCalledTimes(1);
-    });
-
-    // 点「停止」—— 取消请求发给后端，但**还没落地**。
-    act(() => {
-      result.current.abort();
-    });
-    await waitFor(() => {
-      expect(stopConversation).toHaveBeenCalledTimes(1);
-    });
-
-    // 笔记内容变了 → noteContext 身份变了（编辑器保存的必然结果）。
-    rerender({ noteContext: { id: 'note-1', title: '新标题' } as NoteContextSource | null });
-
-    // 第二轮 —— 必须等上一轮的取消落地才能发出去。
-    act(() => {
-      void result.current.send('第二问');
-    });
-
-    // 取消还没落地 → 第二轮**不该**发出去。
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
-    expect(sendMessage).toHaveBeenCalledTimes(1);
-
-    // 取消落地 → 第二轮才发出去。
-    await act(async () => {
-      resolveStop?.();
-    });
-    await waitFor(() => {
-      expect(sendMessage).toHaveBeenCalledTimes(2);
-    });
-    // 第二轮带的是**最新**的笔记元信息（ref 同步生效）。
-    const second = sendMessage.mock.calls[1][0] as { input: string };
-    expect(second.input).toContain('新标题');
-  });
-
-  it('复用已有会话时 —— 按存下来的记录恢复 MCP 状态', async () => {
-    localStorage.setItem('notes-ai-mcp', 'on');
-    // 这个会话建的时候挂了 MCP —— 存下来的是带 mcp 标记的记录。
-    sessionStorage.setItem('notes-ai:note-1', JSON.stringify({ id: 'conv-existing', mcp: true }));
-
-    const { result } = renderHook(() =>
-      useNotesAiConversation({
-        noteId: 'note-1',
-        assistantId: 'aionrs-0',
-        noteContext: { id: 'note-1', title: '季度总结' },
-      })
-    );
-
-    // 恢复历史期间不能发问 —— 等它跑完。
-    await waitFor(() => {
-      expect(result.current.restoring).toBe(false);
-    });
-
-    act(() => {
-      void result.current.send('帮我润色这段话');
-    });
-
-    await waitFor(() => {
-      expect(sendMessage).toHaveBeenCalled();
-    });
-    // 复用了已有会话 —— 不会调 create。
-    expect(createConversation).not.toHaveBeenCalled();
-    // 但 MCP 状态按记录恢复了 —— 提示里带着上下文段与工具段。
-    const sent = sendMessage.mock.calls[0][0] as { input: string };
-    expect(sent.input).toContain('<note_context>');
-    expect(sent.input).toContain('<note_mcp>');
-  });
-
-  it('旧格式的 sessionStorage（纯 id 字符串）也能恢复会话', async () => {
-    sessionStorage.setItem('notes-ai:note-1', 'conv-legacy');
-
-    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
-
-    await waitFor(() => {
-      expect(result.current.restoring).toBe(false);
-    });
-
-    act(() => {
-      void result.current.send('帮我润色这段话');
-    });
-
-    await waitFor(() => {
-      expect(sendMessage).toHaveBeenCalled();
-    });
-    // 复用了旧会话 —— 不新建。
-    expect(createConversation).not.toHaveBeenCalled();
-    // 旧格式没记 MCP 状态 → 按「没挂 MCP」处理，提示里不带上下文段与工具段。
-    const sent = sendMessage.mock.calls[0][0] as { input: string };
-    expect(sent.input).not.toContain('<note_context>');
-    expect(sent.input).not.toContain('<note_mcp>');
   });
 });

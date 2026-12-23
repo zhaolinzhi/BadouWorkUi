@@ -6,7 +6,7 @@
 
 import { Button, Tree } from '@arco-design/web-react';
 import type { TreeProps } from '@arco-design/web-react';
-import React, { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useLabels } from '../../i18n/useLabels';
 import type { FileTreeSource } from '../../core/ports';
 import { createTreeStore } from '../../store/treeStore';
@@ -23,6 +23,14 @@ export type FileTreeProps<NodeRef = unknown> = {
   renderContextMenu?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
   /** 文件类型图标解析器 */
   fileIconResolver?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
+  /**
+   * 节点身份 → 字符串 id。
+   *
+   * 默认 `String(ref)`，**对对象型 ref 是错的**（`[object Object]`）——所有节点
+   * 会拿到同一个 id，树无法区分节点、预览 tab 坍缩成一个。宿主用对象型身份
+   * 时必须传自己的 id 函数。
+   */
+  idOf?: (ref: NodeRef) => string;
   className?: string;
 };
 
@@ -33,14 +41,25 @@ export const FileTree = <NodeRef,>({
   onSelect,
   renderContextMenu,
   fileIconResolver,
+  idOf: idOfProp,
   className,
 }: FileTreeProps<NodeRef>) => {
   const labels = useLabels();
-  const idOf = (ref: NodeRef) => String(ref);
+
+  /**
+   * 宿主注入的 id 函数，对外**身份必须稳定**。
+   *
+   * 它会进 `useMemo` / `useEffect` 的依赖：宿主若每次渲染传一个新箭头函数，
+   * store 就会反复重建（树被反复重载、预览 tab 全丢）。所以用 ref 兜住
+   * 「最新的值」，对外只暴露一个恒定的函数。
+   */
+  const idOfPropRef = useRef(idOfProp);
+  idOfPropRef.current = idOfProp;
+  const idOf = useCallback((ref: NodeRef) => (idOfPropRef.current ? idOfPropRef.current(ref) : String(ref)), []);
 
   // roots 常常是调用方每次渲染新建的数组字面量，直接进依赖会让 store 每次
   // 重建 → 无限重渲。用一个稳定的字符串键代替它。
-  const rootsKey = roots.map((r) => String(r)).join('\u0000');
+  const rootsKey = roots.map((r) => idOf(r)).join('\u0000');
   const store = useMemo(() => createTreeStore(source, { roots, idOf }), [source, rootsKey]);
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
 
@@ -180,11 +199,11 @@ export const FileTree = <NodeRef,>({
     if (activeRef === null) return;
     const root = rootRef.current;
     if (!root) return;
-    const key = String(activeRef);
+    const key = idOf(activeRef);
     const items = root.querySelectorAll<HTMLElement>('[data-tree-key]');
     const target = Array.from(items).find((el) => el.dataset.treeKey === key);
     target?.scrollIntoView({ block: 'nearest' });
-  }, [activeRef]);
+  }, [activeRef, idOf]);
 
   return (
     <div ref={rootRef} className={[styles.root, className].filter(Boolean).join(' ')} data-testid='file-tree'>

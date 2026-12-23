@@ -2327,7 +2327,6 @@ export type I18nKey =
   | 'settings.notesAiWriteInsertFailed'
   | 'settings.notesAiWriteInstruction'
   | 'settings.notesAiWriteInterrupted'
-  | 'settings.notesAiWriteMcpEnabled'
   | 'settings.notesAiWriteModelFailed'
   | 'settings.notesAiWriteModelLoading'
   | 'settings.notesAiWriteModelLocked'

@@ -50,6 +50,14 @@ export type FileWorkspaceProps<NodeRef = unknown> = {
   defaultTreeWidth?: number;
   /** 树节点右键菜单插槽 */
   renderContextMenu?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
+  /**
+   * 节点身份 → 字符串 id。
+   *
+   * 默认 `String(ref)`，**对对象型身份是错的**（`[object Object]`）——树的
+   * React key 与预览 tab 的 id 都坍缩成一个。宿主用对象型 ref 时**必须**传
+   * 自己的 id 函数；包内会把它透传给树、搜索与预览面板三处。
+   */
+  idOf?: (ref: NodeRef) => string;
   className?: string;
 };
 
@@ -72,6 +80,7 @@ export const FileWorkspace = <NodeRef,>({
   onSave,
   defaultTreeWidth = 30,
   renderContextMenu,
+  idOf,
   className,
 }: FileWorkspaceProps<NodeRef>) => {
   const [treeWidth, setTreeWidth] = useState(defaultTreeWidth);
@@ -177,7 +186,7 @@ export const FileWorkspace = <NodeRef,>({
       >
         <div className={styles.tree} style={{ width: `${treeWidth}%` }}>
           {source.search && (
-            <FileTreeSearch onSearch={handleSearch} searching={searching} hits={hits} onPick={handlePick} />
+            <FileTreeSearch onSearch={handleSearch} searching={searching} hits={hits} onPick={handlePick} idOf={idOf} />
           )}
           <FileTree
             source={source}
@@ -185,6 +194,7 @@ export const FileWorkspace = <NodeRef,>({
             selected={selected}
             onSelect={handleSelect}
             renderContextMenu={renderContextMenu}
+            idOf={idOf}
           />
         </div>
         <div
@@ -202,6 +212,7 @@ export const FileWorkspace = <NodeRef,>({
             viewers={viewers}
             colorScheme={colorScheme}
             onSave={onSave}
+            idOf={idOf}
           />
         </div>
       </div>

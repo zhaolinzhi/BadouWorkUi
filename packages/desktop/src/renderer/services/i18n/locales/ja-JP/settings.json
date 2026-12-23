@@ -194,7 +194,6 @@
   "notesAiWriteThinkingDone": "思考完了",
   "notesAiWriteToolRunning": "ツールを実行中…",
   "notesAiWriteToolRunningNamed": "ツール {{name}} を実行中…",
-  "notesAiWriteMcpEnabled": "ノートツールが有効です。ノート情報を検索できます",
   "notesAiWriteToolFailed": "ツールの実行に失敗しました。もう一度お試しください",
   "notesAiWriteEmptyAnswer": "このラウンドでは何も生成されませんでした",
   "notesAiWriteInterrupted": "接続が切断されました",
