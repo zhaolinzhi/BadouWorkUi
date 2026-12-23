@@ -7,7 +7,8 @@
  *
  * 流程：
  *   1. 每条笔记一条 conversation（sessionStorage 按 noteId 存），首次发问时现建；
- *      **建会话不挂任何 MCP 快照** —— 帮写是纯 LLM 对话，不需要检索知识库。
+ *      **建会话时挂上内置笔记 MCP 的快照** —— 帮写面板里的模型也要能读到用户
+ *      自己的笔记（这不是检索知识库，是读用户本人的笔记）。
  *   2. 每轮发消息时把「引用选区」拼成隐藏提示附在用户消息末尾（气泡里只显示
  *      用户问的那句）。
  *   3. 从 `conversation.responseStream` 收增量，交给共享层的 `useAiReply`。
@@ -26,7 +27,7 @@ import {
 } from '@aionui/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ipcBridge, type NotesConversationStreamEvent } from '../__qiankun__/ipc';
+import { ipcBridge, type NotesConversationStreamEvent, type NotesMcpSnapshot } from '../__qiankun__/ipc';
 import { buildNoteSelectionHint, parseNoteSelectionHint, type NotesAiTurnSelection } from './notesAiSelection';
 import { notesAiTurnCount } from './notesAiTurns';
 
@@ -126,6 +127,23 @@ const clearStoredConversationId = (noteId: string): void => {
 };
 
 /**
+ * 取内置笔记 MCP 的内联快照。
+ *
+ * 拿不到就当「这次没有笔记工具」—— 帮写是纯 LLM 对话，挂了笔记工具是加分项，
+ * 不是前提。建会话不能因为这一次查询失败而失败。
+ *
+ * No snapshot means "no note tools this time" — the panel still works.
+ */
+const loadNotesMcpSnapshot = async (): Promise<NotesMcpSnapshot | null> => {
+  try {
+    return await ipcBridge.notesMcp.getSessionSnapshot.invoke();
+  } catch (error) {
+    console.error('[NotesAI] Failed to resolve the notes MCP snapshot:', error);
+    return null;
+  }
+};
+
+/**
  * 「AI 帮写」的会话 hook。
  *
  * **引用选区的形状**统一为 {@link NotesAiTurnSelection}（`{ text, range? }`）：
@@ -186,6 +204,20 @@ export const useNotesAiConversation = ({
        * 会话名 = 用户问的那句话 —— 与主应用 AI 会话、问知识库一致
        * （共享层 `buildConversationName`）。
        */
+      /*
+       * 挂上内置笔记 MCP：帮写面板里的模型同样需要能读到用户自己的笔记
+       * （「我之前写的那个方案呢」这类问题）。
+       *
+       * builtin MCP 行不会走后端按库解析的那条路，只能在建会话时内联快照 ——
+       * 快照由 shell 侧解析好（脚本绝对路径是机器相关的），这里只负责带上它。
+       *
+       * Attach the built-in notes MCP: the model in this panel needs the user's
+       * own notes too. A builtin MCP row never reaches the agent through the
+       * repo-backed resolver, so it can only be attached by inlining a session
+       * snapshot at creation time — the shell resolves the row (its script
+       * path is machine-specific) and hands the finished snapshot over.
+       */
+      const notesSnapshot = await loadNotesMcpSnapshot();
       const created = await ipcBridge.conversation.create.invoke({
         name: buildConversationName(question),
         ...(model ? { model } : {}),
@@ -193,9 +225,8 @@ export const useNotesAiConversation = ({
         /*
          * `extra` 必带（可以为空）—— 后端要求建会话请求体里有这个键，
          * 缺了会 400（"Invalid JSON request body"）。
-         * 帮写不挂任何 MCP snapshot，所以是空的。
          */
-        extra: {},
+        extra: notesSnapshot ? { selected_session_mcp_servers: [notesSnapshot] } : {},
       });
       if (!created?.id) {
         throw { code: 'create_failed', message: 'failed to create conversation' };

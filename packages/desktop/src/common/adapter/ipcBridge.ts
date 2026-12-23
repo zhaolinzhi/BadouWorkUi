@@ -13,6 +13,7 @@
  */
 
 import type { IConfirmation } from '@/common/chat/chatLib';
+import { NOTES_MCP_SERVER_NAME } from '@/common/chat/notesMcp';
 import type { AcpSlashCommandApiItem } from '@/common/chat/slash/types';
 import { bridge } from '@/common/platform/bridge';
 import { ACCOUNT_PORT_CHANGED_EVENT } from './constant';
@@ -1416,6 +1417,35 @@ export const mcpService = {
   loginMcpOAuth: httpPost<{ success: boolean; error?: string }, { server_url: string }>('/api/mcp/oauth/login'),
   logoutMcpOAuth: httpPost<void, { server_url: string }>('/api/mcp/oauth/logout'),
   getAuthenticatedServers: httpGet<string[], void>('/api/mcp/oauth/authenticated'),
+};
+
+/**
+ * The built-in notes MCP server, as a ready-made session snapshot.
+ *
+ * A builtin MCP row never reaches an agent through the repo-backed resolver —
+ * it can only be attached by inlining a session snapshot at conversation
+ * creation. Building that snapshot needs the row (its script path is
+ * machine-specific), so the row is resolved here, once, and the caller only
+ * has to hand the result to the backend.
+ *
+ * Consumers outside the desktop package (the notes micro-app) use this
+ * instead of the server catalog: they would otherwise have to know the
+ * server's name and how to recognise it.
+ */
+export const notesMcp = {
+  getSessionSnapshot: async (): Promise<ISessionMcpServer | null> => {
+    try {
+      const servers = await mcpService.listServers.invoke();
+      const server = servers.find((item) => item.name?.trim().toLowerCase() === NOTES_MCP_SERVER_NAME.toLowerCase());
+      if (!server) return null;
+      return { id: server.id, name: server.name, transport: server.transport };
+    } catch (error) {
+      // 拿不到就当「没有笔记工具」—— 建会话不该因为这一次查询失败而失败。
+      // No snapshot means "no note tools", not "no conversation".
+      console.error('[NotesMCP] Failed to resolve the notes MCP snapshot:', error);
+      return null;
+    }
+  },
 };
 
 export const openclawConversation = {

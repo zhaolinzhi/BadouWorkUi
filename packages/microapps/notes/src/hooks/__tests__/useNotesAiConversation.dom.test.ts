@@ -2,7 +2,7 @@
  * 「AI 帮写」的会话 hook —— 每条笔记一条 conversation。
  *
  * 锁四件事：
- *   1. 首次发问现建会话（不挂任何 MCP 快照 —— 帮写是纯 LLM 对话）；
+ *   1. 首次发问现建会话（挂上内置笔记 MCP 的快照，让面板里的模型能读到用户自己的笔记）；
  *   2. 会话名来自用户的第一句话（共享层 `buildConversationName`）；
  *   3. 有选区时把选区拼成隐藏提示发给后端，气泡里只有用户问的那句；
  *   4. 切笔记换会话，刷新后能恢复历史。
@@ -14,6 +14,7 @@ const createConversation = vi.fn();
 const sendMessage = vi.fn();
 const stopConversation = vi.fn();
 const getConversationMessages = vi.fn();
+const getNotesMcpSnapshot = vi.fn();
 
 const streamHandlers: Array<(event: unknown) => void> = [];
 
@@ -35,6 +36,9 @@ vi.mock('../../__qiankun__/ipc', () => ({
     },
     database: {
       getConversationMessages: { invoke: (...args: unknown[]) => getConversationMessages(...args) },
+    },
+    notesMcp: {
+      getSessionSnapshot: { invoke: (...args: unknown[]) => getNotesMcpSnapshot(...args) },
     },
   },
 }));
@@ -58,9 +62,10 @@ describe('useNotesAiConversation', () => {
     // 若返回 undefined，`undefined.catch` 会在中止在途的一轮时抛未处理异常。
     stopConversation.mockResolvedValue({});
     getConversationMessages.mockResolvedValue({ items: [] });
+    getNotesMcpSnapshot.mockResolvedValue(null);
   });
 
-  it('首次发问现建会话 —— 不挂 MCP 快照，会话名是用户问的那句', async () => {
+  it('首次发问现建会话 —— 挂上内置笔记 MCP 快照，会话名是用户问的那句', async () => {
     const { result } = renderHook(() =>
       useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', model: { id: 'p-1', use_model: 'model-a' } })
     );
@@ -77,11 +82,34 @@ describe('useNotesAiConversation', () => {
     expect(params.assistant).toEqual({ id: 'aionrs-0' });
     expect(params.model).toEqual({ id: 'p-1', use_model: 'model-a' });
     /*
-     * `extra` 必须存在（后端缺这个键会 400），但不能带 MCP snapshot ——
-     * 帮写是纯 LLM 对话。
+     * `extra` 必须存在（后端缺这个键会 400）。拿不到笔记 MCP 快照时是空的 ——
+     * 内置 server 没注册（例如旧版本的数据目录）不该让整轮对话建不起来。
      */
     expect(params.extra).toEqual({});
     expect(params.extra).not.toHaveProperty('selected_session_mcp_servers');
+  });
+
+  it('拿到笔记 MCP 快照时 —— 把它内联进建会话的 extra', async () => {
+    const snapshot = {
+      id: 'mcp_1',
+      name: 'badouwork-notes',
+      transport: { type: 'stdio' as const, command: 'node', args: ['/app/builtin-mcp-notes.js'] },
+    };
+    getNotesMcpSnapshot.mockResolvedValue(snapshot);
+
+    const { result } = renderHook(() =>
+      useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', model: { id: 'p-1', use_model: 'model-a' } })
+    );
+
+    act(() => {
+      void result.current.send('帮我润色这段话');
+    });
+
+    await waitFor(() => {
+      expect(createConversation).toHaveBeenCalledTimes(1);
+    });
+    const params = createConversation.mock.calls[0][0] as { extra?: { selected_session_mcp_servers?: unknown[] } };
+    expect(params.extra?.selected_session_mcp_servers).toEqual([snapshot]);
   });
 
   it('后端说会话还在跑（409）—— 换个会话自动重发这一问', async () => {
