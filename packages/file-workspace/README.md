@@ -299,7 +299,14 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `onSelect` | `(ref, node) => void` | 选中回调 |
 | `renderContextMenu` | `(node) => ReactNode` | 右键菜单插槽 |
 | `fileIconResolver` | `(node) => ReactNode` | 文件类型图标 |
+| `resolveDroppedFiles` | `(e) => string[]` | 从拖拽事件解析出文件路径（如 Electron 的 `File.path`）。浏览器里 `File.path` 恒为空，包**不做平台判断**：宿主在不支持的运行时返回空数组即可，包拿到空数组连 `onDropFiles` 都不调 |
+| `onDropFiles` | `(target, paths) => void` | 拖到某个节点上。文件该落到哪儿由宿主决定（目录通常收进自己，文件通常收进父目录），包只给出被拖到的节点 |
+| `onDropFilesAtRoot` | `(paths) => void` | 拖到树的空白处（没落在任何节点标题上）。与节点级回调互斥：节点的 `drop` 会 `stopPropagation`，一次拖拽只触发一个 |
 | `className` | `string` | 附加类名 |
+
+拖拽导入只在宿主接了 `onDropFiles` / `onDropFilesAtRoot` 时才接线：没接时节点不 `preventDefault`、
+不高亮，拖拽行为完全不变。悬停高亮以 `data-drop-target="true"` 标在当前悬停的节点标题上
+（与 `data-unavailable` 同一套做法：CSS Module 会 hash 类名，data 属性才是宿主可覆盖的稳定钩子）。
 
 **ref（`FileTreeHandle`）**：宿主用它在树上**定位**节点，最典型的场景是搜索命中后展开祖先链。
 

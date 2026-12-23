@@ -231,4 +231,90 @@ describe('文件树', () => {
     ref.current!.select(null);
     await waitFor(() => expect(row('c.ts').className).not.toContain('arco-tree-node-selected'));
   });
+
+  it('拖到节点上时把路径交给宿主', async () => {
+    const onDropFiles = vi.fn();
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={[{ ref: '', name: '' }]}
+        resolveDroppedFiles={(_e) => ['/abs/a.ts']}
+        onDropFiles={onDropFiles}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    const node = screen.getByText('README.md').closest('[data-tree-key]')!;
+    fireEvent.dragOver(node);
+    fireEvent.drop(node, { dataTransfer: { files: [{ path: '/abs/a.ts' }] } });
+    expect(onDropFiles).toHaveBeenCalledWith('README.md', ['/abs/a.ts']);
+  });
+
+  it('路径由宿主的 resolveDroppedFiles 解析，宿主说「不支持」时什么都不做', async () => {
+    // jsdom 造的 dataTransfer 不是真的 FileList（`files` 是普通数组），所以包内
+    // 不碰 dataTransfer：这里钉住「包把 drop 事件原样交给宿主，路径由宿主解析」。
+    const resolveDroppedFiles = vi.fn(() => []);
+    const onDropFiles = vi.fn();
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={ROOTS}
+        resolveDroppedFiles={resolveDroppedFiles}
+        onDropFiles={onDropFiles}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    const node = screen.getByText('README.md').closest('[data-tree-key]')!;
+    const event = { dataTransfer: { files: [{ path: '/abs/a.ts' }] } };
+    fireEvent.drop(node, event);
+    // 宿主拿到了这个 drop 事件（说明包没有自己另造一套形状）
+    expect(resolveDroppedFiles).toHaveBeenCalledWith(expect.objectContaining({ type: 'drop' }));
+    // 宿主返回空数组 = 「这个运行时不支持拖拽导入」→ 不上报
+    expect(onDropFiles).not.toHaveBeenCalled();
+  });
+
+  it('拖拽悬停的节点被标记 data-drop-target，拖走或落下后清掉', async () => {
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={ROOTS}
+        resolveDroppedFiles={() => ['/abs/a.ts']}
+        onDropFiles={vi.fn()}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    const row = (name: string) => screen.getByText(name).closest('[data-tree-key]') as HTMLElement;
+
+    fireEvent.dragOver(row('README.md'));
+    await waitFor(() => expect(row('README.md').getAttribute('data-drop-target')).toBe('true'));
+    // 只有悬停中的那个节点高亮
+    expect(row('src').hasAttribute('data-drop-target')).toBe(false);
+
+    fireEvent.dragLeave(row('README.md'));
+    await waitFor(() => expect(row('README.md').hasAttribute('data-drop-target')).toBe(false));
+  });
+
+  it('没落任何节点时 onDropFilesAtRoot 收到路径，且不与节点级回调重复', async () => {
+    const onDropFiles = vi.fn();
+    const onDropFilesAtRoot = vi.fn();
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={ROOTS}
+        resolveDroppedFiles={() => ['/abs/a.ts']}
+        onDropFiles={onDropFiles}
+        onDropFilesAtRoot={onDropFilesAtRoot}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+
+    fireEvent.drop(screen.getByTestId('file-tree'), { dataTransfer: { files: [{ path: '/abs/a.ts' }] } });
+    expect(onDropFilesAtRoot).toHaveBeenCalledWith(['/abs/a.ts']);
+    expect(onDropFiles).not.toHaveBeenCalled();
+
+    // 落在节点上时反过来：走节点级，不冒泡到容器（否则同一次拖拽导入两次）。
+    const node = screen.getByText('README.md').closest('[data-tree-key]')!;
+    fireEvent.drop(node, { dataTransfer: { files: [{ path: '/abs/a.ts' }] } });
+    expect(onDropFiles).toHaveBeenCalledWith('README.md', ['/abs/a.ts']);
+    expect(onDropFilesAtRoot).toHaveBeenCalledTimes(1);
+  });
 });

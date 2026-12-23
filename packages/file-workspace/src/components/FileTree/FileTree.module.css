@@ -38,6 +38,19 @@
   color: var(--fw-text-tertiary);
 }
 
+/**
+ * 拖拽悬停的节点高亮。
+ *
+ * 选择器挂在 `[data-drop-target]` 上而不是类名上：CSS Module 会 hash 类名，
+ * data 属性才是构建无关、宿主可覆盖的钩子（与 `data-unavailable` 同一套做法）。
+ */
+.title[data-drop-target='true'],
+.error[data-drop-target='true'] {
+  background: var(--fw-accent-soft);
+  border-radius: var(--fw-radius);
+  box-shadow: 0 0 0 1px var(--fw-accent);
+}
+
 .error {
   display: flex;
   align-items: center;

@@ -6,7 +6,15 @@
 
 import { Button, Tree } from '@arco-design/web-react';
 import type { TreeProps } from '@arco-design/web-react';
-import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useSyncExternalStore } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useLabels } from '../../i18n/useLabels';
 import type { FileTreeSource } from '../../core/ports';
 import { createTreeStore } from '../../store/treeStore';
@@ -31,6 +39,21 @@ export type FileTreeProps<NodeRef = unknown> = {
    * 时必须传自己的 id 函数。
    */
   idOf?: (ref: NodeRef) => string;
+  /**
+   * 从拖拽事件解析出文件路径（如 Electron 的 `File.path`）。
+   *
+   * 浏览器里 `File.path` 恒为空 —— 拖拽导入是 Electron-only 的能力，包内**不做
+   * 平台判断**：宿主在不支持的运行时应返回空数组表示「不支持」，包拿到空数组
+   * 就什么也不做（连 `onDropFiles` 都不调）。
+   */
+  resolveDroppedFiles?: (e: React.DragEvent) => string[];
+  /**
+   * 拖到某个节点上时触发。文件该落到哪儿由宿主决定（目录节点通常收进自己，
+   * 文件节点通常收进父目录）—— 包只给出被拖到的节点，不做路径运算。
+   */
+  onDropFiles?: (target: NodeRef, paths: string[]) => void;
+  /** 拖到树的空白处（没有落在任何节点标题上）。 */
+  onDropFilesAtRoot?: (paths: string[]) => void;
   className?: string;
 };
 
@@ -68,6 +91,9 @@ const FileTreeInner = <NodeRef,>(
     renderContextMenu,
     fileIconResolver,
     idOf: idOfProp,
+    resolveDroppedFiles,
+    onDropFiles,
+    onDropFilesAtRoot,
     className,
   }: FileTreeProps<NodeRef>,
   ref: React.ForwardedRef<FileTreeHandle<NodeRef>>
@@ -169,7 +195,13 @@ const FileTreeInner = <NodeRef,>(
 
     if (error) {
       return (
-        <span className={styles.error} data-tree-key={key} data-testid={`tree-error-${key}`}>
+        <span
+          className={styles.error}
+          data-tree-key={key}
+          data-testid={`tree-error-${key}`}
+          data-drop-target={dragOverKey === key || undefined}
+          {...(fileNode ? dropPropsFor(fileNode, key) : {})}
+        >
           <span className={styles.errorText}>{error}</span>
           <Button
             type='text'
@@ -191,6 +223,8 @@ const FileTreeInner = <NodeRef,>(
         className={[styles.title, meta?.unavailable ? styles.unavailable : ''].filter(Boolean).join(' ')}
         data-tree-key={key}
         data-unavailable={meta?.unavailable || undefined}
+        data-drop-target={dragOverKey === key || undefined}
+        {...(fileNode ? dropPropsFor(fileNode, key) : {})}
       >
         {fileIconResolver && fileNode ? fileIconResolver(fileNode) : null}
         <span className={styles.name}>{String(node.title ?? '')}</span>
@@ -198,6 +232,36 @@ const FileTreeInner = <NodeRef,>(
         {renderContextMenu && fileNode ? renderContextMenu(fileNode) : null}
       </span>
     );
+  };
+
+  /**
+   * 当前拖拽悬停的节点 key（高亮用）。
+   *
+   * 只有宿主接了 `onDropFiles` 才会记录：没接时不做高亮，也不 `preventDefault`，
+   * 免得浏览器把这次拖拽当成「可放置」而吞掉别的落点。
+   */
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+
+  /** 节点标题上的拖拽 props。宿主没给 `onDropFiles` 时返回空对象（行为完全不变）。 */
+  const dropPropsFor = (node: FileTreeNode<NodeRef>, key: string) => {
+    if (!onDropFiles) return {};
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        // 不 preventDefault 浏览器根本不会触发 drop。stopPropagation 只挡这一串
+        // 拖拽事件往上冒，与点击（onSelect）互不影响。
+        e.preventDefault();
+        e.stopPropagation();
+        setDragOverKey((prev) => (prev === key ? prev : key));
+      },
+      onDragLeave: () => setDragOverKey((prev) => (prev === key ? null : prev)),
+      onDrop: (e: React.DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragOverKey(null);
+        const paths = resolveDroppedFiles?.(e) ?? [];
+        if (paths.length > 0) onDropFiles(node.ref, paths);
+      },
+    };
   };
 
   const handleSelect: TreeProps['onSelect'] = (selectedKeys) => {
@@ -252,8 +316,28 @@ const FileTreeInner = <NodeRef,>(
     target?.scrollIntoView({ block: 'nearest' });
   }, [activeRef, idOf]);
 
+  /**
+   * 容器级落点：拖到树的空白处（没落在任何节点标题上）时导入到根。
+   *
+   * 节点自己的 `onDrop` 已经 `stopPropagation`，所以这里只会收到「空白处的
+   * drop」，不会和节点级回调重复触发。
+   */
+  const handleContainerDrop = onDropFilesAtRoot
+    ? (e: React.DragEvent) => {
+        e.preventDefault();
+        const paths = resolveDroppedFiles?.(e) ?? [];
+        if (paths.length > 0) onDropFilesAtRoot(paths);
+      }
+    : undefined;
+
   return (
-    <div ref={rootRef} className={[styles.root, className].filter(Boolean).join(' ')} data-testid='file-tree'>
+    <div
+      ref={rootRef}
+      className={[styles.root, className].filter(Boolean).join(' ')}
+      data-testid='file-tree'
+      onDragOver={onDropFilesAtRoot ? (e) => e.preventDefault() : undefined}
+      onDrop={handleContainerDrop}
+    >
       {view.connection === 'disconnected' && (
         <div className={styles.banner} data-testid='tree-connection-banner'>
           {labels.connectionLost}
