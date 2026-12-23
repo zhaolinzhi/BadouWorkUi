@@ -15,8 +15,12 @@ export type FileWorkspaceLabels = {
   searchEmpty: string;
   searchSearching: string;
   /**
-   * 命中被宿主上限截断时的提示。`{{count}}` 由消费方替换成实际条数
-   * ——词条是纯数据（`Partial<FileWorkspaceLabels>` 要能整键覆盖），不能是函数。
+   * 命中被宿主上限截断时的提示。词条是纯数据（`Partial<FileWorkspaceLabels>`
+   * 要能整键覆盖），不能是函数——所以条数用 `{{count}}` 占位，由**包**在渲染时
+   * 替换成实际命中条数。
+   *
+   * **宿主覆盖这个词条时必须保留 `{{count}}`**：漏了不会报错，只会静默显示成
+   * 一句没有数字的话。
    */
   searchLimitReached: string;
   noTabs: string;

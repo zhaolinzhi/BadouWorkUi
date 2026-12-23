@@ -156,14 +156,19 @@ export const FileWorkspace = <NodeRef,>({
    * 拿它否掉预览只会让用户点个命中反而什么都看不到。
    *
    * 异常在这里**吞掉**，不往 `FileTreeSearch` 的点击处冒——那里是 fire-and-forget
-   * 的 `onPick`，没人接 promise，冒出去就是一条 unhandled rejection。宿主要感知
-   * 定位失败，在自己的 `source.reveal` 里处理。
+   * 的 `onPick`，没人接 promise，冒出去就是一条 unhandled rejection。只留一条
+   * `console.warn`：完全静默的话，宿主后端的定位失败在联调期无从发现。
+   *
+   * **已知取舍**：`handlePick` 是 async，用户快速连点两个不同命中时，先点的那个
+   * `reveal` 更慢就会让预览状态后落地（last-write-wins 被顺序颠倒）。不做取消：
+   * `reveal` 通常很快，为此引入请求序号会让这条简单路径复杂化。
    */
   const handlePick = useCallback(async (hit: FileSearchHit<NodeRef>) => {
     try {
       await treeRef.current?.reveal(hit.ref);
-    } catch {
-      // 定位失败不阻断打开：预览照样打开，树可能停在原处。
+    } catch (error) {
+      // 定位失败不阻断打开：预览照样打开，树停在原处。
+      console.warn('[file-workspace] 定位搜索命中失败，树未展开到该节点', error);
     }
     setSelected(hit.ref);
     setPreviewRef(hit.ref);

@@ -25,10 +25,13 @@ export type FileTreeSearchProps<NodeRef = unknown> = {
    */
   onPick?: (hit: FileSearchHit<NodeRef>) => void | Promise<void>;
   /**
-   * 命中行右侧的附加动作（宿主自绘，如「加入聊天」）。
+   * 命中行的附加动作（宿主自绘，如「加入聊天」）。
    *
-   * 渲染在命中行**内部**，但**不会顺带触发 `onPick`**：包对插槽里的点击做了
-   * `stopPropagation`。宿主自己管动作的语义（包不认识「加入聊天」是什么）。
+   * 渲染在命中行**内部**、名字与路径之后——`.hit` 是纵向 flex，所以视觉上它落在
+   * **命中行的下方**（不是右侧）。宿主按「右侧」设计会对不上。
+   *
+   * 插槽里的点击**不会顺带触发 `onPick`**：包对插槽做了 `stopPropagation`。
+   * 宿主自己管动作的语义（包不认识「加入聊天」是什么）。
    */
   renderHitActions?: (hit: FileSearchHit<NodeRef>) => React.ReactNode;
   /**
@@ -106,6 +109,8 @@ export const FileTreeSearch = <NodeRef,>({
                 // 插槽内容包一层并截断冒泡：不截的话宿主的动作按钮会连命中行
                 // 的 onPick 一起触发（「加入聊天」顺带把文件定位了），而这两件事
                 // 在宿主那边是互斥的语义。
+                //
+                // 纵向 flex 的一个孩子 → 视觉上落在名字与路径**下方**。
                 <span
                   className={styles.hitActions}
                   data-testid={`file-search-hit-actions-${nodeIdOf(hit.ref)}`}

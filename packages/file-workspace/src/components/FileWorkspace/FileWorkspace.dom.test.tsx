@@ -174,8 +174,22 @@ describe('组合件', () => {
     fireEvent.change(screen.getByPlaceholderText('按文件名搜索'), { target: { value: 'c' } });
     const hit = await screen.findByText('c.ts');
     fireEvent.click(hit);
-    // 祖先 'a' 被展开 → a/c.ts 出现在树上
-    await waitFor(() => expect(screen.getAllByText('c.ts').length).toBeGreaterThan(1));
+    // 祖先 'a' 被展开 → 树上出现 a/c.ts 这一行。
+    //
+    // 断言**限定在树里**，而不是数「c.ts 出现了几次」：预览 tab 的标题会回落
+    // `String(id)`（previewStore 的 `title ?? String(id)`），在宿主 adapter 不给
+    // `metadata.title` / `fileName` 时它**也是 'c.ts'**。当前这份夹具的 read 不返回
+    // metadata，所以 tab 标题没撞名、数次数尚且可靠——但那是夹具的巧合，不是断言
+    // 的性质。改成「树里必须有这一行」后，换任何夹具都成立。
+    await waitFor(() => {
+      const tree = screen.getByTestId('file-tree');
+      const rows = [...tree.querySelectorAll('.arco-tree-node')].map((el) => el.textContent ?? '');
+      expect(rows.some((text) => text.includes('c.ts'))).toBe(true);
+    });
+    // 顺带钉住「祖先真的展开了」：'a' 这一行是展开态，不是只把目标高亮出来。
+    const tree = screen.getByTestId('file-tree');
+    const aRow = [...tree.querySelectorAll('.arco-tree-node')].find((el) => el.textContent === 'a');
+    expect(aRow?.className).toContain('arco-tree-node-expanded');
   });
 
   it('定位失败（source.reveal 抛错）时仍然打开预览，且不冒 unhandled rejection', async () => {

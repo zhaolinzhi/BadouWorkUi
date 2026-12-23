@@ -200,24 +200,35 @@ describe('文件树', () => {
   });
 
   it('expand / collapse / select 都通过 ref 暴露', async () => {
-    const listChildren = vi.fn(async (ref: string) =>
-      ref === ''
-        ? [{ ref: 'a', name: 'a', kind: 'dir' as const }]
-        : [{ ref: 'a/c.ts', name: 'c.ts', kind: 'file' as const }]
-    );
-    const source = { listChildren, reveal: async () => [] };
+    const source = {
+      listChildren: async (ref: string) =>
+        ref === ''
+          ? [{ ref: 'a', name: 'a', kind: 'dir' as const }]
+          : [{ ref: 'a/c.ts', name: 'c.ts', kind: 'file' as const }],
+      reveal: async () => [],
+    };
     const ref = React.createRef<FileTreeHandle<string>>();
     render(<FileTree ref={ref} source={source} roots={[{ ref: '', name: '' }]} />);
     await waitFor(() => expect(screen.getByText('a')).toBeTruthy());
     expect(screen.queryByText('c.ts')).toBeNull();
+    const row = (name: string) => screen.getByText(name).closest('.arco-tree-node') as HTMLElement;
 
     await ref.current!.expand('a');
     await waitFor(() => expect(screen.getByText('c.ts')).toBeTruthy());
-    expect(screen.getByText('a').closest('.arco-tree-node')?.className).toContain('arco-tree-node-expanded');
+    expect(row('a').className).toContain('arco-tree-node-expanded');
+
+    // collapse 收回子节点：折叠态由 store 持有，不是一次性的 DOM 操作。
+    ref.current!.collapse('a');
+    await waitFor(() => expect(screen.queryByText('c.ts')).toBeNull());
+    expect(row('a').className).not.toContain('arco-tree-node-expanded');
+
+    // 重新展开后能再选中：证明 collapse 没有把树搞坏。
+    await ref.current!.expand('a');
+    await waitFor(() => expect(screen.getByText('c.ts')).toBeTruthy());
+    ref.current!.select('a/c.ts');
+    await waitFor(() => expect(row('c.ts').className).toContain('arco-tree-node-selected'));
 
     ref.current!.select(null);
-    await waitFor(() =>
-      expect(screen.getByText('c.ts').closest('.arco-tree-node')?.className).not.toContain('arco-tree-node-selected')
-    );
+    await waitFor(() => expect(row('c.ts').className).not.toContain('arco-tree-node-selected'));
   });
 });

@@ -59,9 +59,15 @@
   color: var(--fw-text-tertiary);
 }
 
+/*
+ * 命中行的附加动作。`.hit` 是纵向 flex，这里是它的一个孩子 —— 落在名字与路径
+ * 下方。`inline-flex` 让动作按钮之间横向排，`gap` 给间距。
+ *
+ * 不写 `flex-shrink: 0`：纵向布局下 `flex-shrink` 缩的是**高度**，而内容高度
+ * 由按钮自己撑，缩它没有意义（真正会缩的横向溢出由 `.hitName` 的 ellipsis 管）。
+ */
 .hitActions {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex-shrink: 0;
 }

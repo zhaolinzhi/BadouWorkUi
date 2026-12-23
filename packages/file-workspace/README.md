@@ -364,7 +364,7 @@ setSeq((s) => s + 1);
 
 - `FileTreeSearch`：`onSearch`、`searching`、`hits`、`onPick`、`renderHitActions`。包内不认识 `NodeRef`，命中项由宿主喂进来。
   - `onPick` 可以返回 promise（宿主常要先定位再打开预览）；**包不接住它**——它是 fire-and-forget，reject 会变成 unhandled rejection，宿主自己保证不抛。
-  - `renderHitActions(hit)` 往命中行里塞宿主动作（如「加入聊天」）。插槽里的点击**不会连带触发 `onPick`**——包对插槽做了 `stopPropagation`，因为「加入聊天」和「定位到树」在宿主那边是互斥语义。
+  - `renderHitActions(hit)` 渲染宿主动作（如「加入聊天」）。位置在命中行**内部**、名字与路径之后——命中行是纵向布局，所以视觉上它落在**这一行的下方**，不是右侧。插槽里的点击**不会连带触发 `onPick`**——包对插槽做了 `stopPropagation`，因为「加入聊天」和「定位到树」在宿主那边是互斥语义。
   - 命中被宿主的上限截断时，给至少一条命中标上 `limitReached: true`，列表下方会显示「搜索结果过多，仅显示前 N 项」（N 取当前实际条数，词条 `searchLimitReached` 可覆盖）。
 - `FilePreviewTabs`：`tabs`、`activeTabId`、`onSwitchTab`、`onCloseTab`、`onContextMenu`、`onClosePanel`。
 - `FilePreviewToolbar`：`contentType`、`viewMode`、`onViewModeChange`，以及 `onSplitScreenToggle` / `onDownload` / `onRefresh` / `leftExtra` / `rightExtra` 等可选插槽。
@@ -434,6 +434,8 @@ setSeq((s) => s + 1);
 完整的词条类型是 `FileWorkspaceLabels`（`save`、`searchPlaceholder`、`searchLimitReached`、`saveConflict`、`saveFailed`、`noTabs`、`closeTab`、`source`、`preview`、`unsavedChanges`、`missingFileTitle`、`oversizedTitle`、`unsupportedTitle`、`loadFailed`、`retry`、`connectionLost` 等）。
 
 `searchLimitReached` 里的 `{{count}}` 是**占位符**，由包替换成实际命中条数。词条因此是纯字符串而不是函数——`labels` prop 是 `Partial<FileWorkspaceLabels>`，函数会挡住整键覆盖。
+
+**覆盖 `searchLimitReached` 时必须保留 `{{count}}`**：这是静默失败——漏了占位符不报错、不告警，提示就变成一句没有数字的话，用户无从知道被截断了。包只替换**第一处** `{{count}}`。
 
 也可以整包换掉：
 
