@@ -303,6 +303,8 @@ export const useNotesAiConversation = ({
    */
   useEffect(() => {
     conversationIdRef.current = null;
+    // MCP 开关也跟着换笔记重置 —— 当前会话不是这条笔记的，快照也就不是。
+    mcpEnabledRef.current = false;
     pendingSelectionRef.current = null;
     lastQuestionRef.current = null;
     setCanRegenerate(false);

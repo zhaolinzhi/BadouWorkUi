@@ -55,6 +55,8 @@ describe('useNotesAiConversation', () => {
     vi.clearAllMocks();
     streamHandlers.length = 0;
     sessionStorage.clear();
+    // localStorage 也要清 —— 开关状态会跨用例残留（下一个用例若依赖「默认关闭」就会踩坑）。
+    localStorage.clear();
     createConversation.mockResolvedValue({ id: 'conv-1' });
     sendMessage.mockResolvedValue({ msg_id: 'm-1', turn_id: 't-1' });
     // stop 必须 resolve —— 传输层的 onAbort 里是 `api.stop(...).catch(...)`；
@@ -462,5 +464,33 @@ describe('useNotesAiConversation', () => {
 
     const userMessage = result.current.messages.find((m) => m.role === 'user');
     expect(userMessage?.content).toBe('帮我润色');
+  });
+
+  it('MCP 开关关闭时 —— 提示里只有选区段，没有上下文段与工具段', async () => {
+    localStorage.setItem('notes-ai-mcp', 'off');
+
+    const { result } = renderHook(() =>
+      useNotesAiConversation({
+        noteId: 'note-1',
+        assistantId: 'aionrs-0',
+        noteContext: { id: 'note-1', title: '季度总结' },
+      })
+    );
+
+    act(() => {
+      void result.current.send('帮我润色这段话', { text: '被选中的原文' });
+    });
+
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalled();
+    });
+    const sent = sendMessage.mock.calls[0][0] as { input: string };
+    // 有选区 → 有选区段（原文在里头）
+    expect(sent.input).toContain('<note_selection>');
+    expect(sent.input).toContain('被选中的原文');
+    // 但**没有**上下文段与工具段 —— 开关关着时它们一律不拼
+    expect(sent.input).not.toContain('<note_context>');
+    expect(sent.input).not.toContain('<note_mcp>');
+    expect(sent.input).not.toContain('季度总结');
   });
 });
