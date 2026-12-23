@@ -28,8 +28,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ipcBridge, type NotesConversationStreamEvent } from '../__qiankun__/ipc';
-import type { NotesAiTurnSelection } from './notesAiSelection';
-import { buildNoteHintTail, parseNoteHints, type NoteContextSource } from './notesMcp/notesMcpHint';
+import { parseNoteSelectionHint, type NotesAiTurnSelection } from './notesAiSelection';
+import { buildNoteHintTail, type NoteContextSource } from './notesMcp/notesMcpHint';
 import { isNotesMcpEnabled } from './notesMcp/notesMcpFeature';
 import { buildNotesServerSnapshot } from './notesMcp/notesMcpSnapshot';
 import { NOTES_MCP_TOOL_NAMES } from './notesMcp/notesMcpTools';
@@ -112,17 +112,48 @@ export type UseNotesAiConversationResult = {
 /** sessionStorage 里存 conversation id 的键前缀。 */
 const CONVERSATION_KEY_PREFIX = 'notes-ai:';
 
-const readStoredConversationId = (noteId: string): string | null => {
+/**
+ * 存进 sessionStorage 的会话记录 —— 会话 id + 这个会话是否挂了 MCP。
+ *
+ * 为什么连「是否挂 MCP」一起存：后端只认**建会话那一刻**挂的 MCP 快照，
+ * 中途读一次开关不算数 —— 复用一个会话时必须按「它建的时候挂没挂」来恢复，
+ * 否则模型既拿不到笔记 id，也被剥夺了工具引导（而后端那边工具其实是在的）。
+ */
+type StoredNotesConversation = {
+  /** 会话 id。 */
+  id: string;
+  /** 这个会话建的时候是否挂了笔记 MCP 快照。 */
+  mcp: boolean;
+};
+
+/**
+ * 读 sessionStorage 里存的会话记录。
+ *
+ * **向后兼容**：旧版本存的是**纯 id 字符串**，不是 JSON —— 解析失败就按旧格式
+ * 读（`mcp: false`，那时的会话本来就没挂 MCP）。
+ */
+const readStoredConversation = (noteId: string): StoredNotesConversation | null => {
   try {
-    return sessionStorage.getItem(`${CONVERSATION_KEY_PREFIX}${noteId}`);
+    const raw = sessionStorage.getItem(`${CONVERSATION_KEY_PREFIX}${noteId}`);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as Partial<StoredNotesConversation>;
+      if (typeof parsed?.id === 'string' && parsed.id) {
+        return { id: parsed.id, mcp: Boolean(parsed.mcp) };
+      }
+    } catch {
+      /* 旧格式 —— 纯 id 字符串 */
+    }
+    return { id: raw, mcp: false };
   } catch {
     return null;
   }
 };
 
-const writeStoredConversationId = (noteId: string, conversationId: string): void => {
+/** 写 sessionStorage 里的会话记录。 */
+const writeStoredConversation = (noteId: string, record: StoredNotesConversation): void => {
   try {
-    sessionStorage.setItem(`${CONVERSATION_KEY_PREFIX}${noteId}`, conversationId);
+    sessionStorage.setItem(`${CONVERSATION_KEY_PREFIX}${noteId}`, JSON.stringify(record));
   } catch {
     /* sessionStorage 不可用（隐私模式等）—— 只是不能恢复，不影响问答 */
   }
@@ -161,6 +192,22 @@ export const useNotesAiConversation = ({
   const mcpEnabledRef = useRef(false);
   /** 本轮要发给模型的选区 —— 发问时写入，传输层拼提示时读。 */
   const pendingSelectionRef = useRef<NotesAiTurnSelection | null>(null);
+  /**
+   * 当前笔记元信息的 ref —— 给传输层拼提示时读。
+   *
+   * **为什么不直接用 state / 直接放 useMemo 依赖**：它是 transport 的输入，
+   * 而 transport 实例在一个会话生命周期内**必须稳定** ——
+   * `conversationTransport` 用闭包变量 `pendingCancel` 记着「上一轮的取消请求
+   * 还没落地」，transport 一重建那个状态就没了，防 409 的机制随之失效。
+   *
+   * 而 `noteContext` 的身份会随编辑器每次保存而变（notes 数组换新 →
+   * activeNote 换新身份 → noteContext 换新身份）—— 放进依赖里就等于每次保存
+   * 重建一次 transport。所以放 ref，用 effect 同步。
+   */
+  const noteContextRef = useRef(noteContext);
+  useEffect(() => {
+    noteContextRef.current = noteContext;
+  }, [noteContext]);
   /** 每一轮的选区 —— 与消息列表的轮次对齐（回填编辑器时要用）。 */
   const [turnSelections, setTurnSelections] = useState<Array<NotesAiTurnSelection | null>>([]);
   const turnSelectionsRef = useRef<Array<NotesAiTurnSelection | null>>([]);
@@ -194,11 +241,17 @@ export const useNotesAiConversation = ({
       if (conversationIdRef.current) return conversationIdRef.current;
 
       // 刷新页面后优先复用上次的会话 —— 后端持久化了消息，不用重新问一遍。
-      const stored = readStoredConversationId(noteId);
+      const stored = readStoredConversation(noteId);
       if (stored) {
-        conversationIdRef.current = stored;
+        conversationIdRef.current = stored.id;
+        /*
+         * 这个会话建的时候挂没挂 MCP，按存下来的记录恢复 —— 后端只认建会话时
+         * 的快照，中途读开关不算数。不恢复的话提示里的上下文段与工具段会整段
+         * 消失（模型拿不到笔记 id，也被剥夺了工具引导，而后端工具其实是在的）。
+         */
+        mcpEnabledRef.current = stored.mcp;
         setHasConversation(true);
-        return stored;
+        return stored.id;
       }
 
       // 开关在建会话那一刻读一次 —— 后端只认建会话时挂的快照。
@@ -228,7 +281,8 @@ export const useNotesAiConversation = ({
         throw { code: 'create_failed', message: 'failed to create conversation' };
       }
       conversationIdRef.current = created.id;
-      writeStoredConversationId(noteId, created.id);
+      // 连「这个会话挂没挂 MCP」一起存 —— 复用它时才能按建会话时的样子恢复。
+      writeStoredConversation(noteId, { id: created.id, mcp: mcpEnabled });
       setHasConversation(true);
       return created.id;
     },
@@ -260,13 +314,13 @@ export const useNotesAiConversation = ({
           selection: pendingSelectionRef.current,
           ...(mcpEnabledRef.current
             ? {
-                context: noteContext ?? null,
+                context: noteContextRef.current ?? null,
                 tools: { toolNames: NOTES_MCP_TOOL_NAMES },
               }
             : {}),
         }),
     });
-  }, [ensureConversation, noteContext]);
+  }, [ensureConversation]);
 
   const session = useAiReply({ transport });
 
@@ -310,7 +364,7 @@ export const useNotesAiConversation = ({
     setCanRegenerate(false);
     setTurnSelectionsBoth([]);
     // 这条笔记有没有现成的会话 —— 决定了模型能不能换。
-    setHasConversation(Boolean(readStoredConversationId(noteId)));
+    setHasConversation(Boolean(readStoredConversation(noteId)?.id));
     sessionReset();
   }, [noteId, sessionReset, setTurnSelectionsBoth]);
 
@@ -336,14 +390,14 @@ export const useNotesAiConversation = ({
     let cancelled = false;
     setRestoringBoth(true);
     const restore = async (): Promise<void> => {
-      const stored = readStoredConversationId(noteId);
+      const stored = readStoredConversation(noteId);
       if (!stored) {
         if (!cancelled) setRestoringBoth(false);
         return;
       }
       try {
         const page = await ipcBridge.database.getConversationMessages.invoke({
-          conversation_id: stored,
+          conversation_id: stored.id,
           limit: 100,
         });
         if (cancelled) return;
@@ -372,7 +426,7 @@ export const useNotesAiConversation = ({
              * （旧格式），新会话的消息里有三段 —— 两种都要剥干净，
              * 否则内部提示会露到用户气泡里。
              */
-            const { question, selection } = parseNoteHints(message.content);
+            const { question, selection } = parseNoteSelectionHint(message.content);
             restoredSelections.push(selection ? { text: selection } : null);
             restored.push({ ...message, content: question });
           }
