@@ -5,8 +5,15 @@
  */
 
 import type { FileTreeSource } from '../core/ports';
-import type { FileSearchHit, FileTreeNode, FileTreeRoot } from '../core/types';
-import { applyDelta, withChildren, withError, type TreeSnapshot } from './treeModel';
+import type { FileSearchHit, FileTreeNode, FileTreeDelta, FileTreeRoot } from '../core/types';
+import {
+  applyDelta,
+  collectSubtreeRefs,
+  migrateSubtreeRefs,
+  withChildren,
+  withError,
+  type TreeSnapshot,
+} from './treeModel';
 
 export type TreeView<NodeRef> = {
   snapshot: TreeSnapshot<NodeRef>;
@@ -48,7 +55,8 @@ export const createTreeStore = <NodeRef>(
     connection: 'connected',
   };
   const listeners = new Set<() => void>();
-  const unsubscribes: Array<() => void> = [];
+  // 目录 → 解订函数。订阅随「展开」建立、随「折叠」解除，见 expand/collapse。
+  const watched = new Map<NodeRef, () => void>();
   const emit = () => listeners.forEach((l) => l());
   const setView = (next: Partial<TreeView<NodeRef>>) => {
     view = { ...view, ...next };
@@ -67,10 +75,82 @@ export const createTreeStore = <NodeRef>(
     }
   };
 
+  const handleDelta = (delta: FileTreeDelta<NodeRef>): void => {
+    if (delta.type === 'remove') {
+      // 级联清理：删掉一个目录时，它子树里已加载的记录与展开态都得一起清掉，
+      // 否则树里留下指向已不存在节点的悬空数据。
+      //
+      // applyDelta 负责 children 记录（快照状态）；这里补它管不到的两件事：
+      // view 状态里的展开态与选中态，以及已失效目录的订阅——目录都没了，
+      // 再订着只是泄漏。
+      const doomed = collectSubtreeRefs(view.snapshot, delta.ref);
+      const expanded = new Set(view.expanded);
+      doomed.forEach((ref) => {
+        expanded.delete(ref);
+        const stop = watched.get(ref);
+        if (stop) {
+          stop();
+          watched.delete(ref);
+        }
+      });
+      setView({
+        snapshot: applyDelta(view.snapshot, delta),
+        expanded,
+        // 选中项若在被删的子树里，它已经不存在了：选中态指向悬空 ref 会让
+        // 预览面板去读一个已删的文件。
+        selected: view.selected !== null && doomed.has(view.selected) ? null : view.selected,
+      });
+      return;
+    }
+    if (delta.type === 'rename') {
+      // 父目录没加载 → 这个节点当前不在可见的树里，整条增量无处可落
+      // （与 `add` 同一个契约）。这里必须**整条忽略**：只做身份迁移不做改名，
+      // 会留下「名字没改、身份变了」的半迁移状态。
+      if (!view.snapshot.children.has(delta.parent)) return;
+      // 改名的两件事要分两步：先改**名字**（节点在父目录的 children 列表里，
+      // 改完要按新名字重排），再改**身份**（ref 与子树的前缀）。
+      //
+      // 顺序不能反：applyDelta 是按旧 ref 在父的列表里找节点并改名的，
+      // 身份先迁走的话它就找不到那个节点了。
+      const renamed = applyDelta(view.snapshot, delta);
+      // 身份迁移需要宿主的规则：包内无法从 `name` 反推新 ref，也无法判断
+      // 哪些 ref 属于该子树（与 `reveal` 同一个约束）。
+      const rename = source.renameRef?.(delta.ref, delta.newRef);
+      if (!rename) {
+        // 宿主没给迁移规则：只改名，子树保持旧前缀（已知降级，见 FileTreeSource.renameRef）。
+        setView({ snapshot: renamed });
+        return;
+      }
+      const migrated = migrateSubtreeRefs(renamed, view.expanded, delta.ref, delta.newRef, rename);
+      // 目录订阅也跟着换身份：不换的话折叠时按旧 ref 找不到解订函数，
+      // 后端会一直订着一个已经不存在的目录。
+      const nextWatched = new Map<NodeRef, () => void>();
+      watched.forEach((stop, ref) => nextWatched.set(migrated.mapRef(ref), stop));
+      watched.clear();
+      nextWatched.forEach((stop, ref) => watched.set(ref, stop));
+      setView({
+        snapshot: migrated.snapshot,
+        expanded: migrated.expanded,
+        // 选中项若在改名的子树里，它的新身份也要跟上，否则选中态指向已不存在的节点。
+        selected: view.selected === null ? null : migrated.mapRef(view.selected),
+      });
+      return;
+    }
+    setView({ snapshot: applyDelta(view.snapshot, delta) });
+  };
+
   const expand = async (ref: NodeRef): Promise<void> => {
     const expanded = new Set(view.expanded);
     expanded.add(ref);
     setView({ expanded });
+    // 订阅这个目录（还没订阅过才订）。折叠时会退订。
+    if (source.watch && !watched.has(ref)) {
+      const stop = source.watch(ref, {
+        onDelta: (delta) => handleDelta(delta),
+        onStatus: (status) => setView({ connection: status }),
+      });
+      watched.set(ref, stop);
+    }
     // 已加载过的目录不再重复请求。
     if (view.snapshot.children.has(ref)) return;
     await loadChildren(ref);
@@ -111,24 +191,19 @@ export const createTreeStore = <NodeRef>(
         });
       }
       setView({ snapshot: { ...snapshot, roots: rootNodes } });
-      // 订阅放在快照写完之后：增量是相对当前快照算的，先订阅再写快照会把
-      // 这期间到达的增量算在旧快照上，白白丢掉。
-      if (source.watch) {
-        for (const root of roots) {
-          // 断线不清空树：只改状态，由 UI 提示「已断开，正在重连」。
-          const stop = source.watch(root.ref, {
-            onDelta: (delta) => setView({ snapshot: applyDelta(view.snapshot, delta) }),
-            onStatus: (status) => setView({ connection: status }),
-          });
-          unsubscribes.push(stop);
-        }
-      }
+      // 这里**不订阅**：订阅是「展开」的属性，由 expand 统一处理（根默认展开，
+      // 消费方在 init 之后就会对根调 expand，订阅随那一刻建立）。
     },
     expand,
     collapse(ref) {
       const expanded = new Set(view.expanded);
       expanded.delete(ref);
       setView({ expanded });
+      const stop = watched.get(ref);
+      if (stop) {
+        stop();
+        watched.delete(ref);
+      }
     },
     select(ref) {
       setView({ selected: ref });
@@ -155,7 +230,8 @@ export const createTreeStore = <NodeRef>(
       setView({ selected: ref });
     },
     dispose() {
-      unsubscribes.splice(0).forEach((stop) => stop());
+      watched.forEach((stop) => stop());
+      watched.clear();
     },
   };
 };

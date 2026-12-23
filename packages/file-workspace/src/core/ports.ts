@@ -35,13 +35,35 @@ export type FileTreeSource<NodeRef = unknown> = {
   /** 取某个目录的直接子节点。抛错时该目录显示错误占位，其余树不受影响。 */
   listChildren(ref: NodeRef): Promise<FileTreeNode<NodeRef>[]>;
   /**
-   * 订阅某个目录的增量推送，返回解订函数。
+   * 订阅**一个目录**的增量推送，返回解订函数。
+   *
+   * 包在目录**展开**时调用它、**折叠**时退订 —— 订阅集合因此等于「用户
+   * 正在看的目录」，而不是「整棵树」。宿主后端若按目录订阅（桌面就是
+   * `fs/subscribe { targets }`），这个形状能直接映射。
    *
    * `onStatus` 是连接级信号（见 {@link FileTreeWatchHandlers}）：宿主在连接
    * 断开时调用它，包内据此在树顶部显示「已断开，正在重连」，但**不清空已加载
    * 的树**——断线不是数据丢失。
    */
   watch?(ref: NodeRef, handlers: FileTreeWatchHandlers<NodeRef>): () => void;
+  /**
+   * 目录改名后的身份迁移规则：给定「改名的目录旧 ref」与「它的新 ref」，
+   * 返回一个「把任意 ref 换算成改名后的 ref」的函数。
+   *
+   * 契约：
+   * - 返回的函数作用在**该目录子树内**的 ref 上时，返回改名后的新身份；
+   * - 作用在子树外的 ref 上时，**必须原样返回**（不是新身份）；
+   * - `oldRef` 自身返回什么由包内决定（包的 rename 增量带 `newRef`，以它为准），
+   *   但返回 `newRef` 也不冲突。
+   *
+   * 「哪些 ref 属于该子树」由**宿主判定**，不由包内判：包内不认识 `NodeRef` 的
+   * 结构，用字符串前缀去猜（`startsWith`）对对象型 ref 会误伤整棵树。宿主最
+   * 清楚自己的身份规则（路径分段、项目 id + 相对路径，等等）。
+   *
+   * 不实现时目录改名只换节点名、**不迁移子树**：子树的展开态会失效（表现为
+   * 「改名后子目录都收起了」）。
+   */
+  renameRef?(oldRef: NodeRef, newRef: NodeRef): (ref: NodeRef) => NodeRef;
   /**
    * 把树定位到某个节点：返回该节点的**祖先链**（根在前，不含节点自身）。
    *

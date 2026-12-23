@@ -1,8 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelta, collectRefs, sortNodes, withChildren, withError, type TreeSnapshot } from './treeModel';
+import {
+  applyDelta,
+  collectRefs,
+  collectSubtreeRefs,
+  migrateSubtreeRefs,
+  sortNodes,
+  withChildren,
+  withError,
+  type TreeSnapshot,
+} from './treeModel';
 import type { FileTreeNode } from '../core/types';
 
 const empty: TreeSnapshot<string> = { roots: [], children: new Map(), errors: new Map(), modified: new Set() };
+
+/**
+ * 宿主侧的身份迁移规则：只换「位于该目录子树内」的 ref，其余原样返回。
+ *
+ * 「哪些 ref 属于子树」由宿主判定（包内不认识 NodeRef 的结构），所以这里
+ * 模拟的是宿主会写的实现，而不是包内的猜测。
+ */
+const hostRename =
+  (oldRef: string, newRef: string) =>
+  (ref: string): string => {
+    if (ref === oldRef) return newRef;
+    if (!ref.startsWith(`${oldRef}/`)) return ref;
+    return `${newRef}${ref.slice(oldRef.length)}`;
+  };
 
 describe('树的纯模型', () => {
   it('写入子节点后能读到', () => {
@@ -37,13 +60,24 @@ describe('树的纯模型', () => {
 
   it('增量重命名节点', () => {
     const base = withChildren(empty, 'a', [{ ref: 'a/b', name: 'b', kind: 'file' }]);
-    const snap = applyDelta(base, { type: 'rename', parent: 'a', ref: 'a/b', name: 'c' });
+    const snap = applyDelta(base, { type: 'rename', parent: 'a', ref: 'a/b', name: 'c', newRef: 'a/c' });
     expect(snap.children.get('a')?.[0].name).toBe('c');
   });
 
   it('父节点未加载时增量被忽略', () => {
-    const snap = applyDelta(empty, { type: 'remove', parent: 'a', ref: 'a/b' });
-    expect(snap.children.size).toBe(0);
+    // add / rename 需要父节点的 children 列表才落得下；父节点没加载时无处可落。
+    const added = applyDelta(empty, { type: 'add', parent: 'a', node: { ref: 'a/b', name: 'b', kind: 'file' } });
+    expect(added.children.size).toBe(0);
+    const renamed = applyDelta(empty, { type: 'rename', parent: 'a', ref: 'a/b', name: 'c', newRef: 'a/c' });
+    expect(renamed.children.size).toBe(0);
+  });
+
+  it('父节点未加载时 remove 仍清掉子树自己的记录', () => {
+    // 父节点没加载只说明「那个节点当前不在可见的树里」，不代表子树里已加载的
+    // 记录该留着——留着就是悬空引用。
+    let snapshot = withChildren(empty, 'a/b', [{ ref: 'a/b/c.ts', name: 'c.ts', kind: 'file' as const }]);
+    snapshot = applyDelta(snapshot, { type: 'remove', parent: 'a', ref: 'a/b' });
+    expect(snapshot.children.has('a/b')).toBe(false);
   });
 
   it('某个目录加载失败不影响其余目录', () => {
@@ -112,8 +146,67 @@ describe('rename 之后仍有序', () => {
       { ref: 'd/b', name: 'b', kind: 'file' as const },
       { ref: 'd/c', name: 'c', kind: 'file' as const },
     ]);
-    snapshot = applyDelta(snapshot, { type: 'rename', parent: 'd', ref: 'd/b', name: 'z' });
+    snapshot = applyDelta(snapshot, { type: 'rename', parent: 'd', ref: 'd/b', name: 'z', newRef: 'd/z' });
     expect(snapshot.children.get('d')?.map((n) => n.name)).toEqual(['c', 'z']);
+  });
+});
+
+describe('级联清理', () => {
+  it('remove 会清掉整棵子树', () => {
+    let snapshot = withChildren({ roots: [], children: new Map(), errors: new Map(), modified: new Set() }, 'd', [
+      { ref: 'd/sub', name: 'sub', kind: 'dir' as const },
+    ]);
+    snapshot = withChildren(snapshot, 'd/sub', [{ ref: 'd/sub/x.ts', name: 'x.ts', kind: 'file' as const }]);
+    const doomed = collectSubtreeRefs(snapshot, 'd/sub');
+    expect([...doomed].toSorted()).toEqual(['d/sub', 'd/sub/x.ts']);
+    const cleaned = applyDelta(snapshot, { type: 'remove', parent: 'd', ref: 'd/sub' });
+    expect(cleaned.children.has('d/sub')).toBe(false);
+    expect(cleaned.children.has('d/sub/x.ts')).toBe(false);
+    expect(cleaned.children.get('d')).toHaveLength(0);
+  });
+});
+
+describe('目录改名后的前缀迁移', () => {
+  it('子树的 children / expanded / modified 都换到新前缀', () => {
+    let snapshot = withChildren({ roots: [], children: new Map(), errors: new Map(), modified: new Set() }, 'd', [
+      { ref: 'd/old/sub', name: 'sub', kind: 'dir' as const },
+    ]);
+    snapshot = withChildren(snapshot, 'd/old/sub', [{ ref: 'd/old/sub/x.ts', name: 'x.ts', kind: 'file' as const }]);
+    // 与子树无关的条目：兄弟目录、以及同前缀但不同分支的节点都不该被误伤。
+    snapshot = withChildren(snapshot, 'd/other', [{ ref: 'd/other/y.ts', name: 'y.ts', kind: 'file' as const }]);
+    snapshot = withChildren(snapshot, 'd-old/z.ts', [{ ref: 'd-old/z.ts/w.ts', name: 'w.ts', kind: 'file' as const }]);
+
+    const migrated = migrateSubtreeRefs(
+      snapshot,
+      new Set(['d/old', 'd/old/sub', 'd/other', 'd']),
+      'd/old',
+      'd/new',
+      hostRename('d/old', 'd/new')
+    );
+
+    expect([...migrated.snapshot.children.keys()].toSorted()).toEqual(['d', 'd-old/z.ts', 'd/new/sub', 'd/other']);
+    expect(migrated.snapshot.children.get('d/new/sub')).toHaveLength(1);
+    expect([...migrated.expanded].toSorted()).toEqual(['d', 'd/new', 'd/new/sub', 'd/other']);
+    // 节点对象上的 ref 也要换：不然 UI 渲染出的 key 还是旧身份，与 children map 对不上。
+    expect(migrated.snapshot.children.get('d')?.map((n) => n.ref)).toEqual(['d/new/sub']);
+    expect(migrated.snapshot.children.get('d/new/sub')?.map((n) => n.ref)).toEqual(['d/new/sub/x.ts']);
+  });
+
+  it('子树里的 modified 标记跟着换前缀', () => {
+    const snapshot = applyDelta(withChildren(empty, 'd/old', []), {
+      type: 'modified',
+      parent: 'd/old',
+      ref: 'd/old/a.ts',
+    });
+    const migrated = migrateSubtreeRefs(snapshot, new Set(), 'd/old', 'd/new', hostRename('d/old', 'd/new'));
+    expect([...migrated.snapshot.modified]).toEqual(['d/new/a.ts']);
+  });
+
+  it('mapRef 给快照之外的状态（选中项）用', () => {
+    const snapshot = withChildren(empty, 'd/old', [{ ref: 'd/old/a.ts', name: 'a.ts', kind: 'file' as const }]);
+    const migrated = migrateSubtreeRefs(snapshot, new Set(), 'd/old', 'd/new', hostRename('d/old', 'd/new'));
+    expect(migrated.mapRef('d/old/a.ts')).toBe('d/new/a.ts');
+    expect(migrated.mapRef('d/other.ts')).toBe('d/other.ts');
   });
 });
 

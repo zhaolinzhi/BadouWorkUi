@@ -64,7 +64,14 @@ export type FileTreeRoot<NodeRef> = {
 export type FileTreeDelta<NodeRef> =
   | { type: 'add'; parent: NodeRef; node: FileTreeNode<NodeRef> }
   | { type: 'remove'; parent: NodeRef; ref: NodeRef }
-  | { type: 'rename'; parent: NodeRef; ref: NodeRef; name: string }
+  | {
+      type: 'rename';
+      parent: NodeRef;
+      ref: NodeRef;
+      name: string;
+      /** 改名后的新身份。宿主按自己的规则算出（旧 ref + 新名）。 */
+      newRef: NodeRef;
+    }
   /** 内容变更（不新增/删除节点）。包内只标记「这个节点变了」，不解释其含义。 */
   | { type: 'modified'; parent: NodeRef; ref: NodeRef };
 

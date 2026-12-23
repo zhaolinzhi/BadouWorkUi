@@ -16,6 +16,19 @@ const ROOTS_BAD = [
   { ref: 'bad', name: '' },
 ];
 
+/**
+ * 宿主侧的身份迁移规则：只换「位于该目录子树内」的 ref，其余原样返回。
+ *
+ * 哪些 ref 属于子树由宿主判定——包内不认识 NodeRef 的结构，只能透传。
+ */
+const hostRename =
+  (oldRef: string, newRef: string) =>
+  (ref: string): string => {
+    if (ref === oldRef) return newRef;
+    if (!ref.startsWith(`${oldRef}/`)) return ref;
+    return `${newRef}${ref.slice(oldRef.length)}`;
+  };
+
 describe('树状态', () => {
   it('初始化时载入根节点与子节点', async () => {
     const store = createTreeStore(createMemorySource({ tree }), ROOT_OPTIONS);
@@ -97,6 +110,8 @@ describe('树状态', () => {
     const source = createMemoryDeltaSource({ tree });
     const store = createTreeStore(source, ROOT_OPTIONS);
     await store.init(ROOTS);
+    // 展开一个目录才会建立订阅（新的 watch 语义：订阅随展开建立）。
+    await store.expand('');
     source.setStatus('disconnected');
     const view = store.getView();
     expect(view.connection).toBe('disconnected');
@@ -131,6 +146,212 @@ describe('树状态', () => {
     const after = store.getView();
     expect(after).not.toBe(before);
     expect(store.getView()).toBe(after);
+  });
+});
+
+describe('按目录订阅', () => {
+  it('展开目录时订阅它，折叠时退订', async () => {
+    const watch = vi.fn(() => () => {});
+    const source = {
+      listChildren: async (ref: string) => (ref === '' ? [{ ref: 'sub', name: 'sub', kind: 'dir' as const }] : []),
+      reveal: async () => [],
+      watch,
+    };
+    const store = createTreeStore(source, ROOT_OPTIONS);
+    await store.init(ROOTS);
+    expect(watch).not.toHaveBeenCalled();
+    await store.expand('sub');
+    expect(watch).toHaveBeenCalledWith('sub', expect.anything());
+  });
+
+  it('折叠目录时退订', async () => {
+    const stop = vi.fn(() => {});
+    const watch = vi.fn(() => stop);
+    const source = {
+      listChildren: async (ref: string) => (ref === '' ? [{ ref: 'sub', name: 'sub', kind: 'dir' as const }] : []),
+      reveal: async () => [],
+      watch,
+    };
+    const store = createTreeStore(source, ROOT_OPTIONS);
+    await store.init(ROOTS);
+    await store.expand('sub');
+    store.collapse('sub');
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('同一个目录展开两次只订阅一次', async () => {
+    const watch = vi.fn(() => () => {});
+    const source = {
+      listChildren: async (ref: string) => (ref === '' ? [{ ref: 'sub', name: 'sub', kind: 'dir' as const }] : []),
+      reveal: async () => [],
+      watch,
+    };
+    const store = createTreeStore(source, ROOT_OPTIONS);
+    await store.init(ROOTS);
+    await store.expand('sub');
+    await store.expand('sub');
+    expect(watch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('remove 的级联清理', () => {
+  it('父节点收到 remove 后，子树的已加载 children、展开态与订阅一起清掉', async () => {
+    const source = createMemoryDeltaSource({
+      tree: {
+        a: { kind: 'dir' },
+        'a/b': { kind: 'dir' },
+        'a/b/c.ts': { kind: 'file' },
+        'keep.md': { kind: 'file' },
+      },
+    });
+    const store = createTreeStore(source, ROOT_OPTIONS);
+    await store.init(ROOTS);
+    await store.expand('a');
+    await store.expand('a/b');
+    expect(store.getView().snapshot.children.get('a/b')).toHaveLength(1);
+    expect(store.getView().expanded.has('a/b')).toBe(true);
+
+    source.push({ type: 'remove', parent: 'a', ref: 'a/b' });
+    const view = store.getView();
+    expect(view.snapshot.children.has('a/b')).toBe(false);
+    expect(view.snapshot.children.has('a/b/c.ts')).toBe(false);
+    expect(view.snapshot.children.get('a')).toHaveLength(0);
+    // 展开态也是 view 状态的一部分：子树没了，展开记录不能残留。
+    expect(view.expanded.has('a/b')).toBe(false);
+    expect(view.expanded.has('a')).toBe(true);
+  });
+
+  it('被删节点正被选中时，选中态清空', async () => {
+    const source = createMemoryDeltaSource({
+      tree: { a: { kind: 'dir' }, 'a/b.ts': { kind: 'file' } },
+    });
+    const store = createTreeStore(source, ROOT_OPTIONS);
+    await store.init(ROOTS);
+    await store.expand('a');
+    store.select('a/b.ts');
+
+    source.push({ type: 'remove', parent: 'a', ref: 'a/b.ts' });
+    // 选中态指向已删文件的话，预览面板会去读一个不存在的文件。
+    expect(store.getView().selected).toBeNull();
+  });
+});
+
+describe('rename 的前缀迁移', () => {
+  it('目录改名后，子树 children 键与展开态迁到新前缀', async () => {
+    const base = createMemoryDeltaSource({
+      tree: {
+        'old/sub': { kind: 'dir' },
+        'old/sub/x.ts': { kind: 'file' },
+      },
+    });
+    const source = { ...base, renameRef: hostRename };
+    const store = createTreeStore(source, { roots: [{ ref: 'old', name: '' }] });
+    await store.init([{ ref: 'old', name: '' }]);
+    await store.expand('old/sub');
+    expect(store.getView().snapshot.children.get('old/sub')).toHaveLength(1);
+    expect(store.getView().expanded.has('old/sub')).toBe(true);
+
+    source.push({ type: 'rename', parent: 'old', ref: 'old/sub', name: 'renamed', newRef: 'old/renamed' });
+    const view = store.getView();
+    expect(view.snapshot.children.has('old/sub')).toBe(false);
+    expect(view.snapshot.children.has('old/renamed')).toBe(true);
+    expect(view.snapshot.children.get('old/renamed')).toHaveLength(1);
+    expect(view.expanded.has('old/sub')).toBe(false);
+    expect(view.expanded.has('old/renamed')).toBe(true);
+  });
+
+  it('改名同时更新名字与身份', async () => {
+    const source = {
+      ...createMemoryDeltaSource({ tree: { 'old/sub': { kind: 'dir' } } }),
+      renameRef: hostRename,
+    };
+    const store = createTreeStore(source, { roots: [{ ref: 'old', name: '' }] });
+    await store.init([{ ref: 'old', name: '' }]);
+    // 订阅是按目录建立的：得先展开父目录，增量才送得到。
+    await store.expand('old');
+
+    source.push({ type: 'rename', parent: 'old', ref: 'old/sub', name: 'renamed', newRef: 'old/renamed' });
+    const view = store.getView();
+    // 名字与身份是两件事：名字走 applyDelta（并按新名重排），身份走迁移。
+    expect(view.snapshot.children.get('old')?.[0]?.name).toBe('renamed');
+    expect(view.snapshot.children.get('old')?.[0]?.ref).toBe('old/renamed');
+  });
+
+  it('改名的目录若正被订阅，订阅身份跟着迁移', async () => {
+    const stop = vi.fn(() => {});
+    const base = createMemoryDeltaSource({ tree: { 'old/sub': { kind: 'dir' } } });
+    const source = {
+      ...base,
+      renameRef: hostRename,
+      // 包一层：既保留 fake 的注册逻辑（增量要送得到），又记录解订被调用。
+      watch: (ref: string, handlers: Parameters<typeof base.watch>[1]) => {
+        const realStop = base.watch(ref, handlers);
+        return () => {
+          stop();
+          realStop();
+        };
+      },
+    };
+    const store = createTreeStore(source, { roots: [{ ref: 'old', name: '' }] });
+    await store.init([{ ref: 'old', name: '' }]);
+    await store.expand('old/sub');
+
+    source.push({ type: 'rename', parent: 'old', ref: 'old/sub', name: 'renamed', newRef: 'old/renamed' });
+    // 折叠时按新身份找解订函数：找不到的话后端会一直订着已不存在的目录。
+    store.collapse('old/renamed');
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('选中项在改名的子树里时，选中身份跟着迁移', async () => {
+    const source = {
+      ...createMemoryDeltaSource({ tree: { 'old/sub': { kind: 'dir' }, 'old/sub/x.ts': { kind: 'file' } } }),
+      renameRef: hostRename,
+    };
+    const store = createTreeStore(source, { roots: [{ ref: 'old', name: '' }] });
+    await store.init([{ ref: 'old', name: '' }]);
+    await store.expand('old/sub');
+    store.select('old/sub/x.ts');
+
+    source.push({ type: 'rename', parent: 'old', ref: 'old/sub', name: 'renamed', newRef: 'old/renamed' });
+    expect(store.getView().selected).toBe('old/renamed/x.ts');
+  });
+
+  it('宿主没提供 renameRef 时退化为只改名，不迁移前缀', async () => {
+    const source = createMemoryDeltaSource({
+      tree: {
+        'old/sub': { kind: 'dir' },
+        'old/sub/x.ts': { kind: 'file' },
+      },
+    });
+    const store = createTreeStore(source, { roots: [{ ref: 'old', name: '' }] });
+    await store.init([{ ref: 'old', name: '' }]);
+    await store.expand('old/sub');
+
+    source.push({ type: 'rename', parent: 'old', ref: 'old/sub', name: 'renamed', newRef: 'old/renamed' });
+    const view = store.getView();
+    // 节点名换了，身份与子树键保持原样（宿主没给迁移规则的已知降级）。
+    expect(view.snapshot.children.get('old')?.[0]?.name).toBe('renamed');
+    expect(view.snapshot.children.has('old/sub')).toBe(true);
+    expect(view.expanded.has('old/sub')).toBe(true);
+  });
+
+  it('父目录未加载时整条 rename 增量被忽略，不留半迁移状态', async () => {
+    const source = {
+      ...createMemoryDeltaSource({ tree: { 'old/mid': { kind: 'dir' }, 'old/mid/sub': { kind: 'dir' } } }),
+      renameRef: hostRename,
+    };
+    const store = createTreeStore(source, { roots: [{ ref: 'old', name: '' }] });
+    await store.init([{ ref: 'old', name: '' }]);
+    // 直接展开孙目录：它的 children 加载了，但父目录 'old/mid' 没加载过。
+    await store.expand('old/mid/sub');
+    expect(store.getView().snapshot.children.has('old/mid/sub')).toBe(true);
+
+    source.push({ type: 'rename', parent: 'old/mid', ref: 'old/mid/sub', name: 'renamed', newRef: 'old/mid/renamed' });
+    const view = store.getView();
+    // 名字与身份要么都变、要么都不变：只迁身份不改名会让树里出现
+    // 「名字是旧的、身份是新的」的节点。
+    expect(view.snapshot.children.has('old/mid/sub')).toBe(true);
+    expect(view.snapshot.children.has('old/mid/renamed')).toBe(false);
   });
 });
 

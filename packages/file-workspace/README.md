@@ -164,19 +164,41 @@ const preview: FilePreviewAdapter<string> = {
 type FileTreeSource<NodeRef = unknown> = {
   /** 取某个目录的直接子节点。抛错时该目录显示错误占位，其余树不受影响。 */
   listChildren(ref: NodeRef): Promise<FileTreeNode<NodeRef>[]>;
-  /** 订阅某个目录的增量推送，返回解订函数。不实现则树退化为「手动刷新」。 */
+  /** 订阅**一个目录**的增量推送，返回解订函数。不实现则树退化为「手动刷新」。 */
   watch?(ref: NodeRef, handlers: FileTreeWatchHandlers<NodeRef>): () => void;
   /** 返回某节点的祖先链（根在前，不含节点自身）。包内据此展开目录并选中目标。 */
   reveal(ref: NodeRef): Promise<NodeRef[]>;
   /** 按文件名搜索。不实现则包内不渲染搜索框。 */
   search?(query: string, roots: NodeRef[]): Promise<FileSearchHit<NodeRef>[]>;
+  /** 目录改名后的后代身份迁移规则。不实现时改名只换节点名、不迁移子树身份。 */
+  renameRef?(oldRef: NodeRef, newRef: NodeRef): (ref: NodeRef) => NodeRef;
 };
 ```
 
 - `listChildren` **必选**。
-- `watch` / `search` **可选**：不实现 `watch` 时树不再接收增量推送；不实现 `search` 时树上方**不渲染搜索框**（`FileWorkspace` 会据此决定是否渲染 `FileTreeSearch`）。
+- `watch` / `search` / `renameRef` **可选**：不实现 `watch` 时树不再接收增量推送；不实现 `search` 时树上方**不渲染搜索框**（`FileWorkspace` 会据此决定是否渲染 `FileTreeSearch`）；不实现 `renameRef` 时目录改名不会迁移子树的已加载数据与展开态。
 - `reveal` **必选**：包内不认识 `NodeRef`，无法自己推断层级，必须由宿主给出祖先链。
 - `NodeRef` 对包内是不透明的身份标识，包只透传、不解释其结构。
+
+**`watch` 是按目录订阅的**：包在目录**展开**时调它、**折叠**时退订，订阅集合等于「用户展开着的目录」而不是整棵树。宿主后端若按目录订阅（桌面就是 `fs/subscribe { targets }`），这个形状能直接映射。`init` 本身**不建立任何订阅**——订阅只随展开发生。
+
+（与桌面 `explorerStore` 的一处差异：桌面折叠一个目录时会把**它子目录**的订阅也一并撤掉，因为那些目录已不可见。本包只退订被折叠的那一个，子目录的订阅保留到它自己被折叠为止——数据因此始终是新的，代价是后端会继续推送隐藏目录的增量。）
+
+**增量的两条语义**（包内已经处理好，宿主照实推即可）：
+
+- `remove` 会**级联清理整棵子树**：子树里已加载的 `children` 记录、展开态、选中态、以及那个目录的订阅一起清掉，不会留下悬空数据。
+- `rename` 增量**必须带 `newRef`**（改名后的新身份，由宿主按「旧 ref + 新名」算出）：包内无法从 `name` 反推新 ref。带了 `newRef` 且实现了 `renameRef` 时，包会把子树的旧身份整体迁到新身份（`children` 键与节点对象上的 `ref`、展开态、选中态、`modified` 标记、目录订阅），表现为「子目录仍然展开着」；不实现 `renameRef` 就只换节点名，子目录看起来像收起了。
+
+**`renameRef` 的契约**：返回的函数作用在**该目录子树内**的 ref 上时返回改名后的新身份，作用在子树外的 ref 上时**必须原样返回**。「哪些 ref 属于子树」由宿主判定——包内不认识 `NodeRef` 的结构，用字符串前缀去猜对对象型 ref 会误伤整棵树。照契约实现的宿主函数可以很朴素：
+
+```ts
+// 路径型 ref 的典型实现
+renameRef: (oldRef, newRef) => (ref) => {
+  if (ref === oldRef) return newRef;
+  if (!ref.startsWith(`${oldRef}/`)) return ref; // 子树外：原样返回
+  return `${newRef}${ref.slice(oldRef.length)}`;
+};
+```
 
 ### `FilePreviewAdapter`：文件怎么读怎么存
 
@@ -313,7 +335,7 @@ setSeq((s) => s + 1);
 | 类型 | 说明 |
 | --- | --- |
 | `FileTreeNode<NodeRef>` | `{ ref, name, kind: 'dir' \| 'file', childrenLoaded? }` |
-| `FileTreeDelta<NodeRef>` | `{ type: 'add', parent, node }` / `{ type: 'remove', parent, ref }` / `{ type: 'rename', parent, ref, name }` |
+| `FileTreeDelta<NodeRef>` | `{ type: 'add', parent, node }` / `{ type: 'remove', parent, ref }` / `{ type: 'rename', parent, ref, name, newRef }` / `{ type: 'modified', parent, ref }` |
 | `FileSearchHit<NodeRef>` | `{ ref, name, detail? }` |
 | `PreviewContentType` | `markdown` / `diff` / `code` / `html` / `pdf` / `ppt` / `word` / `excel` / `image` / `csv` / `unsupported` / `url` / `browser` |
 | `PreviewMetadata` | `title` / `fileName` / `language` / `oversized` / `sizeBytes` / `thresholdBytes` / `lastModified` / `targetLine` / `targetColumn` / `missingFile` |
@@ -392,3 +414,4 @@ import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace
 4. **`source` / `preview` / `viewers` 必须是稳定引用**。父组件每次渲染都新建对象的话，内部 store 会被重建，已展开的目录会收起、已打开的 tab 会消失。用 `useMemo` / `useRef` 持有它们。**这是当前实现的已知限制，尚未解决。**
 5. **已经打开过的文件再次被选中时不会重新读取**。同一个 `fileRef` 再次成为活动文件时只聚焦已有 tab，不重读磁盘内容；需要刷新请关掉该 tab 再重新打开（`FilePreviewPanel` 的 `openSeq` 会让面板重新读取）。
 6. **大文件（超过 30 000 字符）会关闭语法高亮**，内容本身不会被截断。
+7. **目录改名后的身份迁移依赖宿主实现 `renameRef`**。不实现时改名只换节点名，子树的展开态会失效（表现为「改名后子目录都收起了」）。包内**不猜**哪些 ref 属于该子树——`NodeRef` 对包内是不透明的，用字符串前缀去判对对象型 ref 会误伤整棵树。

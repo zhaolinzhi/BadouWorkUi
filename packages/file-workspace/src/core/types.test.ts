@@ -35,7 +35,7 @@ describe('公共类型', () => {
     const deltas: FileTreeDelta<string>[] = [
       { type: 'add', parent: 'a', node: { ref: 'a/b', name: 'b', kind: 'file' } },
       { type: 'remove', parent: 'a', ref: 'a/b' },
-      { type: 'rename', parent: 'a', ref: 'a/b', name: 'c' },
+      { type: 'rename', parent: 'a', ref: 'a/b', name: 'c', newRef: 'a/c' },
     ];
     expect(deltas.map((d) => d.type)).toEqual(['add', 'remove', 'rename']);
   });

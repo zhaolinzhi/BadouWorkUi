@@ -54,6 +54,9 @@ describe('文件树', () => {
     const source = createMemoryDeltaSource({ tree });
     render(<FileTree source={source} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    // 展开目录建立订阅后断线（新的 watch 语义：订阅随展开建立）。
+    fireEvent.click(screen.getByText('src'));
+    await waitFor(() => expect(screen.getByText('index.ts')).toBeTruthy());
     source.setStatus('disconnected');
     await waitFor(() => expect(screen.getByTestId('tree-connection-banner')).toBeTruthy());
     expect(screen.getByText('README.md')).toBeTruthy();
