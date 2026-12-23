@@ -14,7 +14,7 @@ export type MemoryTree = {
    * `content` 目前**无人消费**——树数据源只关心结构。它是给预览侧的
    * `FilePreviewAdapter` fake 预留的位置，别误以为传了 content 就能预览。
    */
-  [path: string]: { kind: 'dir' | 'file'; content?: string };
+  [path: string]: { kind: 'dir' | 'file'; content?: string; excluded?: boolean };
 };
 
 export type MemorySourceOptions = {
@@ -56,7 +56,14 @@ export const createMemorySource = (options: MemorySourceOptions): FileTreeSource
     return [...names].toSorted().map((name) => {
       const childPath = `${prefix}${name}`;
       const isDir = tree[childPath]?.kind === 'dir' || Object.keys(tree).some((k) => k.startsWith(`${childPath}/`));
-      return { ref: childPath, name, kind: isDir ? 'dir' : 'file', childrenLoaded: true };
+      // 把夹具声明的 `excluded` 原样带出来，好让消费方测试这条透传路径。
+      return {
+        ref: childPath,
+        name,
+        kind: isDir ? 'dir' : 'file',
+        childrenLoaded: true,
+        ...(tree[childPath]?.excluded === undefined ? {} : { excluded: tree[childPath]?.excluded }),
+      };
     });
   };
 

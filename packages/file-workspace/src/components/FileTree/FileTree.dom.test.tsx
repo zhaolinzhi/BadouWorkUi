@@ -30,6 +30,16 @@ describe('文件树', () => {
     );
   });
 
+  it('数据源标了 excluded 的节点，onSelect 收到的 node 上带着这个标记', async () => {
+    // 包不认识「排除」是什么，只保证原样透传 —— 宿主的置灰/过滤靠这个标记。
+    const onSelect = vi.fn();
+    const source = createMemorySource({ tree: { '.env': { kind: 'file', excluded: true } } });
+    render(<FileTree source={source} roots={ROOTS} onSelect={onSelect} />);
+    await waitFor(() => expect(screen.getByText('.env')).toBeTruthy());
+    fireEvent.click(screen.getByText('.env'));
+    expect(onSelect.mock.calls[0]?.[1]).toMatchObject({ ref: '.env', excluded: true });
+  });
+
   it('目录加载失败时该节点显示错误占位，其余照常', async () => {
     const source = createMemorySource({ tree, failPaths: ['src'] });
     render(<FileTree source={source} roots={ROOTS} />);

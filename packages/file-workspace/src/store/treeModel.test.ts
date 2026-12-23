@@ -105,3 +105,35 @@ describe('modified 增量', () => {
     expect(snapshot.children.size).toBe(0);
   });
 });
+
+describe('rename 之后仍有序', () => {
+  it('改名后按新名称重排', () => {
+    let snapshot = withChildren({ roots: [], children: new Map(), errors: new Map(), modified: new Set() }, 'd', [
+      { ref: 'd/b', name: 'b', kind: 'file' as const },
+      { ref: 'd/c', name: 'c', kind: 'file' as const },
+    ]);
+    snapshot = applyDelta(snapshot, { type: 'rename', parent: 'd', ref: 'd/b', name: 'z' });
+    expect(snapshot.children.get('d')?.map((n) => n.name)).toEqual(['c', 'z']);
+  });
+});
+
+describe('modified 的生命周期', () => {
+  it('withChildren 与 withError 都不清除 modified', () => {
+    // 语义是「只增不减」：清除是宿主的消费协议，包不提供入口。
+    // 这条断言同时锁住注释与实现一致 —— 谁在 withChildren 里加一句
+    // modified.delete(ref)，这里会红。
+    const marked = applyDelta(
+      { roots: [], children: new Map(), errors: new Map(), modified: new Set() },
+      {
+        type: 'modified',
+        parent: 'd',
+        ref: 'd/a.ts',
+      }
+    );
+    expect([...marked.modified]).toEqual(['d/a.ts']);
+    const reloaded = withChildren(marked, 'd', [{ ref: 'd/a.ts', name: 'a.ts', kind: 'file' as const }]);
+    expect([...reloaded.modified]).toEqual(['d/a.ts']);
+    const failed = withError(reloaded, 'd', 'EACCES');
+    expect([...failed.modified]).toEqual(['d/a.ts']);
+  });
+});
