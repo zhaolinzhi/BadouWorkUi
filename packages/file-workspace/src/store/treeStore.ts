@@ -75,6 +75,33 @@ export const createTreeStore = <NodeRef>(
     }
   };
 
+  /**
+   * 订阅一个目录。已订阅则不重复订阅。
+   *
+   * 抽成函数而不是散在两处：改名后要**按新身份重新订阅**，那一步必须用与
+   * 首次订阅完全相同的 handler 形状，否则两条订阅的回调行为会分叉。
+   *
+   * **不变量**：`watched` 的键恒等于「当前展开着的目录」——`subscribe` 只在
+   * `expand` 里调，`unsubscribe` 只在 `collapse` / remove 的级联清理里调。
+   * 所以「折叠着的目录不会被重新订阅」是结构性保证，不靠额外的判断。
+   */
+  const subscribe = (ref: NodeRef): void => {
+    if (!source.watch || watched.has(ref)) return;
+    const stop = source.watch(ref, {
+      onDelta: (delta) => handleDelta(delta),
+      onStatus: (status) => setView({ connection: status }),
+    });
+    watched.set(ref, stop);
+  };
+
+  /** 退订一个目录。没订过则什么都不做。 */
+  const unsubscribe = (ref: NodeRef): void => {
+    const stop = watched.get(ref);
+    if (!stop) return;
+    stop();
+    watched.delete(ref);
+  };
+
   const handleDelta = (delta: FileTreeDelta<NodeRef>): void => {
     if (delta.type === 'remove') {
       // 级联清理：删掉一个目录时，它子树里已加载的记录与展开态都得一起清掉，
@@ -87,11 +114,7 @@ export const createTreeStore = <NodeRef>(
       const expanded = new Set(view.expanded);
       doomed.forEach((ref) => {
         expanded.delete(ref);
-        const stop = watched.get(ref);
-        if (stop) {
-          stop();
-          watched.delete(ref);
-        }
+        unsubscribe(ref);
       });
       setView({
         snapshot: applyDelta(view.snapshot, delta),
@@ -106,7 +129,12 @@ export const createTreeStore = <NodeRef>(
       // 父目录没加载 → 这个节点当前不在可见的树里，整条增量无处可落
       // （与 `add` 同一个契约）。这里必须**整条忽略**：只做身份迁移不做改名，
       // 会留下「名字没改、身份变了」的半迁移状态。
-      if (!view.snapshot.children.has(delta.parent)) return;
+      const siblings = view.snapshot.children.get(delta.parent);
+      if (!siblings) return;
+      // 父目录已加载 ≠ 节点在父的列表里。列表里没有该节点时改名无处可落，
+      // 却仍做身份迁移就会留下一条没人引用的孤儿记录（旧键的数据在视图里
+      // 消失、新键下没有任何节点指向它）。
+      if (!siblings.some((node) => node.ref === delta.ref)) return;
       // 改名的两件事要分两步：先改**名字**（节点在父目录的 children 列表里，
       // 改完要按新名字重排），再改**身份**（ref 与子树的前缀）。
       //
@@ -122,18 +150,26 @@ export const createTreeStore = <NodeRef>(
         return;
       }
       const migrated = migrateSubtreeRefs(renamed, view.expanded, delta.ref, delta.newRef, rename);
-      // 目录订阅也跟着换身份：不换的话折叠时按旧 ref 找不到解订函数，
-      // 后端会一直订着一个已经不存在的目录。
-      const nextWatched = new Map<NodeRef, () => void>();
-      watched.forEach((stop, ref) => nextWatched.set(migrated.mapRef(ref), stop));
-      watched.clear();
-      nextWatched.forEach((stop, ref) => watched.set(ref, stop));
+      // 目录订阅要**真正切到新身份**：只把本地表的键换掉是不够的——
+      // 按路径订阅的后端（桌面就是 `fs/subscribe { targets }`）在目录改名后
+      // 旧路径的订阅已经失效，不重新订阅的话改名后的子树收不到增量，树会陈旧。
+      //
+      // 子树内每个已订阅目录都要「退订旧的 + 按新 ref 重新订阅」。折叠着的
+      // 目录本来就没订阅，不该因为改名被订上——重订的范围由展开态决定。
+      const resubcribe: NodeRef[] = [];
+      watched.forEach((_stop, ref) => {
+        const next = migrated.mapRef(ref);
+        if (next === ref) return; // 不在改名的子树里，订阅不动
+        unsubscribe(ref);
+        resubcribe.push(next);
+      });
       setView({
         snapshot: migrated.snapshot,
         expanded: migrated.expanded,
         // 选中项若在改名的子树里，它的新身份也要跟上，否则选中态指向已不存在的节点。
         selected: view.selected === null ? null : migrated.mapRef(view.selected),
       });
+      resubcribe.forEach((ref) => subscribe(ref));
       return;
     }
     setView({ snapshot: applyDelta(view.snapshot, delta) });
@@ -144,13 +180,13 @@ export const createTreeStore = <NodeRef>(
     expanded.add(ref);
     setView({ expanded });
     // 订阅这个目录（还没订阅过才订）。折叠时会退订。
-    if (source.watch && !watched.has(ref)) {
-      const stop = source.watch(ref, {
-        onDelta: (delta) => handleDelta(delta),
-        onStatus: (status) => setView({ connection: status }),
-      });
-      watched.set(ref, stop);
-    }
+    //
+    // 顺序：**先订阅、后加载**。反过来（先加载、后订阅）会漏掉「加载请求发出
+    // 之后、订阅建立之前」这段窗口里的增量——那段增量既不在 listChildren 的
+    // 结果里（结果早于它），也没被订阅送过来。先订阅则这段窗口里的增量会
+    // 被收到并应用（此时父目录 children 未加载，`applyDelta` 的 add/rename
+    // 分支会忽略它们，remove 分支仍会清理子树）——不会丢数据。
+    subscribe(ref);
     // 已加载过的目录不再重复请求。
     if (view.snapshot.children.has(ref)) return;
     await loadChildren(ref);
@@ -199,11 +235,7 @@ export const createTreeStore = <NodeRef>(
       const expanded = new Set(view.expanded);
       expanded.delete(ref);
       setView({ expanded });
-      const stop = watched.get(ref);
-      if (stop) {
-        stop();
-        watched.delete(ref);
-      }
+      unsubscribe(ref);
     },
     select(ref) {
       setView({ selected: ref });

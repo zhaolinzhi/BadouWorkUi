@@ -277,17 +277,19 @@ describe('rename 的前缀迁移', () => {
     expect(view.snapshot.children.get('old')?.[0]?.ref).toBe('old/renamed');
   });
 
-  it('改名的目录若正被订阅，订阅身份跟着迁移', async () => {
-    const stop = vi.fn(() => {});
+  it('改名的目录若正被订阅，旧目标退订并按新身份重新订阅', async () => {
+    const stopped: string[] = [];
+    const subscribed: string[] = [];
     const base = createMemoryDeltaSource({ tree: { 'old/sub': { kind: 'dir' } } });
     const source = {
       ...base,
       renameRef: hostRename,
-      // 包一层：既保留 fake 的注册逻辑（增量要送得到），又记录解订被调用。
+      // 包一层：既保留 fake 的注册逻辑（增量要送得到），又记录订阅与退订。
       watch: (ref: string, handlers: Parameters<typeof base.watch>[1]) => {
+        subscribed.push(ref);
         const realStop = base.watch(ref, handlers);
         return () => {
-          stop();
+          stopped.push(ref);
           realStop();
         };
       },
@@ -295,11 +297,37 @@ describe('rename 的前缀迁移', () => {
     const store = createTreeStore(source, { roots: [{ ref: 'old', name: '' }] });
     await store.init([{ ref: 'old', name: '' }]);
     await store.expand('old/sub');
+    expect(subscribed).toContain('old/sub');
 
     source.push({ type: 'rename', parent: 'old', ref: 'old/sub', name: 'renamed', newRef: 'old/renamed' });
-    // 折叠时按新身份找解订函数：找不到的话后端会一直订着已不存在的目录。
-    store.collapse('old/renamed');
-    expect(stop).toHaveBeenCalledTimes(1);
+    // 旧目标必须退订：按路径订阅的后端，旧路径的订阅在改名后已经失效。
+    expect(stopped).toContain('old/sub');
+    // 新身份必须重新订阅：否则改名后的目录子树收不到增量，树会陈旧。
+    expect(subscribed).toContain('old/renamed');
+  });
+
+  it('改名的子树里已折叠的目录不被重新订阅', async () => {
+    const subscribed: string[] = [];
+    const base = createMemoryDeltaSource({ tree: { 'old/sub': { kind: 'dir' }, 'old/sub/deep': { kind: 'dir' } } });
+    const source = {
+      ...base,
+      renameRef: hostRename,
+      watch: (ref: string, handlers: Parameters<typeof base.watch>[1]) => {
+        subscribed.push(ref);
+        return base.watch(ref, handlers);
+      },
+    };
+    const store = createTreeStore(source, { roots: [{ ref: 'old', name: '' }] });
+    await store.init([{ ref: 'old', name: '' }]);
+    await store.expand('old/sub');
+    await store.expand('old/sub/deep');
+    store.collapse('old/sub/deep');
+    subscribed.length = 0;
+
+    source.push({ type: 'rename', parent: 'old', ref: 'old/sub', name: 'renamed', newRef: 'old/renamed' });
+    // 折叠着的目录本来就没订阅，不该因为改名被订上。
+    expect(subscribed).not.toContain('old/renamed/deep');
+    expect(subscribed).toContain('old/renamed');
   });
 
   it('选中项在改名的子树里时，选中身份跟着迁移', async () => {
@@ -352,6 +380,33 @@ describe('rename 的前缀迁移', () => {
     // 「名字是旧的、身份是新的」的节点。
     expect(view.snapshot.children.has('old/mid/sub')).toBe(true);
     expect(view.snapshot.children.has('old/mid/renamed')).toBe(false);
+  });
+
+  it('父目录已加载但列表里没有该节点时，整条 rename 增量被忽略', async () => {
+    // 内存数据源的根是 ''：'other' 是根的子节点，'mid' 不是。
+    const source = {
+      ...createMemoryDeltaSource({ tree: { other: { kind: 'file' } } }),
+      renameRef: hostRename,
+    };
+    const store = createTreeStore(source, ROOT_OPTIONS);
+    await store.init(ROOTS);
+    // 父目录（根）加载了，但它的 children 列表里**没有** 'mid'。
+    expect(
+      store
+        .getView()
+        .snapshot.children.get('')
+        ?.map((n) => n.ref)
+    ).toEqual(['other']);
+    // 'mid' 自己的 children 之前被加载过。
+    await store.expand('mid');
+    expect(store.getView().snapshot.children.has('mid')).toBe(true);
+
+    source.push({ type: 'rename', parent: '', ref: 'mid', name: 'renamed', newRef: 'renamed' });
+    const view = store.getView();
+    // 父目录已加载 ≠ 节点在父的列表里。列表里没有该节点时改名无处可落，
+    // 却仍做身份迁移就会留下一条没人引用的孤儿记录。
+    expect(view.snapshot.children.has('mid')).toBe(true);
+    expect(view.snapshot.children.has('renamed')).toBe(false);
   });
 });
 
