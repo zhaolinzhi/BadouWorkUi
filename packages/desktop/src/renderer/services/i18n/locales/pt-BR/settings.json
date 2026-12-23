@@ -193,6 +193,8 @@
   "notesAiWriteThinking": "Gerando a resposta…",
   "notesAiWriteThinkingDone": "Pensamento concluído",
   "notesAiWriteToolRunning": "Executando ferramenta…",
+  "notesAiWriteToolRunningNamed": "Executando ferramenta {{name}}…",
+  "notesAiWriteMcpEnabled": "Ferramentas de notas ativadas — o assistente pode consultar suas notas",
   "notesAiWriteToolFailed": "Falha na execução da ferramenta, tente novamente",
   "notesAiWriteEmptyAnswer": "Nenhum conteúdo foi gerado nesta rodada",
   "notesAiWriteInterrupted": "Conexão interrompida",

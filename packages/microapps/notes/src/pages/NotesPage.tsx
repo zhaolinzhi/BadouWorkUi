@@ -6,13 +6,14 @@
 
 import { Button, Message } from '@arco-design/web-react';
 import { AppIcon, AsyncBoundary, ConfirmModal, EmptyState, cx } from '@aionui/ui';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../AppContext';
 import { useKnowledgeBaseOptions } from '../hooks/useKnowledgeBaseOptions';
 import { useNotebookList } from '../hooks/useNotebookList';
 import { useNotesEditor } from '../hooks/useNotesEditor';
 import { isSelectionSnapshotAlive } from '../hooks/notesAiSelection';
+import type { NoteContextSource } from '../hooks/notesMcp/notesMcpHint';
 import { uploadNoteToKnowledgeBase, type KnowledgeBaseOption } from '../api/knowledgeBases';
 import type { NoteItem } from '../api/types';
 import { isStandaloneMockActive, mockUploadDocumentToKnowledgeBase } from '../__qiankun__/standaloneMock';
@@ -73,6 +74,24 @@ const NotesPage: React.FC = () => {
     renameNote: list.renameNote,
   });
   const { activeNote } = editor;
+
+  /**
+   * 当前笔记的元信息 —— 给「AI 帮写」的上下文提示用。
+   *
+   * **只给元信息**（id / title / 笔记本名）—— 正文靠 MCP 工具按需查，
+   * 整篇塞进每轮上下文太费 token。
+   */
+  const noteContext = useMemo<NoteContextSource | null>(() => {
+    if (!activeNote) return null;
+    const notebook = activeNote.notebookId
+      ? list.notebooks.find((item) => item.id === activeNote.notebookId)
+      : undefined;
+    return {
+      id: activeNote.id,
+      title: activeNote.title,
+      notebookName: notebook?.name,
+    };
+  }, [activeNote, list.notebooks]);
 
   /*
    * 切笔记 —— 两件事要跟着重置:
@@ -307,6 +326,7 @@ const NotesPage: React.FC = () => {
               editorRef={editorRef}
               selection={noteSelection}
               onQuoteConsumed={() => setNoteSelection(null)}
+              noteContext={noteContext}
             />
           )}
           <ConfirmModal

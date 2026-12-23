@@ -193,6 +193,8 @@
   "notesAiWriteThinking": "Формується відповідь…",
   "notesAiWriteThinkingDone": "Роздуми завершено",
   "notesAiWriteToolRunning": "Виконується інструмент…",
+  "notesAiWriteToolRunningNamed": "Виконується інструмент {{name}}…",
+  "notesAiWriteMcpEnabled": "Інструменти нотаток увімкнено — асистент може шукати в нотатках",
   "notesAiWriteToolFailed": "Не вдалося виконати інструмент, спробуйте ще раз",
   "notesAiWriteEmptyAnswer": "У цьому раунді нічого не згенеровано",
   "notesAiWriteInterrupted": "З'єднання перервано",

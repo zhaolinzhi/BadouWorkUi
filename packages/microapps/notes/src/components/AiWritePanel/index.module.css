@@ -61,6 +61,17 @@
   font-size: 14px !important;
 }
 
+/* 笔记 MCP 开启提示 —— 一行轻量说明，告诉用户工具已启用。 */
+.mcpNotice {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--notes-muted);
+  background: var(--notes-search-bg);
+  border-radius: 6px;
+}
+
 /* 三个能力 tab 的胶囊底条 */
 .tabs {
   display: flex;

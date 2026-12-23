@@ -193,6 +193,8 @@
   "notesAiWriteThinking": "در حال تولید پاسخ…",
   "notesAiWriteThinkingDone": "تفکر به پایان رسید",
   "notesAiWriteToolRunning": "در حال اجرای ابزار…",
+  "notesAiWriteToolRunningNamed": "در حال اجرای ابزار {{name}}…",
+  "notesAiWriteMcpEnabled": "ابزارهای یادداشت فعال است — دستیار می‌تواند در یادداشت‌ها جستجو کند",
   "notesAiWriteToolFailed": "اجرای ابزار ناموفق بود، دوباره تلاش کنید",
   "notesAiWriteEmptyAnswer": "در این نوبت محتوایی تولید نشد",
   "notesAiWriteInterrupted": "اتصال قطع شد",

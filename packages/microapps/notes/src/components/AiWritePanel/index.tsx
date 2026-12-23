@@ -36,6 +36,8 @@ import { useNotesAiAssistant } from '../../hooks/useNotesAiAssistant';
 import { useNotesAiConversation } from '../../hooks/useNotesAiConversation';
 import { collapseSelectionWhitespace, isSelectionSnapshotAlive } from '../../hooks/notesAiSelection';
 import type { NotesAiTurnSelection } from '../../hooks/notesAiSelection';
+import { isNotesMcpEnabled } from '../../hooks/notesMcp/notesMcpFeature';
+import type { NoteContextSource } from '../../hooks/notesMcp/notesMcpHint';
 import { useNotesAiModelOptions } from '../../hooks/useNotesAiModelOptions';
 import type { NoteSelection, VditorEditorHandle } from '../VditorEditor';
 import AiWriteModelSelect from './AiWriteModelSelect';
@@ -60,6 +62,12 @@ export type AiWritePanelProps = {
    * 免得 chip 里的引用过期。
    */
   onQuoteConsumed: () => void;
+  /**
+   * 当前笔记的元信息 —— 给模型看的上下文提示里用（**不含正文**）。
+   *
+   * 不传则不带上下文段。
+   */
+  noteContext?: NoteContextSource | null;
 };
 
 /** 三个写作能力 —— 顺序与设计稿一致。 */
@@ -91,6 +99,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
   editorRef,
   selection,
   onQuoteConsumed,
+  noteContext,
 }) => {
   const { t } = useTranslation();
   const title = t('settings.notesAiWrite', { defaultValue: 'AI Write' });
@@ -115,6 +124,14 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
   const [selectedModelKey, setSelectedModelKey] = useState('');
   /* 选中项 —— 建会话时作为 `model` 传。 */
   const [selectedModel, setSelectedModel] = useState<{ id: string; use_model: string } | null>(null);
+
+  /**
+   * 笔记 MCP 是否开启 —— 只在**建会话那一刻**才有意义。
+   *
+   * 后端只认建会话时挂的 MCP 快照：开关中途改，对已有会话无效（要新建会话
+   * 才生效）。所以这里只在面板挂载时读一次。
+   */
+  const [mcpEnabled] = useState(() => isNotesMcpEnabled());
 
   /*
    * 默认选中项 —— 与 AI 会话一致：**助手配置的默认模型优先**，没有才取列表第一项。
@@ -143,6 +160,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
     assistantId: assistantId ?? '',
     model: selectedModel ?? undefined,
     locale,
+    noteContext,
   });
 
   const isStreaming = status === 'streaming';
@@ -350,6 +368,16 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
           <span>{collapse}</span>
         </Button>
       </header>
+
+      {/*
+       * MCP 开启时的提示行 —— 让用户知道「AI 能查到别的笔记」这件事是真的，
+       * 而不是模型的幻觉。
+       */}
+      {mcpEnabled ? (
+        <div className={styles.mcpNotice} data-testid='notes-ai-mcp-notice'>
+          {t('settings.notesAiWriteMcpEnabled', { defaultValue: '已启用笔记工具，可查询笔记信息' })}
+        </div>
+      ) : null}
 
       {/* 三个能力 tab —— 点一下把对应指令填进输入框。 */}
       <div

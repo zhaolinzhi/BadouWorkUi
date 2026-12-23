@@ -218,6 +218,8 @@
   "notesAiWriteThinking": "Antwort wird erzeugt…",
   "notesAiWriteThinkingDone": "Denken abgeschlossen",
   "notesAiWriteToolRunning": "Werkzeug wird ausgeführt…",
+  "notesAiWriteToolRunningNamed": "Werkzeug {{name}} wird ausgeführt…",
+  "notesAiWriteMcpEnabled": "Notizwerkzeuge aktiviert — der Assistent kann Ihre Notizen durchsuchen",
   "notesAiWriteToolFailed": "Werkzeugausführung fehlgeschlagen, bitte erneut versuchen",
   "notesAiWriteEmptyAnswer": "In dieser Runde wurde kein Inhalt erzeugt",
   "notesAiWriteInterrupted": "Verbindung unterbrochen",

@@ -193,6 +193,8 @@
   "notesAiWriteThinking": "Generando la respuesta…",
   "notesAiWriteThinkingDone": "Reflexión finalizada",
   "notesAiWriteToolRunning": "Ejecutando herramienta…",
+  "notesAiWriteToolRunningNamed": "Ejecutando la herramienta {{name}}…",
+  "notesAiWriteMcpEnabled": "Herramientas de notas activadas — el asistente puede consultar tus notas",
   "notesAiWriteToolFailed": "Error al ejecutar la herramienta, inténtalo de nuevo",
   "notesAiWriteEmptyAnswer": "No se generó contenido en esta ronda",
   "notesAiWriteInterrupted": "Conexión interrumpida",

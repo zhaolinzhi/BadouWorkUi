@@ -193,6 +193,8 @@
   "notesAiWriteThinking": "답변 생성 중…",
   "notesAiWriteThinkingDone": "사고 완료",
   "notesAiWriteToolRunning": "도구를 실행하는 중…",
+  "notesAiWriteToolRunningNamed": "도구 {{name}} 실행 중…",
+  "notesAiWriteMcpEnabled": "노트 도구가 활성화되어 노트 정보를 조회할 수 있습니다",
   "notesAiWriteToolFailed": "도구 실행에 실패했습니다. 다시 시도해 주세요",
   "notesAiWriteEmptyAnswer": "이번 턴에서는 내용이 생성되지 않았습니다",
   "notesAiWriteInterrupted": "연결이 끊어졌습니다",

@@ -193,6 +193,8 @@
   "notesAiWriteThinking": "正在生成回答…",
   "notesAiWriteThinkingDone": "思考完成",
   "notesAiWriteToolRunning": "正在呼叫工具…",
+  "notesAiWriteToolRunningNamed": "正在呼叫工具 {{name}}…",
+  "notesAiWriteMcpEnabled": "已啟用筆記工具，可查詢筆記資訊",
   "notesAiWriteToolFailed": "工具執行失敗，請稍後重試",
   "notesAiWriteEmptyAnswer": "本輪沒有生成內容",
   "notesAiWriteInterrupted": "連線中斷",

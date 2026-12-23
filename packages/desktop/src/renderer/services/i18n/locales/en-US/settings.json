@@ -193,6 +193,8 @@
   "notesAiWriteThinking": "Generating…",
   "notesAiWriteThinkingDone": "Thinking finished",
   "notesAiWriteToolRunning": "Running a tool…",
+  "notesAiWriteToolRunningNamed": "Running tool {{name}}…",
+  "notesAiWriteMcpEnabled": "Note tools enabled — the assistant can look up your notes",
   "notesAiWriteToolFailed": "Tool execution failed, please try again",
   "notesAiWriteEmptyAnswer": "No content was generated in this round",
   "notesAiWriteInterrupted": "Connection interrupted",
