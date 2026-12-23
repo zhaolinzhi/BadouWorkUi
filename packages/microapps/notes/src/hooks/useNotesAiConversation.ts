@@ -7,9 +7,10 @@
  *
  * 流程：
  *   1. 每条笔记一条 conversation（sessionStorage 按 noteId 存），首次发问时现建；
- *      **建会话不挂任何 MCP 快照** —— 帮写是纯 LLM 对话，不需要检索知识库。
- *   2. 每轮发消息时把「引用选区」拼成隐藏提示附在用户消息末尾（气泡里只显示
- *      用户问的那句）。
+ *      灰度开关（`notesMcpFeature`）开启时，建会话挂上笔记 MCP 的内联快照；
+ *      开关关闭时**不挂任何 MCP 快照** —— 帮写与改动前完全一致。
+ *   2. 每轮发消息时把隐藏提示拼成多段附在用户消息末尾（选区 / 当前笔记信息 /
+ *      工具引导 —— 后两段只在 MCP 开启时有；气泡里只显示用户问的那句）。
  *   3. 从 `conversation.responseStream` 收增量，交给共享层的 `useAiReply`。
  *
  * 消息列表、停止、重新生成的状态流转全部走共享层 —— 与另外两个入口一致。
@@ -27,7 +28,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ipcBridge, type NotesConversationStreamEvent } from '../__qiankun__/ipc';
-import { buildNoteSelectionHint, parseNoteSelectionHint, type NotesAiTurnSelection } from './notesAiSelection';
+import type { NotesAiTurnSelection } from './notesAiSelection';
+import { buildNoteHintTail, parseNoteHints, type NoteContextSource } from './notesMcp/notesMcpHint';
+import { isNotesMcpEnabled } from './notesMcp/notesMcpFeature';
+import { buildNotesServerSnapshot } from './notesMcp/notesMcpSnapshot';
+import { NOTES_MCP_TOOL_NAMES } from './notesMcp/notesMcpTools';
 import { notesAiTurnCount } from './notesAiTurns';
 
 /**
@@ -52,6 +57,12 @@ export type UseNotesAiConversationOptions = {
   model?: { id: string; use_model: string };
   /** 语言（给助手用）。 */
   locale?: string;
+  /**
+   * 当前笔记的元信息 —— 给模型看的上下文提示里用。
+   *
+   * **不含正文** —— 正文靠 MCP 工具按需查。
+   */
+  noteContext?: NoteContextSource | null;
 };
 
 export type UseNotesAiConversationResult = {
@@ -137,9 +148,17 @@ export const useNotesAiConversation = ({
   assistantId,
   model,
   locale,
+  noteContext,
 }: UseNotesAiConversationOptions): UseNotesAiConversationResult => {
   /** 当前会话 id —— 没有就现建。 */
   const conversationIdRef = useRef<string | null>(null);
+  /**
+   * 笔记 MCP 是否开启 —— **建会话那一刻**读一次。
+   *
+   * 为什么只读一次：后端只认建会话时挂的 MCP 快照，中途改开关对已有会话
+   * 没有意义（要新建会话才生效）。
+   */
+  const mcpEnabledRef = useRef(false);
   /** 本轮要发给模型的选区 —— 发问时写入，传输层拼提示时读。 */
   const pendingSelectionRef = useRef<NotesAiTurnSelection | null>(null);
   /** 每一轮的选区 —— 与消息列表的轮次对齐（回填编辑器时要用）。 */
@@ -182,6 +201,10 @@ export const useNotesAiConversation = ({
         return stored;
       }
 
+      // 开关在建会话那一刻读一次 —— 后端只认建会话时挂的快照。
+      const mcpEnabled = isNotesMcpEnabled();
+      mcpEnabledRef.current = mcpEnabled;
+
       /*
        * 会话名 = 用户问的那句话 —— 与主应用 AI 会话、问知识库一致
        * （共享层 `buildConversationName`）。
@@ -193,9 +216,13 @@ export const useNotesAiConversation = ({
         /*
          * `extra` 必带（可以为空）—— 后端要求建会话请求体里有这个键，
          * 缺了会 400（"Invalid JSON request body"）。
-         * 帮写不挂任何 MCP snapshot，所以是空的。
+         *
+         * 笔记 MCP 的内联快照 —— **后端唯一可靠的 MCP 挂载通道**
+         * （`SendMessageRequest` 不带 MCP 字段，发消息时挂无效）。
+         *
+         * 开关默认关闭 → `extra` 保持空对象，帮写与改动前完全一致。
          */
-        extra: {},
+        extra: mcpEnabled ? { selected_session_mcp_servers: [buildNotesServerSnapshot()] } : {},
       });
       if (!created?.id) {
         throw { code: 'create_failed', message: 'failed to create conversation' };
@@ -222,9 +249,24 @@ export const useNotesAiConversation = ({
     return createConversationTransport({
       api,
       getConversationId: ensureConversation,
-      buildInputSuffix: () => buildNoteSelectionHint(pendingSelectionRef.current),
+      /*
+       * 隐藏提示 —— 多段（选区 / 当前笔记信息 / 工具引导），顺序固定。
+       *
+       * 上下文段与工具段**只在 MCP 开启时**才有：开关关着时，帮写与改动前
+       * 完全一致（提示里只有选区段）。
+       */
+      buildInputSuffix: () =>
+        buildNoteHintTail({
+          selection: pendingSelectionRef.current,
+          ...(mcpEnabledRef.current
+            ? {
+                context: noteContext ?? null,
+                tools: { toolNames: NOTES_MCP_TOOL_NAMES },
+              }
+            : {}),
+        }),
     });
-  }, [ensureConversation]);
+  }, [ensureConversation, noteContext]);
 
   const session = useAiReply({ transport });
 
@@ -321,7 +363,14 @@ export const useNotesAiConversation = ({
               restored.push(message);
               continue;
             }
-            const { question, selection } = parseNoteSelectionHint(message.content);
+            /*
+             * 剥掉**全部**提示段（选区 / 当前笔记信息 / 工具引导）。
+             *
+             * 用多段解析而不是只剥选区段：线上已有会话的消息里只有选区段
+             * （旧格式），新会话的消息里有三段 —— 两种都要剥干净，
+             * 否则内部提示会露到用户气泡里。
+             */
+            const { question, selection } = parseNoteHints(message.content);
             restoredSelections.push(selection ? { text: selection } : null);
             restored.push({ ...message, content: question });
           }

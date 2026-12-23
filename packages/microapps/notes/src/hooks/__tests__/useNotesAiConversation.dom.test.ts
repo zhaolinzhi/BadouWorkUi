@@ -2,9 +2,11 @@
  * 「AI 帮写」的会话 hook —— 每条笔记一条 conversation。
  *
  * 锁四件事：
- *   1. 首次发问现建会话（不挂任何 MCP 快照 —— 帮写是纯 LLM 对话）；
+ *   1. 首次发问现建会话（灰度开关默认关 —— 不挂 MCP 快照，帮写与改动前一致；
+ *      开关开启时建会话挂笔记 MCP 的内联快照）；
  *   2. 会话名来自用户的第一句话（共享层 `buildConversationName`）；
- *   3. 有选区时把选区拼成隐藏提示发给后端，气泡里只有用户问的那句；
+ *   3. 有选区时把选区拼成隐藏提示发给后端，气泡里只有用户问的那句
+ *      （MCP 开启时提示还带当前笔记信息与工具引导段）；
  *   4. 切笔记换会话，刷新后能恢复历史。
  */
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -41,6 +43,7 @@ vi.mock('../../__qiankun__/ipc', () => ({
 
 import { useNotesAiConversation } from '../useNotesAiConversation';
 import { buildNoteSelectionHint } from '../notesAiSelection';
+import { buildNoteHintTail } from '../notesMcp/notesMcpHint';
 
 /** 把一帧流事件推给所有订阅者。 */
 const emit = (event: Record<string, unknown>): void => {
@@ -356,5 +359,108 @@ describe('useNotesAiConversation', () => {
       emit({ type: 'finish', conversation_id: 'conv-1' });
     });
     await waitFor(() => expect(result.current.status).toBe('done'));
+  });
+
+  it('MCP 开关关闭时 —— 建会话不挂快照，提示只有选区段', async () => {
+    localStorage.setItem('notes-ai-mcp', 'off');
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    act(() => {
+      void result.current.send('帮我润色这段话');
+    });
+
+    await waitFor(() => {
+      expect(createConversation).toHaveBeenCalledTimes(1);
+    });
+    const params = createConversation.mock.calls[0][0] as Record<string, unknown>;
+    expect(params.extra).toEqual({});
+    expect(params.extra).not.toHaveProperty('selected_session_mcp_servers');
+
+    // 发出去的消息里只有选区段 —— 上下文段与工具段都不该有。
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalled();
+    });
+    const sent = sendMessage.mock.calls[0][0] as { input: string };
+    expect(sent.input).toBe('帮我润色这段话');
+    expect(sent.input).not.toContain('<note_context>');
+    expect(sent.input).not.toContain('<note_mcp>');
+  });
+
+  it('MCP 开关开启时 —— 建会话挂内联快照', async () => {
+    localStorage.setItem('notes-ai-mcp', 'on');
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    act(() => {
+      void result.current.send('帮我润色这段话');
+    });
+
+    await waitFor(() => {
+      expect(createConversation).toHaveBeenCalledTimes(1);
+    });
+    const params = createConversation.mock.calls[0][0] as Record<string, unknown>;
+    expect(params.extra).toEqual({
+      selected_session_mcp_servers: [
+        { id: 'notes-server', name: 'notes-server', transport: { type: 'sse', url: expect.any(String) } },
+      ],
+    });
+  });
+
+  it('MCP 开关开启时 —— 每轮提示带上当前笔记信息', async () => {
+    localStorage.setItem('notes-ai-mcp', 'on');
+
+    const { result } = renderHook(() =>
+      useNotesAiConversation({
+        noteId: 'note-1',
+        assistantId: 'aionrs-0',
+        noteContext: { id: 'note-1', title: '季度总结', notebookName: '工作' },
+      })
+    );
+
+    act(() => {
+      void result.current.send('帮我润色这段话');
+    });
+
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalled();
+    });
+    const sent = sendMessage.mock.calls[0][0] as { input: string };
+    expect(sent.input).toContain('<note_context>');
+    expect(sent.input).toContain('note-1');
+    expect(sent.input).toContain('季度总结');
+    expect(sent.input).toContain('<note_mcp>');
+  });
+
+  it('恢复历史时 —— 用户气泡不露出任何内部提示', async () => {
+    // 后端持久化的是发出去的完整原文（含隐藏提示）。刷新恢复时必须剥干净。
+    getConversationMessages.mockResolvedValue({
+      items: [
+        {
+          type: 'text',
+          position: 'right',
+          content: {
+            content: `帮我润色${
+              buildNoteHintTail({
+                selection: { text: '被选中的原文' },
+                context: { id: 'note-1' },
+                tools: { toolNames: ['query_note'] },
+              }) ?? ''
+            }`,
+          },
+        },
+        { type: 'text', position: 'left', content: { content: '改好了' } },
+      ],
+    });
+    sessionStorage.setItem('notes-ai:note-1', 'conv-existing');
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(2);
+    });
+
+    const userMessage = result.current.messages.find((m) => m.role === 'user');
+    expect(userMessage?.content).toBe('帮我润色');
   });
 });
