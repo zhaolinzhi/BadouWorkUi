@@ -47,6 +47,8 @@ import styles from './index.module.css';
 export type AiWritePanelProps = {
   /** 当前笔记 id —— 每条笔记一条会话。 */
   noteId: string;
+  /** 当前笔记的标题 —— 给模型看的上下文提示里用（笔记工具按 id 定位它）。 */
+  noteTitle?: string;
   /** 界面语言 —— 建会话时给助手用。 */
   locale: string;
   /** 点「收起」时回调，由页面关掉面板。 */
@@ -86,6 +88,7 @@ const TABS = [
 
 const AiWritePanel: React.FC<AiWritePanelProps> = ({
   noteId,
+  noteTitle,
   locale,
   onClose,
   editorRef,
@@ -140,6 +143,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
     lastError,
   } = useNotesAiConversation({
     noteId,
+    noteTitle,
     assistantId: assistantId ?? '',
     model: selectedModel ?? undefined,
     locale,

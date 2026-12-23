@@ -302,6 +302,7 @@ const NotesPage: React.FC = () => {
             <AiWritePanel
               key={activeNote?.id}
               noteId={activeNote?.id ?? ''}
+              noteTitle={activeNote?.title}
               locale={ctx.locale}
               onClose={() => setAiWriteOpen(false)}
               editorRef={editorRef}

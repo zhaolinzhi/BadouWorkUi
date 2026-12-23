@@ -44,7 +44,7 @@ vi.mock('../../__qiankun__/ipc', () => ({
 }));
 
 import { useNotesAiConversation } from '../useNotesAiConversation';
-import { buildNoteSelectionHint } from '../notesAiSelection';
+import { buildNoteHints, buildNoteSelectionHint } from '../notesAiSelection';
 
 /** 把一帧流事件推给所有订阅者。 */
 const emit = (event: Record<string, unknown>): void => {
@@ -162,7 +162,7 @@ describe('useNotesAiConversation', () => {
     });
   });
 
-  it('没有选区时只发用户原文', async () => {
+  it('没有选区时不带选区段 —— 但仍带当前笔记上下文', async () => {
     const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
 
     act(() => {
@@ -173,7 +173,12 @@ describe('useNotesAiConversation', () => {
       expect(sendMessage).toHaveBeenCalled();
     });
     const params = sendMessage.mock.calls[0][0] as { input: string };
-    expect(params.input).toBe('只问一句');
+    // 没有选区 → 不带选区段。
+    expect(params.input).not.toContain('<note_selection>');
+    // 但当前笔记上下文始终在 —— 模型得知道现在是哪一篇（笔记工具按 ID 定位它）。
+    expect(params.input).toContain('<note_context>');
+    expect(params.input).toContain('note-1');
+    expect(params.input).toContain('只问一句');
   });
 
   it('每一轮的选区按轮次记下来 —— 回填时要知道替换哪一段', async () => {
@@ -253,6 +258,32 @@ describe('useNotesAiConversation', () => {
     expect(result.current.messages[0]).toMatchObject({ role: 'user', content: '上次问的' });
     // 但引用的原文要还原出来 —— 历史轮次也能显示「引用了哪一段」。
     expect(result.current.turnSelections[0]).toEqual({ text: '被选中的原文' });
+  });
+
+  it('刷新后恢复历史 —— 两段提示（选区 + 当前笔记上下文）都剥干净', async () => {
+    sessionStorage.setItem('notes-ai:note-1', 'conv-1');
+    // 后端存的是**发出去的完整原文** —— 含给模型看的两段提示。
+    const hints =
+      buildNoteHints({ context: { id: 'note-1', title: '季度总结' }, selection: { text: '被选中的原文' } }) ?? '';
+    getConversationMessages.mockResolvedValue({
+      items: [
+        { type: 'text', position: 'right', content: { content: `上次问的${hints}` } },
+        { type: 'text', position: 'left', content: { content: '上次的回答' } },
+      ],
+    });
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(2);
+    });
+    // 两段提示都不能露到用户气泡里 —— 标签与说明文字都不行。
+    const restored = result.current.messages[0].content;
+    expect(restored).toBe('上次问的');
+    expect(restored).not.toContain('note_context');
+    expect(restored).not.toContain('note_selection');
+    expect(restored).not.toContain('以下是用户当前正在编辑的笔记');
+    expect(restored).not.toContain('以下是用户在笔记中选中的内容');
   });
 
   it('刷新后恢复多轮历史 —— 每一轮的引用按轮次对齐', async () => {

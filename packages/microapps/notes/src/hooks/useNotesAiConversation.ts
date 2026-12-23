@@ -28,7 +28,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ipcBridge, type NotesConversationStreamEvent, type NotesMcpSnapshot } from '../__qiankun__/ipc';
-import { buildNoteSelectionHint, parseNoteSelectionHint, type NotesAiTurnSelection } from './notesAiSelection';
+import { buildNoteHints, parseNoteSelectionHint, type NotesAiTurnSelection } from './notesAiSelection';
 import { notesAiTurnCount } from './notesAiTurns';
 
 /**
@@ -38,11 +38,11 @@ import { notesAiTurnCount } from './notesAiTurns';
 export { notesAiTurnCount, notesAiTurnIndex } from './notesAiTurns';
 
 /**
- * 引用契约的公开出口 —— 实现只有一份（`notesAiSelection.ts`），这里转出去，
+ * 提示契约的公开出口 —— 实现只有一份（`notesAiSelection.ts`），这里转出去，
  * 调用方不必知道它住在哪个文件。
  */
-export { buildNoteSelectionHint, parseNoteSelectionHint } from './notesAiSelection';
-export type { NotesAiTurnSelection } from './notesAiSelection';
+export { buildNoteHints, buildNoteSelectionHint, parseNoteSelectionHint } from './notesAiSelection';
+export type { NoteContext, NotesAiTurnSelection } from './notesAiSelection';
 
 export type UseNotesAiConversationOptions = {
   /** 笔记 id —— 每条笔记一条会话。 */
@@ -53,6 +53,12 @@ export type UseNotesAiConversationOptions = {
   model?: { id: string; use_model: string };
   /** 语言（给助手用）。 */
   locale?: string;
+  /**
+   * 当前笔记的标题 —— 给模型看的上下文提示里用。
+   *
+   * **只有标题，没有正文**：正文由内置笔记 MCP 的 `note_get` / `note_read` 按需取。
+   */
+  noteTitle?: string;
 };
 
 export type UseNotesAiConversationResult = {
@@ -155,6 +161,7 @@ export const useNotesAiConversation = ({
   assistantId,
   model,
   locale,
+  noteTitle,
 }: UseNotesAiConversationOptions): UseNotesAiConversationResult => {
   /** 当前会话 id —— 没有就现建。 */
   const conversationIdRef = useRef<string | null>(null);
@@ -253,9 +260,19 @@ export const useNotesAiConversation = ({
     return createConversationTransport({
       api,
       getConversationId: ensureConversation,
-      buildInputSuffix: () => buildNoteSelectionHint(pendingSelectionRef.current),
+      /*
+       * 隐藏提示 —— 当前笔记上下文 + 选区。
+       *
+       * 上下文段告诉模型「当前是哪一篇」（笔记工具按 ID 定位它），选区段告诉它
+       * 「要处理哪一段」。两段都剥得掉 —— 恢复历史时用户气泡只显示他自己问的话。
+       */
+      buildInputSuffix: () =>
+        buildNoteHints({
+          selection: pendingSelectionRef.current,
+          context: { id: noteId, title: noteTitle },
+        }),
     });
-  }, [ensureConversation]);
+  }, [ensureConversation, noteId, noteTitle]);
 
   const session = useAiReply({ transport });
 
