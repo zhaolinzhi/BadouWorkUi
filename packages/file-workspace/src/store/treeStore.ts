@@ -37,14 +37,7 @@ export type TreeStore<NodeRef> = {
 
 export const createTreeStore = <NodeRef>(
   source: FileTreeSource<NodeRef>,
-  options: {
-    roots: FileTreeRoot<NodeRef>[];
-    /**
-     * 节点身份 → 字符串 id。目前根节点显示名由宿主直接给（`FileTreeRoot.name`），
-     * store 内部不再用它命名根；保留此选项是为了让 store 与组件层的身份口径一致。
-     */
-    idOf?: (ref: NodeRef) => string;
-  } = { roots: [] }
+  options: { roots: FileTreeRoot<NodeRef>[] } = { roots: [] }
 ): TreeStore<NodeRef> => {
   let view: TreeView<NodeRef> = {
     snapshot: { roots: [], children: new Map(), errors: new Map() },

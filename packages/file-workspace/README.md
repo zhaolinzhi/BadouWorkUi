@@ -230,7 +230,7 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | --- | --- | --- |
 | `source` | `FileTreeSource<NodeRef>` | 树的数据来源（必选） |
 | `preview` | `FilePreviewAdapter<NodeRef>` | 预览的读写来源（必选） |
-| `roots` | `FileTreeRoot<NodeRef>[]` | 树的根节点（必选）。每项含 `ref` / `name`（显示名）/ `meta`（宿主元数据） |
+| `roots` | `FileTreeRoot<NodeRef>[]` | 根节点（必选）。`name` 必填——包不再拿 `idOf(ref)` 兜底，漏了 `name` 就是一行空白标题。`meta.unavailable` 时该根置灰并显示 `meta.statusIcon`；`meta.removable` 只是「可被移除」的资格标记，包不生成任何菜单项 |
 | `viewers` | `FileViewerRegistry<NodeRef>` | 宿主注入的 viewer |
 | `onSave` | `(id, content, ref) => Promise<SaveOutcome> \| SaveOutcome` | 宿主接管保存（见下） |
 | `themeVars` | `FileWorkspaceTheme` | 主题变量覆盖，以行内 style 挂在根元素上 |
@@ -239,6 +239,9 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `defaultTreeWidth` | `number` | 树占宽百分比，默认 `30` |
 | `renderContextMenu` | `(node) => ReactNode` | 树节点右键菜单插槽 |
 | `className` | `string` | 根元素附加类名 |
+
+`roots` 的 `meta.unavailable` 契约同 `FileTree`：不可达根的 `listChildren` 要**返回空数组**
+而不是抛错，否则置灰与状态图标会被错误占位顶掉（详见 `FileTree` 章节）。
 
 `onSave` 契约（**最容易踩的坑**）：传了它，工具栏的保存按钮就由宿主执行，面板不再调用 `preview.save`。宿主**必须回传结果**：
 
@@ -255,12 +258,17 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | prop | 类型 | 说明 |
 | --- | --- | --- |
 | `source` | `FileTreeSource<NodeRef>` | 树的数据来源（必选） |
-| `roots` | `FileTreeRoot<NodeRef>[]` | 根节点（必选）。`meta.unavailable` 时该根置灰并显示 `meta.statusIcon`；`meta.removable` 只是「可被移除」的资格标记，包不生成任何菜单项 |
+| `roots` | `FileTreeRoot<NodeRef>[]` | 根节点（必选）。`name` 必填——包不再拿 `idOf(ref)` 兜底，漏了 `name` 就是一行空白标题。`meta.unavailable` 时该根置灰并显示 `meta.statusIcon`；`meta.removable` 只是「可被移除」的资格标记，包不生成任何菜单项 |
 | `selected` | `NodeRef \| null` | 受控选中项；不给则用组件内部记录 |
 | `onSelect` | `(ref, node) => void` | 选中回调 |
 | `renderContextMenu` | `(node) => ReactNode` | 右键菜单插槽 |
 | `fileIconResolver` | `(node) => ReactNode` | 文件类型图标 |
 | `className` | `string` | 附加类名 |
+
+> **不可达根的契约**：置灰只在这个根**没有**加载错误时才渲染得出来。包对每个根都会调一次
+> `listChildren`，而错误占位与置灰是互斥的渲染分支——`listChildren` 抛错会显示红色错误 +
+> 「重试」，`statusIcon` 与置灰全部丢失。描述「已知不可达」的根时，`listChildren` 应当
+> **返回空数组**而不是抛错，这样置灰与状态图标才能正常显示。
 
 ### `FilePreviewPanel`
 

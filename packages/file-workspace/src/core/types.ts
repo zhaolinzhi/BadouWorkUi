@@ -25,7 +25,18 @@ export type FileTreeNode<NodeRef> = {
  * 这种项目域概念），只按通用标记渲染。
  */
 export type FileTreeRootMeta = {
-  /** 不可达时置灰，并显示 `statusIcon`（对应桌面的 runtimeStatus 不可达态）。 */
+  /**
+   * 不可达时置灰，并显示 `statusIcon`（对应桌面的 runtimeStatus 不可达态）。
+   *
+   * **与 `listChildren` 的契约**：置灰只在这个根**没有**加载错误时才渲染得出来。
+   * `init` 对每个根都会无条件调一次 `source.listChildren`，而 `renderTitle` 的
+   * 错误分支是提前 return 的，两者互斥：
+   * - `listChildren` **返回空数组** → 根正常渲染，置灰 + `statusIcon` 显示（这是
+   *   期望用法：不可达的信息由 `unavailable` 表达，不要靠抛错）。
+   * - `listChildren` **抛错** → 该根显示红色错误占位 + 「重试」按钮，`statusIcon`
+   *   与置灰**都丢失**。
+   * 所以宿主描述一个「已知不可达」的根时，`listChildren` 应当返回空数组而不是抛错。
+   */
   unavailable?: boolean;
   /** 置灰时显示的状态图标，由宿主自绘。 */
   statusIcon?: React.ReactNode;

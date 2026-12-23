@@ -60,7 +60,7 @@ export const FileTree = <NodeRef,>({
   // roots 常常是调用方每次渲染新建的数组字面量，直接进依赖会让 store 每次
   // 重建 → 无限重渲。用一个稳定的字符串键代替它。
   const rootsKey = roots.map((r) => idOf(r.ref)).join('\u0000');
-  const store = useMemo(() => createTreeStore(source, { roots, idOf }), [source, rootsKey]);
+  const store = useMemo(() => createTreeStore(source, { roots }), [source, rootsKey]);
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
 
   const rootsRef = useRef(roots);

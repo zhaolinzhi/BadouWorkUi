@@ -116,6 +116,21 @@ describe('文件树', () => {
     expect(screen.getByTestId('warn')).toBeTruthy();
     // 不可达根的标题带置灰标记
     expect(screen.getByText('失效目录').closest('[data-tree-key]')?.className).toContain('unavailable');
+    // 同一个标记还以 data 属性输出：CSS Module 会 hash 类名，data 属性才是构建无关的钩子
+    expect(screen.getByText('失效目录').closest('[data-tree-key]')?.getAttribute('data-unavailable')).toBe('true');
+    // 可达根不输出这个属性（否则所有根都置灰）
+    expect(screen.getByText('我的项目').closest('[data-tree-key]')?.hasAttribute('data-unavailable')).toBe(false);
+  });
+
+  it('根标题以 roots 里的 name 为准，不回落 idOf(ref)', async () => {
+    const source = createMemorySource({ tree });
+    // name 与 idOf(ref) 故意不同：钉住「宿主给的 name 优先」，防止将来被
+    // 「优化」成 name || idOf(ref) 之外还掺进别的兜底。
+    // 根 ref 用 ''：内存数据源把 '' 当根目录，README.md 才是它的子节点。
+    render(<FileTree source={source} roots={[{ ref: '', name: '宿主显示名' }]} idOf={() => 'idOf 的 id'} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    expect(screen.getByText('宿主显示名')).toBeTruthy();
+    expect(screen.queryByText('idOf 的 id')).toBeNull();
   });
 
   it('对象型 ref 下节点 key 唯一（不全是 [object Object]）', async () => {

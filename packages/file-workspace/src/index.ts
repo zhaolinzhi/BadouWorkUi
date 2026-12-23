@@ -41,6 +41,8 @@ export type {
 } from './core/ports';
 export type {
   FileTreeNode,
+  FileTreeRoot,
+  FileTreeRootMeta,
   FileTreeDelta,
   FileSearchHit,
   PreviewContentType,
