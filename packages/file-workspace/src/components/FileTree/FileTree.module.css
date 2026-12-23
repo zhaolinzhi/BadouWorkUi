@@ -33,6 +33,11 @@
   white-space: nowrap;
 }
 
+.title[data-unavailable='true'],
+.unavailable {
+  color: var(--fw-text-tertiary);
+}
+
 .error {
   display: flex;
   align-items: center;

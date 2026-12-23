@@ -9,15 +9,18 @@ const tree = {
   'src/index.ts': { kind: 'file' as const },
 };
 
+/** 无名根：测试只关心子节点，根标题为空不影响断言。 */
+const ROOTS = [{ ref: '', name: '' }];
+
 describe('文件树', () => {
   it('渲染根节点下的条目', async () => {
-    render(<FileTree source={createMemorySource({ tree })} roots={['']} />);
+    render(<FileTree source={createMemorySource({ tree })} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
   });
 
   it('点击文件触发 onSelect', async () => {
     const onSelect = vi.fn();
-    render(<FileTree source={createMemorySource({ tree })} roots={['']} onSelect={onSelect} />);
+    render(<FileTree source={createMemorySource({ tree })} roots={ROOTS} onSelect={onSelect} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
     fireEvent.click(screen.getByText('README.md'));
     // onSelect(ref, node)：第二个参数是节点本身（宿主据此区分文件/目录）。
@@ -29,7 +32,7 @@ describe('文件树', () => {
 
   it('目录加载失败时该节点显示错误占位，其余照常', async () => {
     const source = createMemorySource({ tree, failPaths: ['src'] });
-    render(<FileTree source={source} roots={['']} />);
+    render(<FileTree source={source} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
     const src = screen.getByText('src');
     fireEvent.click(src);
@@ -39,7 +42,7 @@ describe('文件树', () => {
 
   it('断线时顶部显示提示且不清空树', async () => {
     const source = createMemoryDeltaSource({ tree });
-    render(<FileTree source={source} roots={['']} />);
+    render(<FileTree source={source} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
     source.setStatus('disconnected');
     await waitFor(() => expect(screen.getByTestId('tree-connection-banner')).toBeTruthy());
@@ -52,7 +55,7 @@ describe('文件树', () => {
       return [{ ref: 'src/index.ts', name: 'index.ts', kind: 'file' as const }];
     });
     const source = { listChildren, reveal: async () => [] };
-    render(<FileTree source={source} roots={['']} />);
+    render(<FileTree source={source} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('src')).toBeTruthy());
     // 目录没展开前不能去取子节点
     expect(listChildren).toHaveBeenCalledTimes(1);
@@ -71,7 +74,7 @@ describe('文件树', () => {
       return [{ ref: 'src/index.ts', name: 'index.ts', kind: 'file' as const }];
     });
     const source = { listChildren, reveal: async () => [] };
-    render(<FileTree source={source} roots={['']} />);
+    render(<FileTree source={source} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('src')).toBeTruthy());
 
     fireEvent.click(screen.getByText('src'));
@@ -87,7 +90,7 @@ describe('文件树', () => {
     render(
       <FileTree
         source={createMemorySource({ tree })}
-        roots={['']}
+        roots={ROOTS}
         fileIconResolver={(node) => <span data-testid={`icon-${node.name}`}>{node.kind}</span>}
         renderContextMenu={(node) => <span data-testid={`menu-${node.name}`}>菜单</span>}
       />
@@ -97,9 +100,27 @@ describe('文件树', () => {
     expect(screen.getByTestId('menu-README.md')).toBeTruthy();
   });
 
+  it('根节点用 roots 里的 name 显示，不可达时置灰并显示状态图标', async () => {
+    const source = createMemorySource({ tree });
+    render(
+      <FileTree
+        source={source}
+        roots={[
+          { ref: '', name: '我的项目' },
+          { ref: 'x', name: '失效目录', meta: { unavailable: true, statusIcon: <span data-testid='warn'>!</span> } },
+        ]}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('我的项目')).toBeTruthy());
+    expect(screen.getByText('失效目录')).toBeTruthy();
+    expect(screen.getByTestId('warn')).toBeTruthy();
+    // 不可达根的标题带置灰标记
+    expect(screen.getByText('失效目录').closest('[data-tree-key]')?.className).toContain('unavailable');
+  });
+
   it('对象型 ref 下节点 key 唯一（不全是 [object Object]）', async () => {
     const source = createObjectRefSource({ tree });
-    render(<FileTree source={source} roots={[{ path: '' }]} idOf={(ref) => ref.path} />);
+    render(<FileTree source={source} roots={[{ ref: { path: '' }, name: '' }]} idOf={(ref) => ref.path} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
     // 根（path ''）与它的两个子节点都是带 data-tree-key 的行：三个 id 必须互不相同。
     const keys = [...document.querySelectorAll('[data-tree-key]')].map((el) => el.getAttribute('data-tree-key'));

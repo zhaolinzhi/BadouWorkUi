@@ -6,6 +6,9 @@ import { FileWorkspace } from './FileWorkspace';
 
 const searchMock = vi.fn(async () => [{ ref: 'README.md', name: 'README.md' }]);
 
+/** 无名根：测试只关心子节点，根标题为空不影响断言。 */
+const ROOTS = [{ ref: '', name: '' }];
+
 const source: FileTreeSource<string> = {
   listChildren: vi.fn(async () => [{ ref: 'README.md', name: 'README.md', kind: 'file' as const }]),
   reveal: vi.fn(async () => []),
@@ -27,12 +30,12 @@ const EditableCodeViewer = ({ content, onChange }: { content: string; onChange?:
 
 describe('组合件', () => {
   it('同时渲染树与预览', async () => {
-    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    render(<FileWorkspace source={source} preview={adapter} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
   });
 
   it('点击树中的文件在预览区打开', async () => {
-    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    render(<FileWorkspace source={source} preview={adapter} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
     fireEvent.click(screen.getByText('README.md'));
     await waitFor(() => expect(screen.getByText('文档')).toBeTruthy());
@@ -51,7 +54,7 @@ describe('组合件', () => {
       }),
       reveal: vi.fn(async () => []),
     };
-    render(<FileWorkspace source={dirSource} preview={adapter} roots={['']} />);
+    render(<FileWorkspace source={dirSource} preview={adapter} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('src')).toBeTruthy());
     fireEvent.click(screen.getByText('src'));
     // 目录被展开（子节点出现），但预览区不读目录内容
@@ -61,14 +64,14 @@ describe('组合件', () => {
   });
 
   it('搜索框按文件名搜索', async () => {
-    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    render(<FileWorkspace source={source} preview={adapter} roots={ROOTS} />);
     const input = screen.getByPlaceholderText('按文件名搜索');
     fireEvent.change(input, { target: { value: 'read' } });
     await waitFor(() => expect(searchMock).toHaveBeenCalled());
   });
 
   it('点中搜索命中会在预览区打开该文件', async () => {
-    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    render(<FileWorkspace source={source} preview={adapter} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
     fireEvent.change(screen.getByPlaceholderText('按文件名搜索'), { target: { value: 'read' } });
     await waitFor(() => expect(screen.getByTestId('file-search-hits')).toBeTruthy());
@@ -90,7 +93,7 @@ describe('组合件', () => {
       <FileWorkspace
         source={source}
         preview={readAdapter}
-        roots={['']}
+        roots={ROOTS}
         viewers={{ code: EditableCodeViewer }}
         onSave={onSave}
       />
@@ -112,7 +115,7 @@ describe('组合件', () => {
   });
 
   it('关掉 tab 后再点同一个文件会重新打开', async () => {
-    render(<FileWorkspace source={source} preview={adapter} roots={['']} />);
+    render(<FileWorkspace source={source} preview={adapter} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
     fireEvent.click(screen.getByText('README.md'));
     await waitFor(() => expect(screen.getByText('文档')).toBeTruthy());
@@ -140,7 +143,7 @@ describe('组合件', () => {
       <FileWorkspace
         source={source}
         preview={readAdapter}
-        roots={['']}
+        roots={ROOTS}
         viewers={{ code: EditableCodeViewer }}
         onSave={onSave}
       />

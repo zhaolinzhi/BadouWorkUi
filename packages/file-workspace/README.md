@@ -53,7 +53,7 @@ import './my-theme.css'; // 宿主覆盖，必须在包样式之后
 想与载入顺序无关，就用 `themeVars` prop（行内样式，优先级高于任何 `:root` 规则）：
 
 ```tsx
-<FileWorkspace source={source} preview={preview} roots={['']} themeVars={{ '--fw-accent': '#7c3aed' }} />
+<FileWorkspace source={source} preview={preview} roots={[{ ref: '', name: '项目' }]} themeVars={{ '--fw-accent': '#7c3aed' }} />
 ```
 
 ### 3. 改浅色值必须成对提供深色值
@@ -121,7 +121,7 @@ export default function App() {
     []
   );
 
-  return <FileWorkspace source={source} preview={preview} roots={['']} />;
+  return <FileWorkspace source={source} preview={preview} roots={[{ ref: '', name: '项目' }]} />;
 }
 ```
 
@@ -207,7 +207,7 @@ type FilePreviewAdapter<NodeRef = unknown> = {
 <FileWorkspace
   source={source}
   preview={preview}
-  roots={['']}
+  roots={[{ ref: '', name: '项目' }]}
   viewers={{
     pdf: ({ content }) => <iframe src={content} title='pdf' />,
     word: ({ content, fileName }) => <MyWordViewer data={content} name={fileName} />,
@@ -230,7 +230,7 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | --- | --- | --- |
 | `source` | `FileTreeSource<NodeRef>` | 树的数据来源（必选） |
 | `preview` | `FilePreviewAdapter<NodeRef>` | 预览的读写来源（必选） |
-| `roots` | `NodeRef[]` | 树的根节点（必选） |
+| `roots` | `FileTreeRoot<NodeRef>[]` | 树的根节点（必选）。每项含 `ref` / `name`（显示名）/ `meta`（宿主元数据） |
 | `viewers` | `FileViewerRegistry<NodeRef>` | 宿主注入的 viewer |
 | `onSave` | `(id, content, ref) => Promise<SaveOutcome> \| SaveOutcome` | 宿主接管保存（见下） |
 | `themeVars` | `FileWorkspaceTheme` | 主题变量覆盖，以行内 style 挂在根元素上 |
@@ -255,7 +255,7 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | prop | 类型 | 说明 |
 | --- | --- | --- |
 | `source` | `FileTreeSource<NodeRef>` | 树的数据来源（必选） |
-| `roots` | `NodeRef[]` | 根节点（必选） |
+| `roots` | `FileTreeRoot<NodeRef>[]` | 根节点（必选）。`meta.unavailable` 时该根置灰并显示 `meta.statusIcon`；`meta.removable` 只是「可被移除」的资格标记，包不生成任何菜单项 |
 | `selected` | `NodeRef \| null` | 受控选中项；不给则用组件内部记录 |
 | `onSelect` | `(ref, node) => void` | 选中回调 |
 | `renderContextMenu` | `(node) => ReactNode` | 右键菜单插槽 |
@@ -319,7 +319,7 @@ setSeq((s) => s + 1);
 <FileWorkspace
   source={source}
   preview={preview}
-  roots={['']}
+  roots={[{ ref: '', name: '项目' }]}
   themeVars={{
     '--fw-accent': '#7c3aed',
     '--fw-radius': '8px',
@@ -357,7 +357,7 @@ setSeq((s) => s + 1);
 包自带中英词条，**不传 `labels` 即默认中文**。要覆盖单个词条：
 
 ```tsx
-<FileWorkspace source={source} preview={preview} roots={['']} labels={{ save: 'Save', searchPlaceholder: 'Search' }} />
+<FileWorkspace source={source} preview={preview} roots={[{ ref: '', name: '项目' }]} labels={{ save: 'Save', searchPlaceholder: 'Search' }} />
 ```
 
 完整的词条类型是 `FileWorkspaceLabels`（`save`、`searchPlaceholder`、`saveConflict`、`saveFailed`、`noTabs`、`closeTab`、`source`、`preview`、`unsavedChanges`、`missingFileTitle`、`oversizedTitle`、`unsupportedTitle`、`loadFailed`、`retry`、`connectionLost` 等）。
@@ -368,7 +368,7 @@ setSeq((s) => s + 1);
 import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace';
 
 <FileWorkspaceLabelsProvider labels={enLabels}>
-  <FileTree source={source} roots={['']} />
+  <FileTree source={source} roots={[{ ref: '', name: '项目' }]} />
 </FileWorkspaceLabelsProvider>;
 ```
 

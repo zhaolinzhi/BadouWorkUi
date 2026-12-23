@@ -10,13 +10,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } 
 import { useLabels } from '../../i18n/useLabels';
 import type { FileTreeSource } from '../../core/ports';
 import { createTreeStore } from '../../store/treeStore';
-import type { FileTreeNode } from '../../core/types';
+import type { FileTreeNode, FileTreeRoot } from '../../core/types';
 import styles from './FileTree.module.css';
 
 export type FileTreeProps<NodeRef = unknown> = {
   source: FileTreeSource<NodeRef>;
-  /** 根节点 */
-  roots: NodeRef[];
+  /** 根节点。`name` 是显示名；`meta` 携带宿主元数据（置灰、状态图标等）。 */
+  roots: FileTreeRoot<NodeRef>[];
   selected?: NodeRef | null;
   onSelect?: (ref: NodeRef, node: FileTreeNode<NodeRef>) => void;
   /** 右键菜单插槽：宿主决定每个节点能做什么 */
@@ -59,7 +59,7 @@ export const FileTree = <NodeRef,>({
 
   // roots 常常是调用方每次渲染新建的数组字面量，直接进依赖会让 store 每次
   // 重建 → 无限重渲。用一个稳定的字符串键代替它。
-  const rootsKey = roots.map((r) => idOf(r)).join('\u0000');
+  const rootsKey = roots.map((r) => idOf(r.ref)).join('\u0000');
   const store = useMemo(() => createTreeStore(source, { roots, idOf }), [source, rootsKey]);
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
 
@@ -76,8 +76,8 @@ export const FileTree = <NodeRef,>({
       // init 只负责把根的子节点取回来，不标记「展开」。根默认展开，否则首屏是一棵
       // 收起的空壳，用户得手动点开才看得到内容。加载失败的根不展开——它显示错误
       // 占位，等用户点「重试」。
-      const expandable = rootsRef.current.filter((root) => !store.getView().snapshot.errors.has(root));
-      await Promise.all(expandable.map((root) => store.expand(root)));
+      const expandable = rootsRef.current.filter((root) => !store.getView().snapshot.errors.has(root.ref));
+      await Promise.all(expandable.map((root) => store.expand(root.ref)));
     };
     void run();
     return () => {
@@ -124,6 +124,7 @@ export const FileTree = <NodeRef,>({
     const fileNode = keyToNode.get(key);
     const ref = fileNode?.ref;
     const error = ref !== undefined ? view.snapshot.errors.get(ref) : undefined;
+    const meta = fileNode?.meta;
 
     if (error) {
       return (
@@ -145,9 +146,14 @@ export const FileTree = <NodeRef,>({
     }
 
     return (
-      <span className={styles.title} data-tree-key={key}>
+      <span
+        className={[styles.title, meta?.unavailable ? styles.unavailable : ''].filter(Boolean).join(' ')}
+        data-tree-key={key}
+        data-unavailable={meta?.unavailable || undefined}
+      >
         {fileIconResolver && fileNode ? fileIconResolver(fileNode) : null}
         <span className={styles.name}>{String(node.title ?? '')}</span>
+        {meta?.statusIcon}
         {renderContextMenu && fileNode ? renderContextMenu(fileNode) : null}
       </span>
     );

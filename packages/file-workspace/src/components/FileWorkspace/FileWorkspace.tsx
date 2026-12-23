@@ -6,7 +6,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FilePreviewAdapter, FileTreeSource, FileViewerRegistry } from '../../core/ports';
-import type { FileSearchHit, FileTreeNode, SaveOutcome } from '../../core/types';
+import type { FileSearchHit, FileTreeNode, FileTreeRoot, SaveOutcome } from '../../core/types';
 import { FileWorkspaceLabelsProvider, type FileWorkspaceLabels } from '../../i18n/useLabels';
 import { themeToStyle, type FileWorkspaceTheme } from '../../theme';
 import { FilePreviewPanel } from '../FilePreviewPanel/FilePreviewPanel';
@@ -21,7 +21,8 @@ const MAX_TREE_WIDTH = 80;
 export type FileWorkspaceProps<NodeRef = unknown> = {
   source: FileTreeSource<NodeRef>;
   preview: FilePreviewAdapter<NodeRef>;
-  roots: NodeRef[];
+  /** 根节点。`name` 是显示名；`meta` 携带宿主元数据（置灰、状态图标等）。 */
+  roots: FileTreeRoot<NodeRef>[];
   /** 宿主注入的 viewer */
   viewers?: FileViewerRegistry<NodeRef>;
   /**
@@ -115,7 +116,11 @@ export const FileWorkspace = <NodeRef,>({
       // 宿主没实现 search 时搜索框根本不渲染，这里的判断只是兜底。
       if (!search) return;
       setSearching(true);
-      void search(query, roots)
+      // search 收的是 ref 列表，不是根描述对象。
+      void search(
+        query,
+        roots.map((root) => root.ref)
+      )
         .then((result) => {
           setHits(result ?? []);
         })

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type React from 'react';
+
 /**
  * 树节点。`ref` 是宿主自定义的身份标识，包内只透传、不解释其结构。
  */
@@ -14,6 +16,32 @@ export type FileTreeNode<NodeRef> = {
   kind: 'dir' | 'file';
   /** 子节点是否已取回。dir 节点在 children 到达前显示为「可展开但为空」 */
   childrenLoaded?: boolean;
+  /** 根节点的宿主元数据。仅根节点会带；渲染时据此置灰、显示状态图标。 */
+  meta?: FileTreeRootMeta;
+};
+
+/**
+ * 根节点的宿主元数据。包**不解释**其业务含义（如「workspace / attached」
+ * 这种项目域概念），只按通用标记渲染。
+ */
+export type FileTreeRootMeta = {
+  /** 不可达时置灰，并显示 `statusIcon`（对应桌面的 runtimeStatus 不可达态）。 */
+  unavailable?: boolean;
+  /** 置灰时显示的状态图标，由宿主自绘。 */
+  statusIcon?: React.ReactNode;
+  /**
+   * 根是否可被移除（对应桌面的 attached 根）。
+   * 只是**资格标记** —— 包不生成「从项目移除」这个菜单项（那是宿主的业务），
+   * 但宿主要靠它决定菜单内容。
+   */
+  removable?: boolean;
+};
+
+/** 一个根节点。`name` 是显示名——包不再拿 `idOf(ref)` 兜底，无名就渲染成空标题。 */
+export type FileTreeRoot<NodeRef> = {
+  ref: NodeRef;
+  name: string;
+  meta?: FileTreeRootMeta;
 };
 
 /** 宿主推送的增量。包内只认这三种变化。 */
