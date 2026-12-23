@@ -84,6 +84,23 @@ describe('笔记 MCP 灰度开关', () => {
     expect(isNotesMcpEnabled()).toBe(true);
   });
 
+  it('localStorage 的大小写不敏感 —— ON 算开', () => {
+    installStorage({
+      getItem: (key) => (key === NOTES_MCP_STORAGE_KEY ? 'ON' : null),
+    });
+
+    expect(isNotesMcpEnabled()).toBe(true);
+  });
+
+  it('localStorage 的大小写不敏感 —— OFF 算关（盖过环境变量）', () => {
+    installStorage({
+      getItem: (key) => (key === NOTES_MCP_STORAGE_KEY ? 'OFF' : null),
+    });
+    vi.stubEnv('VITE_NOTES_MCP', 'on');
+
+    expect(isNotesMcpEnabled()).toBe(false);
+  });
+
   it('环境变量的大小写不敏感 —— TRUE / On 也算开', () => {
     installStorage({ getItem: () => null });
 

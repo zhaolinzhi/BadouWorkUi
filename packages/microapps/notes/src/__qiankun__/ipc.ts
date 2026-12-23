@@ -52,7 +52,7 @@
  * 已经是 `Notebook` / `NoteItem` 业务类型。
  */
 import { createIpcResolver } from '@aionui/microapp-shared';
-import type { AiHistoryPage, ConversationStreamEvent } from '@aionui/ui';
+import type { AiHistoryPage, AiMcpServerSnapshot, ConversationStreamEvent } from '@aionui/ui';
 import type { Notebook, NoteItem } from '../api/types';
 
 type InvokeFn<TParams, TResult> = (params: TParams) => Promise<TResult>;
@@ -95,8 +95,10 @@ export interface NotesBridge {
  * asks the question and `conversation.responseStream` carries the reply.
  *
  * The only difference from the knowledge-base flow is that no MCP snapshot is
- * attached when the conversation is created — writing help is a plain LLM
- * conversation and needs no knowledge retrieval.
+ * attached when the conversation is created by default — writing help is a plain
+ * LLM conversation and needs no knowledge retrieval. The gray-release switch
+ * (`notesMcpFeature`) turns it on: when enabled, the notes-server MCP snapshot
+ * is inlined at creation time, exactly like the knowledge-base flow does.
  */
 export interface ConversationBridge {
   create: { invoke: (params: NotesCreateConversationParams) => Promise<{ id: string; name?: string }> };
@@ -111,18 +113,18 @@ export interface ConversationBridge {
 /**
  * Conversation creation params — aligned with the shell-side `ICreateConversationParams`.
  *
- * `extra` is **required**, and writing help sends an empty one.
+ * `extra` is **required**, and writing help sends an empty one by default.
  *
  * Why required: the backend rejects a create request whose body has no `extra`
  * key at all — `POST /api/conversations` answers `400 BAD_REQUEST`
  * ("Invalid JSON request body"). Verified against a local AionCore:
  * the same body without `extra` fails, with `extra: {}` succeeds.
  *
- * Why empty: writing help is a plain LLM conversation — it attaches no MCP
- * snapshot. (The knowledge-base flow does put one in `extra` — it inlines the
- * knowledge-server MCP snapshot at creation time, the only MCP mount channel
- * the backend honours.) "No MCP snapshot" means an empty `extra`, **not** a
- * missing one.
+ * Why empty by default: with the gray-release switch off, writing help is a
+ * plain LLM conversation — it attaches no MCP snapshot. With the switch on it
+ * inlines the notes-server MCP snapshot at creation time, the only MCP mount
+ * channel the backend honours (the same shape the knowledge-base flow uses).
+ * "No MCP snapshot" means an empty `extra`, **not** a missing one.
  */
 export type NotesCreateConversationParams = {
   name?: string;
@@ -130,8 +132,19 @@ export type NotesCreateConversationParams = {
   model?: { id: string; use_model: string };
   /** The assistant — decides which runtime (aionrs) the conversation runs on. */
   assistant?: { id: string; locale?: string };
-  /** Required by the backend — pass `{}` when there is nothing to attach. */
-  extra: Record<string, unknown>;
+  /**
+   * What to attach to the conversation — **required** (may be empty).
+   *
+   * `selected_session_mcp_servers` is the **inlined MCP snapshot** — the only
+   * MCP mount channel the backend honours (`SendMessageRequest` has no MCP
+   * field, so mounting at send time is ineffective).
+   */
+  extra: {
+    /** Inlined MCP snapshot — the notes MCP is isomorphic with the knowledge one (a remote SSE link). */
+    selected_session_mcp_servers?: AiMcpServerSnapshot[];
+    /** Any other key the backend knows about. */
+    [key: string]: unknown;
+  };
 };
 
 /**

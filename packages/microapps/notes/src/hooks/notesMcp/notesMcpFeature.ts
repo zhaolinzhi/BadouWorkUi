@@ -14,7 +14,8 @@
  * 三态判定
  * ========
  * 1. `localStorage['notes-ai-mcp']` —— `'on'` 开 / `'off'` 关。**显式优先**，
- *    联调时在浏览器控制台敲一下就能切，不用重新打包。
+ *    联调时在浏览器控制台敲一下就能切，不用重新打包。**大小写不敏感**
+ *    （`'ON'` / `'Off'` 与环境变量那条一致）。
  * 2. 环境变量 `VITE_NOTES_MCP` —— 打包期的默认值（`on` / `true` / `1` 算开）。
  * 3. 都没有 → **关**。
  *
@@ -57,8 +58,18 @@ const readEnvFlag = (): string | null => {
  */
 export const isNotesMcpEnabled = (): boolean => {
   const stored = readStoredFlag();
-  if (stored === 'on') return true;
-  if (stored === 'off') return false;
+  /*
+   * 大小写不敏感 —— 与环境变量那条一致（`toLowerCase()`）。
+   *
+   * 联调时在控制台敲 `localStorage['notes-ai-mcp']='ON'` 很自然；精确匹配
+   * `=== 'on'` 会让它**静默失效**（既不是 'on' 也不是 'off' → 落到环境变量
+   * 判定 → 默认关），联调时极难察觉。
+   */
+  if (stored !== null) {
+    const normalized = stored.trim().toLowerCase();
+    if (normalized === 'on') return true;
+    if (normalized === 'off') return false;
+  }
   const fromEnv = readEnvFlag();
   return fromEnv !== null && TRUTHY.has(fromEnv.toLowerCase());
 };
