@@ -110,6 +110,10 @@ export const createTreeStore = <NodeRef>(
       // applyDelta 负责 children 记录（快照状态）；这里补它管不到的两件事：
       // view 状态里的展开态与选中态，以及已失效目录的订阅——目录都没了，
       // 再订着只是泄漏。
+      //
+      // `collectSubtreeRefs` 沿**已加载的**路径走：中间某个目录自己没加载过时，
+      // 遍历到不了更深处已加载的数据，那些记录会残留。级联的边界是「已加载的
+      // 那部分子树」。
       const doomed = collectSubtreeRefs(view.snapshot, delta.ref);
       const expanded = new Set(view.expanded);
       doomed.forEach((ref) => {
@@ -181,11 +185,16 @@ export const createTreeStore = <NodeRef>(
     setView({ expanded });
     // 订阅这个目录（还没订阅过才订）。折叠时会退订。
     //
-    // 顺序：**先订阅、后加载**。反过来（先加载、后订阅）会漏掉「加载请求发出
-    // 之后、订阅建立之前」这段窗口里的增量——那段增量既不在 listChildren 的
-    // 结果里（结果早于它），也没被订阅送过来。先订阅则这段窗口里的增量会
-    // 被收到并应用（此时父目录 children 未加载，`applyDelta` 的 add/rename
-    // 分支会忽略它们，remove 分支仍会清理子树）——不会丢数据。
+    // 顺序：**先订阅、后加载**。包能保证的只有「订阅先于 listChildren 请求
+    // 发出」这一条 —— 订阅建立之后到达的增量都能通过推送送到包。反过来
+    // （先加载、后订阅）会确定地丢一段：订阅建立之前的变更既没被推送送到，
+    // 也不确定在不在服务端快照里。
+    //
+    // **不要以为窗口内的增量会被应用**：订阅建立与 listChildren 返回之间
+    // 到达的增量**送到了包**，但此刻该目录的 children 还没加载、落点还不
+    // 存在，`applyDelta` 的 add/rename 分支会忽略它们（随后 listChildren
+    // 的结果整体覆盖该目录）；remove 分支则仍会执行级联清理。真正兜底的
+    // 是「订阅先于请求发出」这个时序，不是「applyDelta 应用了它」。
     subscribe(ref);
     // 已加载过的目录不再重复请求。
     if (view.snapshot.children.has(ref)) return;

@@ -75,9 +75,12 @@ export const withError = <NodeRef>(
  * `modified` 是例外：它只往集合里记一笔、不需要 children 列表，所以父节点
  * 没加载也照样记。
  *
- * `remove` 是第二个例外：它**无条件级联**清理被删节点整棵子树的已加载记录。
- * 父节点没加载只说明「那个节点当前不在可见的树里」，不代表子树里已加载的
- * 记录该留着——那些是真实数据，留着就是悬空引用。
+ * `remove` 是第二个例外：它**无条件级联**清理被删节点的已加载记录。父节点没
+ * 加载只说明「那个节点当前不在可见的树里」，不代表子树里已加载的记录该留着
+ * ——那些是真实数据，留着就是悬空引用。
+ *
+ * 级联的**边界**：它沿**已加载**的路径走。中间某个目录自己没加载过时，从它
+ * 出发遍历不到更深处已加载的数据，那些记录会残留。
  *
  * 这里只处理**名字与结构**；身份（ref）的迁移由 `migrateSubtreeRefs` 负责，
  * 两件事分开做，顺序不能反（rename 是按旧 ref 在父的列表里找节点的）。
@@ -152,10 +155,14 @@ export const collectRefs = <NodeRef>(snapshot: TreeSnapshot<NodeRef>): Set<NodeR
 };
 
 /**
- * 收集某节点的整棵子树（含自身）的 ref。
+ * 收集某节点的子树（含自身）的 ref。
  *
  * 用于 remove 的级联清理：删掉一个目录时，它的子节点在 `children` 里的记录
  * 也必须一起清掉，否则树里会留下指向已不存在节点的悬空数据。
+ *
+ * **沿已加载的路径走**：某个目录自己没加载过时（`children` 里没有它的条目），
+ * 遍历就到不了那里，更深处的已加载数据收不到。级联的边界因此是「已加载的
+ * 那部分子树」，不是「整棵子树」。
  */
 export const collectSubtreeRefs = <NodeRef>(snapshot: TreeSnapshot<NodeRef>, ref: NodeRef): Set<NodeRef> => {
   const out = new Set<NodeRef>([ref]);

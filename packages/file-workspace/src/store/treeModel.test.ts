@@ -152,7 +152,7 @@ describe('rename 之后仍有序', () => {
 });
 
 describe('级联清理', () => {
-  it('remove 会清掉整棵子树', () => {
+  it('remove 会清掉已加载的整棵子树', () => {
     let snapshot = withChildren({ roots: [], children: new Map(), errors: new Map(), modified: new Set() }, 'd', [
       { ref: 'd/sub', name: 'sub', kind: 'dir' as const },
     ]);
@@ -163,6 +163,22 @@ describe('级联清理', () => {
     expect(cleaned.children.has('d/sub')).toBe(false);
     expect(cleaned.children.has('d/sub/x.ts')).toBe(false);
     expect(cleaned.children.get('d')).toHaveLength(0);
+  });
+
+  it('级联沿已加载的路径走：中间目录未加载时，更深处的已加载数据收不到', () => {
+    // 'd/mid' 自己没加载过（children 里没有它的条目），但 'd/mid/deep' 加载了。
+    // 从 'd/mid' 出发遍历不到 'd/mid/deep' —— 级联的边界是「已加载的那部分
+    // 子树」，不是「整棵子树」。这条锁住 README 与注释里写明的边界。
+    let snapshot = withChildren({ roots: [], children: new Map(), errors: new Map(), modified: new Set() }, 'd', [
+      { ref: 'd/mid', name: 'mid', kind: 'dir' as const },
+    ]);
+    snapshot = withChildren(snapshot, 'd/mid/deep', [{ ref: 'd/mid/deep/x.ts', name: 'x.ts', kind: 'file' as const }]);
+    expect(collectSubtreeRefs(snapshot, 'd/mid').has('d/mid/deep')).toBe(false);
+
+    const cleaned = applyDelta(snapshot, { type: 'remove', parent: 'd', ref: 'd/mid' });
+    expect(cleaned.children.has('d/mid')).toBe(false);
+    // 更深处的记录残留 —— 这是已知的边界，README 里写明了。
+    expect(cleaned.children.has('d/mid/deep')).toBe(true);
   });
 });
 
