@@ -8,6 +8,7 @@ import { ipcBridge } from '@/common';
 import { uuid } from '@/common/utils/utils';
 import { type ChatFileRef, chatFileRefPath } from '@/common/types/chatFile';
 import { resolveAskUserServerToAttach } from '@/common/chat/askUserTool';
+import { resolveNotesServerToAttach } from '@/common/chat/notesMcp';
 import { getCleanFileNames } from '@/renderer/services/FileService';
 import type { IMcpServer, TProviderWithModel } from '@/common/config/storage';
 import { toSessionMcpServer } from '@/renderer/hooks/mcp/catalog';
@@ -247,6 +248,31 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
       // The id also travels in `mcp_ids` so the backend's snapshot records it.
       if (!assistantOverrideMcpIds.includes(askUserServer.id)) {
         assistantOverrideMcpIds.push(askUserServer.id);
+      }
+    }
+
+    /**
+     * Force-attach the built-in notes server.
+     *
+     * Same reasoning as the ask-user server: a builtin row never reaches the
+     * agent through the repo-backed resolver, so the only way in is the inline
+     * session snapshot built here. The user's own notes are a first-class
+     * capability — an agent that cannot read them is working blind when the
+     * user says "the note I wrote about X".
+     */
+    const notesServer = resolveNotesServerToAttach(
+      availableMcpServers,
+      selectedSessionMcpServersToSend.map((server) => server.id)
+    );
+    if (notesServer) {
+      const notesSessionServer = toSessionMcpServer(notesServer);
+      selectedSessionMcpServersToSend.push(notesSessionServer);
+      if (!selectedBuiltinSessionMcpServersToSend.some((server) => server.id === notesServer.id)) {
+        selectedBuiltinSessionMcpServersToSend.push(notesSessionServer);
+      }
+      // The id also travels in `mcp_ids` so the backend's snapshot records it.
+      if (!assistantOverrideMcpIds.includes(notesServer.id)) {
+        assistantOverrideMcpIds.push(notesServer.id);
       }
     }
 

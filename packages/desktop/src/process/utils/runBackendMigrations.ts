@@ -17,6 +17,7 @@ import {
 } from '@/common/config/imageGenerationMcpEnv';
 import { BUILTIN_IMAGE_GEN_NAME, type IMcpServer, type IProvider } from '@/common/config/storage';
 import { ASK_USER_SERVER_LEGACY_NAMES, ASK_USER_SERVER_NAME } from '@/common/chat/askUserTool';
+import { NOTES_MCP_SERVER_NAME } from '@/common/chat/notesMcp';
 import { getBuiltinMcpScriptPath, type ProcessConfig as ProcessConfigType } from './initStorage';
 import { migrateAssistantsToBackend } from './migrateAssistants';
 
@@ -50,6 +51,13 @@ const BUILTIN_BROWSER_SCRIPT = 'builtin-mcp-browser';
  * and wait for the answer instead of silently assuming one and moving on.
  */
 const BUILTIN_ASK_USER_SCRIPT = 'builtin-mcp-ask-user';
+
+/**
+ * 内置「笔记」MCP 的脚本名。
+ *
+ * The built-in notes MCP script name.
+ */
+const BUILTIN_NOTES_SCRIPT = 'builtin-mcp-notes';
 
 const LEGACY_BACKEND_CLIENT_PREFERENCE_KEYS = [
   'assistants',
@@ -233,7 +241,46 @@ function buildDefaultMcpServers(): McpImportServer[] {
     },
     buildBuiltinBrowserServer(),
     buildBuiltinAskUserServer(),
+    buildBuiltinNotesServer(),
   ];
+}
+
+/**
+ * 内置「笔记」MCP —— 让 Agent 读、写、检索用户的笔记。
+ *
+ * 默认开启：笔记是这个产品的一等能力，Agent 查得到用户自己写下的东西，工作才
+ * 接得上。与其他内置 MCP 一样，脚本绝对路径写在 transport.args 里，因此每次启动
+ * 都要对齐一次（见 ensureBootstrapMcpServersInDb 的路径修复逻辑）。
+ *
+ * 这一行**不带 env**：笔记数据在后端，而 MCP 进程拿不到后端的临时端口 —— 地址和
+ * 口令靠进程继承链传给 MCP 进程（主进程 → aioncore → agent CLI → MCP），通道那
+ * 一头每次请求现取后端端口。
+ *
+ * The built-in notes MCP. Enabled by default — the user's own notes are a
+ * first-class capability, and an agent that cannot find them is working blind.
+ * The row carries no env: the bridge address travels to the MCP process by
+ * process inheritance, and the bridge resolves the backend port per request.
+ */
+function buildBuiltinNotesServer(): McpImportServer {
+  const scriptPath = getBuiltinMcpScriptPath(BUILTIN_NOTES_SCRIPT);
+  const serverConfig = {
+    command: 'node',
+    args: [scriptPath],
+  };
+
+  return {
+    name: NOTES_MCP_SERVER_NAME,
+    description:
+      'Read, search, create and re-file the user notes. Use it whenever the user refers to something they wrote down.',
+    enabled: true,
+    builtin: true,
+    transport: {
+      type: 'stdio',
+      command: serverConfig.command,
+      args: serverConfig.args,
+    },
+    original_json: JSON.stringify({ mcpServers: { [NOTES_MCP_SERVER_NAME]: serverConfig } }, null, 2),
+  };
 }
 
 /**
@@ -539,12 +586,46 @@ async function ensureBootstrapMcpServersInDb(configFile: ConfigFile): Promise<vo
     }
   }
 
+  /**
+   * 修复笔记 MCP 记录里过期的脚本绝对路径。
+   *
+   * 与浏览器 / ask-user 同理：绝对路径只在首次插入时写入，应用被移动后就会失效，
+   * 因此每次启动都对齐一次实际路径。
+   *
+   * Repair a stale absolute script path in the notes MCP record. Same
+   * reasoning as the browser and ask-user MCPs.
+   */
+  const existingNotesServer = existing.find((server) => server.name === NOTES_MCP_SERVER_NAME);
+  let notesServerUpdated = false;
+  if (existingNotesServer) {
+    const desiredNotesServer = buildBuiltinNotesServer();
+    const notesTransportChanged = !isSameStdioTransport(existingNotesServer.transport, desiredNotesServer.transport);
+    const notesJsonChanged = existingNotesServer.original_json !== desiredNotesServer.original_json;
+    if (notesTransportChanged || notesJsonChanged) {
+      console.info(
+        '[Migration] notes MCP path drifted, server id: %s, transport changed: %s, json changed: %s',
+        existingNotesServer.id,
+        notesTransportChanged ? 'yes' : 'no',
+        notesJsonChanged ? 'yes' : 'no'
+      );
+      await mcpService.updateServer.invoke({
+        id: existingNotesServer.id,
+        data: {
+          transport: desiredNotesServer.transport,
+          original_json: desiredNotesServer.original_json,
+        },
+      });
+      notesServerUpdated = true;
+    }
+  }
+
   console.info(
-    '[Migration] MCP bootstrap completed, imported %d missing defaults, updated image server: %s, updated browser server: %s, updated ask-user server: %s, image config source: %s, image enabled: %s',
+    '[Migration] MCP bootstrap completed, imported %d missing defaults, updated image server: %s, updated browser server: %s, updated ask-user server: %s, updated notes server: %s, image config source: %s, image enabled: %s',
     missing.length,
     imageServerUpdated ? 'yes' : 'no',
     browserServerUpdated ? 'yes' : 'no',
     askUserServerUpdated ? 'yes' : 'no',
+    notesServerUpdated ? 'yes' : 'no',
     imageConfigSource,
     imageConfig?.switch === true ? 'yes' : 'no'
   );

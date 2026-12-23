@@ -28,6 +28,7 @@ import { initializeProcess } from './process';
 import { startBackendOrExit } from './process/startup/backendStartup';
 import { registerBackendControl } from './process/account/backendControl';
 import { publishBackendPort } from './process/account/backendPortChange';
+import { NOTES_BRIDGE_TOKEN_ENV, NOTES_BRIDGE_URL_ENV } from './common/chat/notesMcp';
 import { assertStartupArchitectureCompatible } from './process/startup/architectureCompatibility';
 import { classifyBackendStartupFailure } from './process/startup/backendStartupFailure';
 import { installQuitCleanup } from './process/startup/quitCleanup';
@@ -903,6 +904,45 @@ const handleAppReady = async (): Promise<void> => {
        */
       console.error('[CDP] Failed to start single-target bridge; agent browser control stays off.', error);
     }
+  }
+
+  /**
+   * 笔记通道：让内置笔记 MCP 读到用户的笔记。
+   *
+   * 与 CDP 通道同一个位置、同一个时序约束：**必须在 aioncore 起来之前**把地址和口令
+   * 写进 `process.env`。继承是「spawn 那一刻的快照」——aioncore 是本进程的子进程，
+   * 内置笔记 MCP 又是 aioncore 的子进程，两个值靠这条继承链到达 MCP 进程。
+   *
+   * 通道自己解决后端端口的问题：后端监听临时端口、账号切换会换端口，通道每次请求
+   * 现取当前端口，所以工具不会因为后端重启而失联。
+   *
+   * The notes bridge lets the built-in notes MCP reach the user's notes.
+   *
+   * Same place and same timing constraint as the CDP bridge: the address and
+   * token must be in `process.env` BEFORE aioncore starts, because inheritance
+   * is a snapshot taken at spawn time. The bridge resolves the backend port per
+   * request, so a backend restart never leaves the tools pointing at a dead
+   * address.
+   */
+  try {
+    const { startNotesBridge } = await import('./process/resources/builtinMcp/notesBridge');
+    const notesBridge = await startNotesBridge();
+    process.env[NOTES_BRIDGE_URL_ENV] = `http://127.0.0.1:${notesBridge.port}`;
+    process.env[NOTES_BRIDGE_TOKEN_ENV] = notesBridge.token;
+    console.log(`[Notes] Notes bridge listening on 127.0.0.1:${notesBridge.port} (token required)`);
+    app.once('will-quit', () => {
+      void notesBridge.close();
+    });
+  } catch (error) {
+    /**
+     * 通道起不来就不设 env —— MCP 读不到地址与口令时会在工具调用处给出明确错误，
+     * 而不是静默地连到别处。
+     *
+     * If the bridge fails to start we leave the env unset: the MCP server then
+     * reports a clear error at call time instead of reaching for the wrong
+     * address.
+     */
+    console.error('[Notes] Failed to start the notes bridge; the note tools stay unavailable.', error);
   }
 
   const debugBackendStartupFailure = resolveDebugBackendStartupFailure();

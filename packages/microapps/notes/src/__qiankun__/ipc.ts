@@ -111,7 +111,8 @@ export interface ConversationBridge {
 /**
  * Conversation creation params — aligned with the shell-side `ICreateConversationParams`.
  *
- * `extra` is **required**, and writing help sends an empty one.
+ * `extra` is **required**. Writing help inlines the built-in notes MCP snapshot
+ * so the model in the panel can reach the user's own notes.
  *
  * Why required: the backend rejects a create request whose body has no `extra`
  * key at all — `POST /api/conversations` answers `400 BAD_REQUEST`
@@ -176,6 +177,34 @@ export type NotesAssistantDetail = {
 export interface ModeBridge {
   listProviders: { invoke: () => Promise<NotesProvider[]> };
 }
+
+/**
+ * Align with `ipcBridge.notesMcp` — the built-in notes MCP server as a
+ * ready-made session snapshot.
+ *
+ * A builtin MCP row never reaches an agent through the repo-backed resolver:
+ * it can only be attached by inlining a session snapshot when the
+ * conversation is created. The row carries the machine-specific script path,
+ * so the shell resolves it and hands over the finished snapshot — the
+ * micro-app neither knows the server's name nor how to recognise it.
+ */
+export interface NotesMcpBridge {
+  getSessionSnapshot: { invoke: () => Promise<NotesMcpSnapshot | null> };
+}
+
+/** The inline session snapshot — aligned with the backend's `SessionMcpServer`. */
+export type NotesMcpSnapshot = {
+  id: string;
+  name: string;
+  transport: {
+    type: 'stdio' | 'http' | 'sse' | 'streamable_http';
+    command?: string;
+    args?: string[];
+    env?: Record<string, string>;
+    url?: string;
+    headers?: Record<string, string>;
+  };
+};
 
 /** Provider — only the fields needed by the model dropdown are declared. */
 export type NotesProvider = {
@@ -304,6 +333,18 @@ const resolveMode = createIpcResolver<ModeBridge>(
     'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
 );
 
+const looksLikeNotesMcpBridge = (b: unknown): b is NotesMcpBridge => {
+  if (typeof b !== 'object' || b === null) return false;
+  return typeof (b as Partial<NotesMcpBridge>).getSessionSnapshot?.invoke === 'function';
+};
+
+const resolveNotesMcp = createIpcResolver<NotesMcpBridge>(
+  'notesMcp',
+  looksLikeNotesMcpBridge,
+  '[notes microapp] ipcBridge.notesMcp is unavailable. ' +
+    'This microapp must run inside the AionUi Electron shell (or be mocked in tests).'
+);
+
 /**
  * Convenience accessor mirroring the static-import shape. Property access
  * (`ipcBridge.notebooks.list.invoke(...)`) is preserved through the getter
@@ -327,6 +368,9 @@ export const ipcBridge = {
   },
   get mode(): ModeBridge {
     return resolveMode();
+  },
+  get notesMcp(): NotesMcpBridge {
+    return resolveNotesMcp();
   },
 };
 
