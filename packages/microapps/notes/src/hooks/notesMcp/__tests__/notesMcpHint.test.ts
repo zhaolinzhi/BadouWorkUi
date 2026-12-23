@@ -15,6 +15,7 @@ import {
   buildNoteSelectionHint,
   buildNoteToolsHint,
   parseNoteHints,
+  type NoteContextSource,
   type NoteHintParts,
 } from '../notesMcpHint';
 
@@ -55,7 +56,13 @@ describe('隐藏提示 —— 组装', () => {
   });
 
   it('上下文段不带笔记全文 —— 全文靠 MCP 工具查', () => {
-    const hint = buildNoteContextHint({ id: 'n-1', title: 'T', content: '不该出现的正文' }) ?? '';
+    /*
+     * `NoteContextSource` 里**没有** content 字段（类型上就装不下正文）——
+     * 这里用断言绕开类型检查，验证的是：**就算**运行时多带了正文，
+     * 拼出来的提示里也不该出现它。
+     */
+    const context = { id: 'n-1', title: 'T', content: '不该出现的正文' } as NoteContextSource;
+    const hint = buildNoteContextHint(context) ?? '';
 
     expect(hint).not.toContain('不该出现的正文');
   });
