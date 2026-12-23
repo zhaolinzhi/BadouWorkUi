@@ -10,7 +10,7 @@ import type { FileSearchHit, FileTreeNode, FileTreeRoot, SaveOutcome } from '../
 import { FileWorkspaceLabelsProvider, type FileWorkspaceLabels } from '../../i18n/useLabels';
 import { themeToStyle, type FileWorkspaceTheme } from '../../theme';
 import { FilePreviewPanel } from '../FilePreviewPanel/FilePreviewPanel';
-import { FileTree } from '../FileTree/FileTree';
+import { FileTree, type FileTreeHandle } from '../FileTree/FileTree';
 import { FileTreeSearch } from '../FileTreeSearch/FileTreeSearch';
 import styles from './FileWorkspace.module.css';
 
@@ -102,6 +102,7 @@ export const FileWorkspace = <NodeRef,>({
   const [searching, setSearching] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const treeRef = useRef<FileTreeHandle<NodeRef>>(null);
   const dragging = useRef(false);
 
   const handleSearch = useCallback(
@@ -144,7 +145,26 @@ export const FileWorkspace = <NodeRef,>({
     }
   }, []);
 
-  const handlePick = useCallback((hit: FileSearchHit<NodeRef>) => {
+  /**
+   * 点中搜索命中：先定位再打开。
+   *
+   * 只 `setPreviewRef` 的话，命中项可能在树的**收起目录**里——预览打开了，
+   * 树上却看不见它在哪。所以先 `reveal`（展开祖先链 + 选中），再喂预览。
+   *
+   * `reveal` 依赖宿主的 `source.reveal` 给出祖先链，它**会抛**（宿主拿不到层级、
+   * 或后端报错）。抛了就不定位，但**预览照常打开**：定位失败是树这一侧的事，
+   * 拿它否掉预览只会让用户点个命中反而什么都看不到。
+   *
+   * 异常在这里**吞掉**，不往 `FileTreeSearch` 的点击处冒——那里是 fire-and-forget
+   * 的 `onPick`，没人接 promise，冒出去就是一条 unhandled rejection。宿主要感知
+   * 定位失败，在自己的 `source.reveal` 里处理。
+   */
+  const handlePick = useCallback(async (hit: FileSearchHit<NodeRef>) => {
+    try {
+      await treeRef.current?.reveal(hit.ref);
+    } catch {
+      // 定位失败不阻断打开：预览照样打开，树可能停在原处。
+    }
     setSelected(hit.ref);
     setPreviewRef(hit.ref);
     setOpenSeq((seq) => seq + 1);
@@ -194,6 +214,7 @@ export const FileWorkspace = <NodeRef,>({
             <FileTreeSearch onSearch={handleSearch} searching={searching} hits={hits} onPick={handlePick} idOf={idOf} />
           )}
           <FileTree
+            ref={treeRef}
             source={source}
             roots={roots}
             selected={selected}

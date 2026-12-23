@@ -14,6 +14,11 @@ export type FileWorkspaceLabels = {
   searchPlaceholder: string;
   searchEmpty: string;
   searchSearching: string;
+  /**
+   * 命中被宿主上限截断时的提示。`{{count}}` 由消费方替换成实际条数
+   * ——词条是纯数据（`Partial<FileWorkspaceLabels>` 要能整键覆盖），不能是函数。
+   */
+  searchLimitReached: string;
   noTabs: string;
   closeTab: string;
   collapsePanel: string;
@@ -44,6 +49,7 @@ export const zhCNLabels: FileWorkspaceLabels = {
   searchPlaceholder: '按文件名搜索',
   searchEmpty: '没有匹配的文件',
   searchSearching: '搜索中…',
+  searchLimitReached: '搜索结果过多，仅显示前 {{count}} 项',
   noTabs: '没有打开的文件',
   closeTab: '关闭',
   collapsePanel: '收起面板',
@@ -74,6 +80,7 @@ export const enLabels: FileWorkspaceLabels = {
   searchPlaceholder: 'Search by file name',
   searchEmpty: 'No matching files',
   searchSearching: 'Searching…',
+  searchLimitReached: 'Too many results — showing the first {{count}}',
   noTabs: 'No file open',
   closeTab: 'Close',
   collapsePanel: 'Collapse panel',

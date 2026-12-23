@@ -6,7 +6,7 @@
 
 import { Button, Tree } from '@arco-design/web-react';
 import type { TreeProps } from '@arco-design/web-react';
-import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useLabels } from '../../i18n/useLabels';
 import type { FileTreeSource } from '../../core/ports';
 import { createTreeStore } from '../../store/treeStore';
@@ -34,16 +34,44 @@ export type FileTreeProps<NodeRef = unknown> = {
   className?: string;
 };
 
-export const FileTree = <NodeRef,>({
-  source,
-  roots,
-  selected,
-  onSelect,
-  renderContextMenu,
-  fileIconResolver,
-  idOf: idOfProp,
-  className,
-}: FileTreeProps<NodeRef>) => {
+/**
+ * `FileTree` 通过 ref 暴露的操作。宿主用它定位节点（搜索命中后展开祖先链）。
+ *
+ * 能力边界：这几个方法**只改树上的展开态与选中态**，不触发宿主的 `onSelect`
+ * 回调——那是「用户点了节点」的信号，程序化的定位不是。宿主想让预览跟着走，
+ * 自己在 `reveal` 返回后喂给预览面板。
+ *
+ * `reveal` 的祖先链由 `source.reveal` 给出（`NodeRef` 对包内不透明，层级关系
+ * 只能由宿主提供）。宿主没给出层级时它退化成「只选中」，树不会定位。
+ */
+export type FileTreeHandle<NodeRef = unknown> = {
+  /** 定位到某个节点：展开祖先链并选中。祖先链由 `source.reveal` 给出。 */
+  reveal: (ref: NodeRef) => Promise<void>;
+  /** 展开一个目录（懒加载子节点）。 */
+  expand: (ref: NodeRef) => Promise<void>;
+  /** 折叠一个目录。 */
+  collapse: (ref: NodeRef) => void;
+  /** 设置选中项，不展开祖先链。传 `null` 取消选中。 */
+  select: (ref: NodeRef | null) => void;
+};
+
+/**
+ * 组件本体。**不要直接用它渲染** —— 泛型组件过不了 `forwardRef` 的类型，
+ * 渲染请用下面转型后的 `FileTree`。
+ */
+const FileTreeInner = <NodeRef,>(
+  {
+    source,
+    roots,
+    selected,
+    onSelect,
+    renderContextMenu,
+    fileIconResolver,
+    idOf: idOfProp,
+    className,
+  }: FileTreeProps<NodeRef>,
+  ref: React.ForwardedRef<FileTreeHandle<NodeRef>>
+) => {
   const labels = useLabels();
 
   /**
@@ -65,6 +93,19 @@ export const FileTree = <NodeRef,>({
 
   const rootsRef = useRef(roots);
   rootsRef.current = roots;
+
+  // store 会随 source / roots 重建，所以 handle 跟着它一起重建：宿主拿到的
+  // ref 永远指向当前这棵树，不会操作到已经废弃的 store 上。
+  useImperativeHandle(
+    ref,
+    () => ({
+      reveal: (r) => store.reveal(r),
+      expand: (r) => store.expand(r),
+      collapse: (r) => store.collapse(r),
+      select: (r) => store.select(r),
+    }),
+    [store]
+  );
 
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -242,3 +283,12 @@ export const FileTree = <NodeRef,>({
     </div>
   );
 };
+
+/**
+ * `React.forwardRef` 把泛型签名抹平成 `ForwardRefExoticComponent`，宿主写
+ * `<FileTree source={...} roots={...} />` 时 `NodeRef` 就推不出来了（一路退成
+ * `unknown`）。这里把原始签名转回来，调用点保持「泛型从 props 推断」的写法不变。
+ */
+export const FileTree = React.forwardRef(FileTreeInner) as <NodeRef>(
+  props: FileTreeProps<NodeRef> & { ref?: React.Ref<FileTreeHandle<NodeRef>> }
+) => React.ReactElement;

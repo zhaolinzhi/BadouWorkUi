@@ -274,6 +274,11 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 `roots` 的 `meta.unavailable` 契约同 `FileTree`：不可达根的 `listChildren` 要**返回空数组**
 而不是抛错，否则置灰与状态图标会被错误占位顶掉（详见 `FileTree` 章节）。
 
+**搜索命中会先定位到树上**：命中项常在收起的目录里，只开预览的话，树上找不到它在哪。组合件
+点中命中时先走 `FileTreeHandle.reveal`（展开祖先链 + 选中），再喂预览面板。`source.reveal`
+抛错时**树停在原处、预览照常打开**（异常在包内吞掉）——定不了位不该连累预览。宿主要感知定位
+失败，在自己的 `source.reveal` 里处理。
+
 `onSave` 契约（**最容易踩的坑**）：传了它，工具栏的保存按钮就由宿主执行，面板不再调用 `preview.save`。宿主**必须回传结果**：
 
 | 返回值 | 面板行为 |
@@ -295,6 +300,29 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `renderContextMenu` | `(node) => ReactNode` | 右键菜单插槽 |
 | `fileIconResolver` | `(node) => ReactNode` | 文件类型图标 |
 | `className` | `string` | 附加类名 |
+
+**ref（`FileTreeHandle`）**：宿主用它在树上**定位**节点，最典型的场景是搜索命中后展开祖先链。
+
+| 方法 | 签名 | 说明 |
+| --- | --- | --- |
+| `reveal` | `(ref) => Promise<void>` | 展开 `source.reveal` 给出的祖先链并选中目标 |
+| `expand` | `(ref) => Promise<void>` | 展开一个目录（懒加载子节点） |
+| `collapse` | `(ref) => void` | 折叠一个目录 |
+| `select` | `(ref \| null) => void` | 只设选中项，不展开祖先链 |
+
+```tsx
+const treeRef = useRef<FileTreeHandle<string>>(null);
+<FileTree ref={treeRef} source={source} roots={[{ ref: '', name: '项目' }]} />;
+// 搜索命中后定位：
+await treeRef.current?.reveal('a/b/c.ts');
+```
+
+能力边界：这几个方法**只改树上的展开态与选中态**，**不会触发 `onSelect`**——那是「用户点了节点」
+的信号，程序化的定位不是。宿主想让预览跟着走，得自己在 `reveal` 之后喂给预览面板
+（`FileWorkspace` 已经这么做了，组合件里不需要自己接）。
+
+`reveal` 拿不到祖先链时（宿主的 `source.reveal` 返回空数组）它退化成「只选中」，树不会定位。
+`source.reveal` 抛错时 `reveal` 原样抛出，由宿主决定怎么处理。
 
 > **不可达根的契约**：置灰只在这个根**没有**加载错误时才渲染得出来。包对每个根都会调一次
 > `listChildren`，而错误占位与置灰是互斥的渲染分支——`listChildren` 抛错会显示红色错误 +
@@ -334,7 +362,10 @@ setSeq((s) => s + 1);
 
 ### 其余组件
 
-- `FileTreeSearch`：`onSearch`、`searching`、`hits`、`onPick`。包内不认识 `NodeRef`，命中项由宿主喂进来。
+- `FileTreeSearch`：`onSearch`、`searching`、`hits`、`onPick`、`renderHitActions`。包内不认识 `NodeRef`，命中项由宿主喂进来。
+  - `onPick` 可以返回 promise（宿主常要先定位再打开预览）；**包不接住它**——它是 fire-and-forget，reject 会变成 unhandled rejection，宿主自己保证不抛。
+  - `renderHitActions(hit)` 往命中行里塞宿主动作（如「加入聊天」）。插槽里的点击**不会连带触发 `onPick`**——包对插槽做了 `stopPropagation`，因为「加入聊天」和「定位到树」在宿主那边是互斥语义。
+  - 命中被宿主的上限截断时，给至少一条命中标上 `limitReached: true`，列表下方会显示「搜索结果过多，仅显示前 N 项」（N 取当前实际条数，词条 `searchLimitReached` 可覆盖）。
 - `FilePreviewTabs`：`tabs`、`activeTabId`、`onSwitchTab`、`onCloseTab`、`onContextMenu`、`onClosePanel`。
 - `FilePreviewToolbar`：`contentType`、`viewMode`、`onViewModeChange`，以及 `onSplitScreenToggle` / `onDownload` / `onRefresh` / `leftExtra` / `rightExtra` 等可选插槽。
 - `FileStateMessage`：`status`（`missing` / `oversized` / `unsupported` / `error`）、`title`、`detail`、`action`。
@@ -345,7 +376,8 @@ setSeq((s) => s + 1);
 | --- | --- |
 | `FileTreeNode<NodeRef>` | `{ ref, name, kind: 'dir' \| 'file', childrenLoaded? }` |
 | `FileTreeDelta<NodeRef>` | `{ type: 'add', parent, node }` / `{ type: 'remove', parent, ref }` / `{ type: 'rename', parent, ref, name, newRef }` / `{ type: 'modified', parent, ref }` |
-| `FileSearchHit<NodeRef>` | `{ ref, name, detail? }` |
+| `FileSearchHit<NodeRef>` | `{ ref, name, detail?, limitReached? }`。`limitReached` 由**宿主**标注「结果被上限截断」，包据此提示「仅显示前 N 项」——包内不知道宿主截没截 |
+| `FileTreeHandle<NodeRef>` | `{ reveal, expand, collapse, select }`，`FileTree` 通过 ref 暴露 |
 | `PreviewContentType` | `markdown` / `diff` / `code` / `html` / `pdf` / `ppt` / `word` / `excel` / `image` / `csv` / `unsupported` / `url` / `browser` |
 | `PreviewMetadata` | `title` / `fileName` / `language` / `oversized` / `sizeBytes` / `thresholdBytes` / `lastModified` / `targetLine` / `targetColumn` / `missingFile` |
 | `SaveOutcome` | `{ kind: 'ok', lastModified? }` / `{ kind: 'conflict' }` / `{ kind: 'failed', detail? }` |
@@ -399,7 +431,9 @@ setSeq((s) => s + 1);
 <FileWorkspace source={source} preview={preview} roots={[{ ref: '', name: '项目' }]} labels={{ save: 'Save', searchPlaceholder: 'Search' }} />
 ```
 
-完整的词条类型是 `FileWorkspaceLabels`（`save`、`searchPlaceholder`、`saveConflict`、`saveFailed`、`noTabs`、`closeTab`、`source`、`preview`、`unsavedChanges`、`missingFileTitle`、`oversizedTitle`、`unsupportedTitle`、`loadFailed`、`retry`、`connectionLost` 等）。
+完整的词条类型是 `FileWorkspaceLabels`（`save`、`searchPlaceholder`、`searchLimitReached`、`saveConflict`、`saveFailed`、`noTabs`、`closeTab`、`source`、`preview`、`unsavedChanges`、`missingFileTitle`、`oversizedTitle`、`unsupportedTitle`、`loadFailed`、`retry`、`connectionLost` 等）。
+
+`searchLimitReached` 里的 `{{count}}` 是**占位符**，由包替换成实际命中条数。词条因此是纯字符串而不是函数——`labels` prop 是 `Partial<FileWorkspaceLabels>`，函数会挡住整键覆盖。
 
 也可以整包换掉：
 

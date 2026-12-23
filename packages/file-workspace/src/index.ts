@@ -9,7 +9,7 @@ export const PACKAGE_NAME = '@badouwork/file-workspace';
 export { FileWorkspace } from './components/FileWorkspace/FileWorkspace';
 export type { FileWorkspaceProps } from './components/FileWorkspace/FileWorkspace';
 export { FileTree } from './components/FileTree/FileTree';
-export type { FileTreeProps } from './components/FileTree/FileTree';
+export type { FileTreeProps, FileTreeHandle } from './components/FileTree/FileTree';
 export { FileTreeSearch } from './components/FileTreeSearch/FileTreeSearch';
 export type { FileTreeSearchProps } from './components/FileTreeSearch/FileTreeSearch';
 export { FilePreviewPanel } from './components/FilePreviewPanel/FilePreviewPanel';

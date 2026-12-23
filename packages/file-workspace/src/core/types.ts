@@ -80,6 +80,14 @@ export type FileSearchHit<NodeRef> = {
   ref: NodeRef;
   name: string;
   detail?: string;
+  /**
+   * 命中数已被宿主的上限截断。包据此在列表下方提示「仅显示前 N 项」
+   * （N 取当前 `hits` 的长度）——否则用户会把截断后的列表当成全部结果。
+   *
+   * 由**宿主**在 `source.search` 的返回里标注：包内不知道宿主有没有截断、
+   * 截了多少，只能靠这个标记。
+   */
+  limitReached?: boolean;
 };
 
 /**

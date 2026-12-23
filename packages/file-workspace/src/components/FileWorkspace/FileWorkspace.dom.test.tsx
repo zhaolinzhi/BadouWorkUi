@@ -155,4 +155,51 @@ describe('组合件', () => {
     fireEvent.click(screen.getByText('保存'));
     await waitFor(() => expect(screen.getByText('文件已被其他改动更新，保存被拒绝')).toBeTruthy());
   });
+
+  it('搜索命中后树定位到该节点（展开祖先链）', async () => {
+    const source: FileTreeSource<string> = {
+      listChildren: async (ref: string) =>
+        ref === ''
+          ? [{ ref: 'a', name: 'a', kind: 'dir' as const }]
+          : [{ ref: 'a/c.ts', name: 'c.ts', kind: 'file' as const }],
+      reveal: vi.fn(async () => ['a']),
+      search: async () => [{ ref: 'a/c.ts', name: 'c.ts' }],
+    };
+    const adapter: FilePreviewAdapter<string> = {
+      read: async () => ({ content: '', contentType: 'code' as const }),
+      save: async () => ({ kind: 'ok' as const }),
+    };
+    render(<FileWorkspace source={source} preview={adapter} roots={ROOTS} />);
+    await screen.findByPlaceholderText('按文件名搜索');
+    fireEvent.change(screen.getByPlaceholderText('按文件名搜索'), { target: { value: 'c' } });
+    const hit = await screen.findByText('c.ts');
+    fireEvent.click(hit);
+    // 祖先 'a' 被展开 → a/c.ts 出现在树上
+    await waitFor(() => expect(screen.getAllByText('c.ts').length).toBeGreaterThan(1));
+  });
+
+  it('定位失败（source.reveal 抛错）时仍然打开预览，且不冒 unhandled rejection', async () => {
+    const source: FileTreeSource<string> = {
+      listChildren: async (ref: string) =>
+        ref === ''
+          ? [{ ref: 'a', name: 'a', kind: 'dir' as const }]
+          : [{ ref: 'a/c.ts', name: 'c.ts', kind: 'file' as const }],
+      reveal: vi.fn(async () => {
+        throw new Error('定位不了');
+      }),
+      search: async () => [{ ref: 'a/c.ts', name: 'c.ts' }],
+    };
+    const readAdapter: FilePreviewAdapter<string> = {
+      read: vi.fn(async () => ({ content: '正文', contentType: 'code' as const })),
+      save: async () => ({ kind: 'ok' as const }),
+    };
+    render(<FileWorkspace source={source} preview={readAdapter} roots={ROOTS} />);
+    fireEvent.change(screen.getByPlaceholderText('按文件名搜索'), { target: { value: 'c' } });
+    fireEvent.click(await screen.findByText('c.ts'));
+    // 树定不了位不该连累预览：文件照样打开。
+    await waitFor(() => expect(screen.getByText('正文')).toBeTruthy());
+    // 关键在「不抛出去」：handlePick 是 React 点击回调，promise reject 没人接
+    // 就是一条 unhandled rejection（vitest 会因此把整个文件判成失败）。
+    expect(source.reveal).toHaveBeenCalled();
+  });
 });

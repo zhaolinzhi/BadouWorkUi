@@ -58,3 +58,10 @@
   font-size: 11px;
   color: var(--fw-text-tertiary);
 }
+
+.hitActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}

@@ -34,7 +34,7 @@ describe('词条注入', () => {
     // 逐键比较而不只是比长度：长度相等也可能出现「zh 少一个键、en 多一个键」，
     // 那样缺的那个键在英文界面会直接显示 undefined。
     expect(Object.keys(zhCNLabels).toSorted()).toEqual(Object.keys(enLabels).toSorted());
-    // 词条总数锁定为计划定义的 27 个，防止后续任务引用到不存在的键。
-    expect(Object.keys(zhCNLabels)).toHaveLength(27);
+    // 词条总数锁定为 28 个，防止后续任务引用到不存在的键。
+    expect(Object.keys(zhCNLabels)).toHaveLength(28);
   });
 });

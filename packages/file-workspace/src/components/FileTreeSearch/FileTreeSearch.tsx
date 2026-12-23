@@ -16,8 +16,21 @@ export type FileTreeSearchProps<NodeRef = unknown> = {
   onSearch: (query: string) => void;
   searching?: boolean;
   hits?: FileSearchHit<NodeRef>[];
-  /** 命中被点选 */
-  onPick?: (hit: FileSearchHit<NodeRef>) => void;
+  /**
+   * 命中被点选。
+   *
+   * 返回 promise 也可以：宿主常在定位（展开祖先链）之后再打开预览，那是异步的。
+   * **包不接住这个 promise** —— 它是 fire-and-forget，reject 会变成 unhandled
+   * rejection。宿主自己保证不抛（或自己 `.catch`）。
+   */
+  onPick?: (hit: FileSearchHit<NodeRef>) => void | Promise<void>;
+  /**
+   * 命中行右侧的附加动作（宿主自绘，如「加入聊天」）。
+   *
+   * 渲染在命中行**内部**，但**不会顺带触发 `onPick`**：包对插槽里的点击做了
+   * `stopPropagation`。宿主自己管动作的语义（包不认识「加入聊天」是什么）。
+   */
+  renderHitActions?: (hit: FileSearchHit<NodeRef>) => React.ReactNode;
   /**
    * 节点身份 → 字符串 id。
    *
@@ -43,6 +56,7 @@ export const FileTreeSearch = <NodeRef,>({
   searching = false,
   hits = [],
   onPick,
+  renderHitActions,
   idOf,
   className,
 }: FileTreeSearchProps<NodeRef>) => {
@@ -50,6 +64,14 @@ export const FileTreeSearch = <NodeRef,>({
   const [value, setValue] = React.useState('');
   /** 宿主没给 idOf 时退到 `String(ref)`——与 `FileTree` 的默认值一致。 */
   const nodeIdOf = idOf ?? ((ref: NodeRef) => String(ref));
+  /**
+   * 宿主说命中被上限截断了。
+   *
+   * 判据是「有任意一条命中带着 `limitReached`」，而不是「每条都带」：截断是
+   * 整份结果的事，宿主给哪条打这个标记并不重要。包内**不猜**截断阈值，N 只取
+   * 当前实际渲染的条数。
+   */
+  const limitReached = hits.some((hit) => hit.limitReached);
 
   return (
     <div className={[styles.root, className].filter(Boolean).join(' ')}>
@@ -80,9 +102,26 @@ export const FileTreeSearch = <NodeRef,>({
             >
               <span className={styles.hitName}>{hit.name}</span>
               {hit.detail && <span className={styles.hitDetail}>{hit.detail}</span>}
+              {renderHitActions && (
+                // 插槽内容包一层并截断冒泡：不截的话宿主的动作按钮会连命中行
+                // 的 onPick 一起触发（「加入聊天」顺带把文件定位了），而这两件事
+                // 在宿主那边是互斥的语义。
+                <span
+                  className={styles.hitActions}
+                  data-testid={`file-search-hit-actions-${nodeIdOf(hit.ref)}`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {renderHitActions(hit)}
+                </span>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {limitReached && (
+        <div className={styles.status} data-testid='file-search-limit'>
+          {labels.searchLimitReached.replace('{{count}}', String(hits.length))}
+        </div>
       )}
     </div>
   );

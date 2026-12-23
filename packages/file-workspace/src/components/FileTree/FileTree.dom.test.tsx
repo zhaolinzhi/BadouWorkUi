@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryDeltaSource, createMemorySource, createObjectRefSource } from '../../testing/createMemorySource';
-import { FileTree } from './FileTree';
+import { FileTree, type FileTreeHandle } from './FileTree';
 
 const tree = {
   'README.md': { kind: 'file' as const },
@@ -155,5 +155,69 @@ describe('文件树', () => {
     expect(keys).toHaveLength(3);
     expect(new Set(keys).size).toBe(3);
     expect(keys).not.toContain('[object Object]');
+  });
+
+  it('通过 ref 暴露 reveal，能展开祖先链并选中目标', async () => {
+    // createMemorySource 的 reveal 返回空数组（内存树全量可见），所以这里用
+    // 自造 source：祖先链是 ['a', 'a/b']。
+    const source = {
+      listChildren: async (ref: string) =>
+        ref === ''
+          ? [{ ref: 'a', name: 'a', kind: 'dir' as const }]
+          : ref === 'a'
+            ? [{ ref: 'a/b', name: 'b', kind: 'dir' as const }]
+            : [{ ref: 'a/b/c.ts', name: 'c.ts', kind: 'file' as const }],
+      reveal: async () => ['a', 'a/b'],
+    };
+    const ref = React.createRef<FileTreeHandle<string>>();
+    render(<FileTree ref={ref} source={source} roots={[{ ref: '', name: '' }]} />);
+    await waitFor(() => expect(screen.getByText('a')).toBeTruthy());
+    await ref.current!.reveal('a/b/c.ts');
+    // 祖先链被展开 → c.ts 出现在树上
+    await waitFor(() => expect(screen.getByText('c.ts')).toBeTruthy());
+  });
+
+  it('reveal 展开祖先链时同时把目标节点选中', async () => {
+    const source = {
+      listChildren: async (ref: string) =>
+        ref === ''
+          ? [{ ref: 'a', name: 'a', kind: 'dir' as const }]
+          : [{ ref: 'a/c.ts', name: 'c.ts', kind: 'file' as const }],
+      reveal: async () => ['a'],
+    };
+    const ref = React.createRef<FileTreeHandle<string>>();
+    render(<FileTree ref={ref} source={source} roots={[{ ref: '', name: '' }]} />);
+    await waitFor(() => expect(screen.getByText('a')).toBeTruthy());
+    await ref.current!.reveal('a/c.ts');
+    await waitFor(() => expect(screen.getByText('c.ts')).toBeTruthy());
+    // 只展开不选中等于没定位：宿主还要靠它给出「当前在哪」的答案。
+    // Arco 的选中/展开态挂在**节点容器**上，`data-tree-key` 在容器内部的标题
+    // span 上，所以要从标题往上找到带 `arco-tree-node` 的那一层再断言。
+    const row = (name: string) => screen.getByText(name).closest('.arco-tree-node') as HTMLElement;
+    expect(row('c.ts').className).toContain('arco-tree-node-selected');
+    // 祖先链上的目录也被展开了（子节点因此可见），不是只把目标高亮出来。
+    expect(row('a').className).toContain('arco-tree-node-expanded');
+  });
+
+  it('expand / collapse / select 都通过 ref 暴露', async () => {
+    const listChildren = vi.fn(async (ref: string) =>
+      ref === ''
+        ? [{ ref: 'a', name: 'a', kind: 'dir' as const }]
+        : [{ ref: 'a/c.ts', name: 'c.ts', kind: 'file' as const }]
+    );
+    const source = { listChildren, reveal: async () => [] };
+    const ref = React.createRef<FileTreeHandle<string>>();
+    render(<FileTree ref={ref} source={source} roots={[{ ref: '', name: '' }]} />);
+    await waitFor(() => expect(screen.getByText('a')).toBeTruthy());
+    expect(screen.queryByText('c.ts')).toBeNull();
+
+    await ref.current!.expand('a');
+    await waitFor(() => expect(screen.getByText('c.ts')).toBeTruthy());
+    expect(screen.getByText('a').closest('.arco-tree-node')?.className).toContain('arco-tree-node-expanded');
+
+    ref.current!.select(null);
+    await waitFor(() =>
+      expect(screen.getByText('c.ts').closest('.arco-tree-node')?.className).not.toContain('arco-tree-node-selected')
+    );
   });
 });
