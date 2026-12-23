@@ -44,7 +44,7 @@ describe('树状态', () => {
     const snapshot = store.getView().snapshot;
     expect(snapshot.roots).toHaveLength(1);
     expect(snapshot.children.get('')).toHaveLength(2);
-    expect([...collectRefs(snapshot)]).toEqual(['', 'README.md', 'src']);
+    expect([...collectRefs(snapshot)]).toEqual(['', 'src', 'README.md']);
   });
 
   it('已加载过的目录不重复请求', async () => {

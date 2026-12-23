@@ -40,7 +40,7 @@ export const createTreeStore = <NodeRef>(
   options: { roots: FileTreeRoot<NodeRef>[] } = { roots: [] }
 ): TreeStore<NodeRef> => {
   let view: TreeView<NodeRef> = {
-    snapshot: { roots: [], children: new Map(), errors: new Map() },
+    snapshot: { roots: [], children: new Map(), errors: new Map(), modified: new Set() },
     expanded: new Set(),
     selected: null,
     hits: [],

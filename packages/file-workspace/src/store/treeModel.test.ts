@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelta, collectRefs, withChildren, withError, type TreeSnapshot } from './treeModel';
+import { applyDelta, collectRefs, sortNodes, withChildren, withError, type TreeSnapshot } from './treeModel';
 import type { FileTreeNode } from '../core/types';
 
-const empty = { roots: [], children: new Map(), errors: new Map() };
+const empty: TreeSnapshot<string> = { roots: [], children: new Map(), errors: new Map(), modified: new Set() };
 
 describe('树的纯模型', () => {
   it('写入子节点后能读到', () => {
@@ -62,5 +62,46 @@ describe('树的纯模型', () => {
     snap = withChildren(snap, 'a', [{ ref: 'a/b', name: 'b', kind: 'dir' }]);
     snap = withChildren(snap, 'a/b', [{ ref: 'a/b/c', name: 'c', kind: 'file' }]);
     expect([...collectRefs(snap)]).toEqual(['a', 'a/b', 'a/b/c']);
+  });
+});
+
+describe('排序', () => {
+  it('目录优先，同类按名称大小写不敏感排序', () => {
+    const nodes = [
+      { ref: 'b.ts', name: 'b.ts', kind: 'file' as const },
+      { ref: 'Zed', name: 'Zed', kind: 'dir' as const },
+      { ref: 'a.ts', name: 'a.ts', kind: 'file' as const },
+      { ref: 'abc', name: 'abc', kind: 'dir' as const },
+    ];
+    expect(sortNodes(nodes).map((n) => n.name)).toEqual(['abc', 'Zed', 'a.ts', 'b.ts']);
+  });
+});
+
+describe('增量后的顺序', () => {
+  it('add 之后仍保持目录优先与名称序', () => {
+    let snapshot = withChildren({ roots: [], children: new Map(), errors: new Map(), modified: new Set() }, 'd', [
+      { ref: 'd/b.ts', name: 'b.ts', kind: 'file' as const },
+    ]);
+    snapshot = applyDelta(snapshot, {
+      type: 'add',
+      parent: 'd',
+      node: { ref: 'd/a', name: 'a', kind: 'dir' as const },
+    });
+    expect(snapshot.children.get('d')?.map((n) => n.name)).toEqual(['a', 'b.ts']);
+  });
+});
+
+describe('modified 增量', () => {
+  it('标记节点已变更，不改变结构', () => {
+    const snapshot = applyDelta(
+      { roots: [], children: new Map(), errors: new Map(), modified: new Set() },
+      {
+        type: 'modified',
+        parent: 'd',
+        ref: 'd/a.ts',
+      }
+    );
+    expect([...snapshot.modified]).toEqual(['d/a.ts']);
+    expect(snapshot.children.size).toBe(0);
   });
 });

@@ -16,6 +16,11 @@ export type FileTreeNode<NodeRef> = {
   kind: 'dir' | 'file';
   /** 子节点是否已取回。dir 节点在 children 到达前显示为「可展开但为空」 */
   childrenLoaded?: boolean;
+  /**
+   * 被宿主判定为「已排除」的节点（对应桌面的 gitignore 排除项）。
+   * 包只透传标记，不解释判定规则、也不据此隐藏节点。
+   */
+  excluded?: boolean;
   /** 根节点的宿主元数据。仅根节点会带；渲染时据此置灰、显示状态图标。 */
   meta?: FileTreeRootMeta;
 };
@@ -55,11 +60,13 @@ export type FileTreeRoot<NodeRef> = {
   meta?: FileTreeRootMeta;
 };
 
-/** 宿主推送的增量。包内只认这三种变化。 */
+/** 宿主推送的增量。包内只认这四种变化。 */
 export type FileTreeDelta<NodeRef> =
   | { type: 'add'; parent: NodeRef; node: FileTreeNode<NodeRef> }
   | { type: 'remove'; parent: NodeRef; ref: NodeRef }
-  | { type: 'rename'; parent: NodeRef; ref: NodeRef; name: string };
+  | { type: 'rename'; parent: NodeRef; ref: NodeRef; name: string }
+  /** 内容变更（不新增/删除节点）。包内只标记「这个节点变了」，不解释其含义。 */
+  | { type: 'modified'; parent: NodeRef; ref: NodeRef };
 
 /** 搜索命中。`detail` 是次要说明（如所属目录）。 */
 export type FileSearchHit<NodeRef> = {
