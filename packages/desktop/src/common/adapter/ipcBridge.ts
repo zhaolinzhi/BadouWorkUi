@@ -1431,20 +1431,31 @@ export const mcpService = {
  * Consumers outside the desktop package (the notes micro-app) use this
  * instead of the server catalog: they would otherwise have to know the
  * server's name and how to recognise it.
+ *
+ * **The provider shape is part of the contract.** The micro-app resolves this
+ * bridge through the shared `createIpcResolver`, whose guard requires
+ * `getSessionSnapshot.invoke` to be a function — the same `{ provider, invoke }`
+ * shape every other entry of this module uses. A bare async function here
+ * fails that guard, the resolver throws, and the micro-app silently falls back
+ * to "no note tools this time" — the conversation is then created without the
+ * notes MCP and the agent goes looking for the note with the wrong tools.
  */
 export const notesMcp = {
-  getSessionSnapshot: async (): Promise<ISessionMcpServer | null> => {
-    try {
-      const servers = await mcpService.listServers.invoke();
-      const server = servers.find((item) => item.name?.trim().toLowerCase() === NOTES_MCP_SERVER_NAME.toLowerCase());
-      if (!server) return null;
-      return { id: server.id, name: server.name, transport: server.transport };
-    } catch (error) {
-      // 拿不到就当「没有笔记工具」—— 建会话不该因为这一次查询失败而失败。
-      // No snapshot means "no note tools", not "no conversation".
-      console.error('[NotesMCP] Failed to resolve the notes MCP snapshot:', error);
-      return null;
-    }
+  getSessionSnapshot: {
+    provider: (): void => {},
+    invoke: async (): Promise<ISessionMcpServer | null> => {
+      try {
+        const servers = await mcpService.listServers.invoke();
+        const server = servers.find((item) => item.name?.trim().toLowerCase() === NOTES_MCP_SERVER_NAME.toLowerCase());
+        if (!server) return null;
+        return { id: server.id, name: server.name, transport: server.transport };
+      } catch (error) {
+        // 拿不到就当「没有笔记工具」—— 建会话不该因为这一次查询失败而失败。
+        // No snapshot means "no note tools", not "no conversation".
+        console.error('[NotesMCP] Failed to resolve the notes MCP snapshot:', error);
+        return null;
+      }
+    },
   },
 };
 
