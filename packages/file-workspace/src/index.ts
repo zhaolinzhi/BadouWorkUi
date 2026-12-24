@@ -29,6 +29,13 @@ export type { FileWorkspaceLabels } from './i18n/labels';
 export { defaultTheme, themeToStyle } from './theme';
 export type { FileWorkspaceTheme } from './theme';
 
+export { createTreeStore } from './store/treeStore';
+export { createPreviewStore } from './store/previewStore';
+export { isDirty } from './store/previewModel';
+export type { TreeStore, TreeView } from './store/treeStore';
+export type { PreviewStore, PreviewStoreState } from './store/previewStore';
+export type { PreviewTabModel } from './store/previewModel';
+
 export { createMemorySource, createMemoryDeltaSource } from './testing/createMemorySource';
 export type { MemorySourceOptions, MemoryTree, MemoryDeltaSource } from './testing/createMemorySource';
 
@@ -38,6 +45,7 @@ export type {
   FileViewerProps,
   FileViewerRegistry,
   FileTreeWatchHandlers,
+  FileTreeStateAdapter,
 } from './core/ports';
 export type {
   FileTreeNode,

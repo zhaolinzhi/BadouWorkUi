@@ -421,10 +421,7 @@ const stateAdapter = useMemo<FileTreeStateAdapter<string>>(
 
 ```tsx
 // 模块级：store 的生命周期由宿主掌握，与组件无关
-//
-// **注意**：`createTreeStore` / `TreeStore` 目前尚未从包出口导出（后续版本提供）。
-// 包的 `exports` 字段也没有开放子路径，所以现在还**拿不到它**——注入 `store`
-// 的能力要等导出补上才对外可用。下面的写法是导出到位之后的目标形态。
+//（`createTreeStore` / `TreeStore` 从包入口导出）
 const stores = new Map<string, TreeStore<string>>();
 
 const storeFor = (id: string, source: FileTreeSource<string>, roots: FileTreeRoot<string>[]) => {
@@ -469,6 +466,7 @@ const storeFor = (id: string, source: FileTreeSource<string>, roots: FileTreeRoo
 | `colorScheme` | `'light' \| 'dark'` | 配色方案 |
 | `onSave` | 同 `FileWorkspace` | 宿主接管保存 |
 | `openSeq` | `number` | 「打开」请求的序号，见下 |
+| `idOf` | `(ref) => string` | 节点身份 → 字符串 id，也是 tab 的 id。默认 `String(ref)`，**对象型 ref 必须自己传**（且与 `FileTree` 用同一个） |
 | `className` | `string` | 附加类名 |
 
 面板自带多标签：宿主切文件只是往 store 里加一个 tab，不会把上一个顶掉。
@@ -491,13 +489,33 @@ setSeq((s) => s + 1);
 
 ### 其余组件
 
-- `FileTreeSearch`：`onSearch`、`searching`、`hits`、`onPick`、`renderHitActions`。包内不认识 `NodeRef`，命中项由宿主喂进来。
+- `FilePreviewPanel`：`adapter`、`fileRef`、`viewers`、`resolveAssetUrl`、`colorScheme`、`onSave`、`openSeq`、`idOf`、`className`（见上表）。
+- `FileTreeSearch`：`onSearch`、`searching`、`hits`、`onPick`、`renderHitActions`、`idOf`、`className`，类型 `FileTreeSearchProps<NodeRef>`。包内不认识 `NodeRef`，命中项由宿主喂进来。
   - `onPick` 可以返回 promise（宿主常要先定位再打开预览）；**包不接住它**——它是 fire-and-forget，reject 会变成 unhandled rejection，宿主自己保证不抛。
   - `renderHitActions(hit)` 渲染宿主动作（如「加入聊天」）。位置在命中行**内部**、名字与路径之后——命中行是纵向布局，所以视觉上它落在**这一行的下方**，不是右侧。插槽里的点击**不会连带触发 `onPick`**——包对插槽做了 `stopPropagation`，因为「加入聊天」和「定位到树」在宿主那边是互斥语义。
   - 命中被宿主的上限截断时，给至少一条命中标上 `limitReached: true`，列表下方会显示「搜索结果过多，仅显示前 N 项」（N 取当前实际条数，词条 `searchLimitReached` 可覆盖）。
+  - `idOf` 与 `FileTree` / `FilePreviewPanel` 必须是同一个：三处的 key / tab id 都靠它。
 - `FilePreviewTabs`：`tabs`、`activeTabId`、`onSwitchTab`、`onCloseTab`、`onContextMenu`、`onClosePanel`。
 - `FilePreviewToolbar`：`contentType`、`viewMode`、`onViewModeChange`，以及 `onSplitScreenToggle` / `onDownload` / `onRefresh` / `leftExtra` / `rightExtra` 等可选插槽。
 - `FileStateMessage`：`status`（`missing` / `oversized` / `unsupported` / `error`）、`title`、`detail`、`action`。
+
+### 对外 API 面
+
+宿主能 `import` 的东西**只有包入口**——`package.json` 的 `exports` 只开放 `.` 与 `./styles.css`，没有子路径。
+
+**值导出**：
+
+| 分类 | 导出 |
+| --- | --- |
+| 组件 | `FileWorkspace`、`FileTree`、`FileTreeSearch`、`FilePreviewPanel`、`FilePreviewTabs`、`FilePreviewToolbar`、`FileStateMessage` |
+| 内置 viewer | `MarkdownViewer`、`CodeViewer`、`DiffViewer`、`ImageViewer` |
+| store 工厂 | `createTreeStore`、`createPreviewStore`、`isDirty` |
+| 主题 | `defaultTheme`、`themeToStyle` |
+| 词条 | `FileWorkspaceLabelsProvider`、`useLabels`、`zhCNLabels`、`enLabels` |
+| 测试夹具 | `createMemorySource`、`createMemoryDeltaSource` |
+| 常量 | `PACKAGE_NAME` |
+
+**类型导出**：各组件的 `*Props`（如 `FileTreeProps`、`FileWorkspaceProps`）、`FileTreeHandle`、端口类型（`FileTreeSource`、`FilePreviewAdapter`、`FileTreeWatchHandlers`、`FileTreeStateAdapter`、`FileViewerProps`、`FileViewerRegistry`）、数据模型（`FileTreeNode`、`FileTreeRoot`、`FileTreeRootMeta`、`FileTreeDelta`、`FileSearchHit`）、预览模型（`PreviewContentType`、`PreviewMetadata`、`PreviewStatus`、`SaveOutcome`、`PreviewTabModel`）、store 类型（`TreeStore`、`TreeView`、`PreviewStore`、`PreviewStoreState`）、`FileWorkspaceLabels`、`FileWorkspaceTheme`，以及夹具的 `MemorySourceOptions` / `MemoryTree` / `MemoryDeltaSource`。
 
 ### 类型
 
@@ -505,10 +523,16 @@ setSeq((s) => s + 1);
 | --- | --- |
 | `FileTreeNode<NodeRef>` | `{ ref, name, kind: 'dir' \| 'file', childrenLoaded? }` |
 | `FileTreeDelta<NodeRef>` | `{ type: 'add', parent, node }` / `{ type: 'remove', parent, ref }` / `{ type: 'rename', parent, ref, name, newRef }` / `{ type: 'modified', parent, ref }` |
+| `FileTreeRoot<NodeRef>` | `{ ref, name, meta? }`，根节点条目（见 `roots` prop） |
+| `FileTreeRootMeta` | 根节点元数据：`unavailable?` / `statusIcon?` / `removable?` 等 |
 | `FileSearchHit<NodeRef>` | `{ ref, name, detail?, limitReached? }`。`limitReached` 由**宿主**标注「结果被上限截断」，包据此提示「仅显示前 N 项」——包内不知道宿主截没截 |
 | `FileTreeHandle<NodeRef>` | `{ reveal, expand, collapse, select }`，`FileTree` 通过 ref 暴露 |
 | `FileTreeStateAdapter<NodeRef>` | `{ load, save }`，展开态 / 选中态的持久化通道（见 `FileTree` 章节） |
 | `TreeStore<NodeRef>` | 树 store 的接口，`FileTree` 的 `store` prop 用它注入 |
+| `TreeView<NodeRef>` | 树 store 的视图快照：`snapshot` / `expanded` / `selected` / `hits` / `searching` / `connection` |
+| `PreviewStore<NodeRef>` | 预览 store 的接口（多 tab 的打开 / 关闭 / 编辑 / 保存） |
+| `PreviewStoreState<NodeRef>` | 预览 store 的状态：`{ tabs, activeTabId }` |
+| `PreviewTabModel<NodeRef>` | 单个预览 tab 的模型：内容、保存基准、状态、元数据。`isDirty(tab)` 判断脏 |
 | `PreviewContentType` | `markdown` / `diff` / `code` / `html` / `pdf` / `ppt` / `word` / `excel` / `image` / `csv` / `unsupported` / `url` / `browser` |
 | `PreviewMetadata` | `title` / `fileName` / `language` / `oversized` / `sizeBytes` / `thresholdBytes` / `lastModified` / `targetLine` / `targetColumn` / `missingFile` |
 | `SaveOutcome` | `{ kind: 'ok', lastModified? }` / `{ kind: 'conflict' }` / `{ kind: 'failed', detail? }` |
