@@ -365,6 +365,71 @@ describe('useNotesAiConversation', () => {
     expect(result.current.messages[0]).toMatchObject({ role: 'user', content: '第一问' });
   });
 
+  it('模型写了笔记之后 —— 通知页面刷新当前笔记', async () => {
+    const onNoteWrite = vi.fn();
+    const { result } = renderHook(() =>
+      useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', onNoteWrite })
+    );
+
+    act(() => {
+      void result.current.send('帮我补写这一节');
+    });
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+
+    // 模型调了笔记写工具 —— 后端那份笔记已经变了。
+    act(() => {
+      emit({
+        type: 'tool_call',
+        conversation_id: 'conv-1',
+        data: { name: 'note_update', status: 'running' },
+      });
+      emit({
+        type: 'tool_call',
+        conversation_id: 'conv-1',
+        data: { name: 'note_update', status: 'completed' },
+      });
+    });
+
+    expect(onNoteWrite).not.toHaveBeenCalled();
+
+    // 这一轮结束 —— 刷新在这里发生（模型写完了才刷新）。
+    act(() => {
+      emit({ type: 'finish', conversation_id: 'conv-1' });
+    });
+
+    await waitFor(() => expect(result.current.status).toBe('done'));
+    expect(onNoteWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('只读笔记的工具不触发刷新 —— 没有笔记被改过', async () => {
+    const onNoteWrite = vi.fn();
+    const { result } = renderHook(() =>
+      useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', onNoteWrite })
+    );
+
+    act(() => {
+      void result.current.send('这篇笔记写了什么');
+    });
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+
+    act(() => {
+      emit({
+        type: 'tool_call',
+        conversation_id: 'conv-1',
+        data: { name: 'note_get', status: 'running' },
+      });
+      emit({
+        type: 'tool_call',
+        conversation_id: 'conv-1',
+        data: { name: 'note_get', status: 'completed' },
+      });
+      emit({ type: 'finish', conversation_id: 'conv-1' });
+    });
+
+    await waitFor(() => expect(result.current.status).toBe('done'));
+    expect(onNoteWrite).not.toHaveBeenCalled();
+  });
+
   it('没有可重发的问题时不算「可以重新生成」', async () => {
     const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
 

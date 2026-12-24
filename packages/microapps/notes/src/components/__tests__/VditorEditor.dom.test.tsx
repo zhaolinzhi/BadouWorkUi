@@ -313,6 +313,27 @@ describe('VditorEditor 图片上传与路径映射', () => {
     await act(async () => {});
     expect(setValue).not.toHaveBeenCalled();
   });
+
+  it('外部改了正文(笔记 MCP 改的后端那一份)—— 编辑器跟着刷新', async () => {
+    const { rerender } = render(
+      <AppContext.Provider value={context}>
+        <VditorEditor noteId={NOTE_ID} value='旧正文' onChange={() => {}} theme='light' />
+      </AppContext.Provider>
+    );
+    await waitFor(() => expect(captured.length).toBe(1));
+    await act(async () => {});
+
+    // 后端那一份被改了(笔记 MCP 的 note_update)—— 上层重新拉回来,value 变了。
+    setValue.mockClear();
+    rerender(
+      <AppContext.Provider value={context}>
+        <VditorEditor noteId={NOTE_ID} value='新正文' onChange={() => {}} theme='light' />
+      </AppContext.Provider>
+    );
+    await act(async () => {});
+
+    expect(setValue).toHaveBeenCalledWith('新正文');
+  });
 });
 
 describe('VditorEditor 选区上报与回填句柄', () => {

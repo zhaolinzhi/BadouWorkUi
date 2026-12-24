@@ -107,6 +107,24 @@ const NotesPage: React.FC = () => {
     }
   }, [editor, list, t]);
 
+  /**
+   * 模型改过当前笔记 —— 重新拉一遍。
+   *
+   * 模型是用内置笔记 MCP 改的**后端**那一份；编辑器里显示的还是打开这篇
+   * 笔记时拉下来的那一份。不刷新的话用户会看到「模型说改好了，正文却没动」，
+   * 更糟的是用户接着编辑保存，会把模型的修改整个盖掉。
+   *
+   * 刷新后 `activeNote.content` 变了，编辑器自己会 setValue（见 VditorEditor
+   * 里那个跟着 `value` prop 走的 effect）—— 这里不用碰编辑器。
+   */
+  const handleNoteWrite = useCallback(() => {
+    const id = editor.activeNoteId;
+    if (!id) return;
+    void list.refreshNote(id).catch((error: unknown) => {
+      console.error('[NotesPage] refresh note after AI write failed:', error);
+    });
+  }, [editor.activeNoteId, list]);
+
   const requestDeleteNote = useCallback(
     (id: string) => {
       if (activeNote?.id === id) editor.deselectNote();
@@ -308,6 +326,7 @@ const NotesPage: React.FC = () => {
               editorRef={editorRef}
               selection={noteSelection}
               onQuoteConsumed={() => setNoteSelection(null)}
+              onNoteWrite={handleNoteWrite}
             />
           )}
           <ConfirmModal

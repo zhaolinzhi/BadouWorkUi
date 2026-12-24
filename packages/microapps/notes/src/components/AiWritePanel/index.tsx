@@ -62,6 +62,13 @@ export type AiWritePanelProps = {
    * 免得 chip 里的引用过期。
    */
   onQuoteConsumed: () => void;
+  /**
+   * 这一轮里模型**改过当前笔记**时回调 —— 页面据此重新拉取这篇笔记。
+   *
+   * 模型是用内置笔记 MCP 改的后端那一份，编辑器里显示的还是打开时拉下来的
+   * 那一份；不刷新的话，用户会看到「模型说改好了，正文却没动」。
+   */
+  onNoteWrite?: () => void;
 };
 
 /** 三个写作能力 —— 顺序与设计稿一致。 */
@@ -94,6 +101,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
   editorRef,
   selection,
   onQuoteConsumed,
+  onNoteWrite,
 }) => {
   const { t } = useTranslation();
   const title = t('settings.notesAiWrite', { defaultValue: 'AI Write' });
@@ -147,6 +155,7 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
     assistantId: assistantId ?? '',
     model: selectedModel ?? undefined,
     locale,
+    onNoteWrite,
   });
 
   const isStreaming = status === 'streaming';
