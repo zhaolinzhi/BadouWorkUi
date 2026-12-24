@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { FileTreeSource } from '../core/ports';
+import type { FileTreeSource, FileTreeStateAdapter } from '../core/ports';
 import type { FileSearchHit, FileTreeNode, FileTreeDelta, FileTreeRoot } from '../core/types';
 import {
   applyDelta,
@@ -44,7 +44,7 @@ export type TreeStore<NodeRef> = {
 
 export const createTreeStore = <NodeRef>(
   source: FileTreeSource<NodeRef>,
-  options: { roots: FileTreeRoot<NodeRef>[] } = { roots: [] }
+  options: { roots: FileTreeRoot<NodeRef>[]; stateAdapter?: FileTreeStateAdapter<NodeRef> } = { roots: [] }
 ): TreeStore<NodeRef> => {
   let view: TreeView<NodeRef> = {
     snapshot: { roots: [], children: new Map(), errors: new Map(), modified: new Set() },
@@ -58,9 +58,65 @@ export const createTreeStore = <NodeRef>(
   // 目录 → 解订函数。订阅随「展开」建立、随「折叠」解除，见 expand/collapse。
   const watched = new Map<NodeRef, () => void>();
   const emit = () => listeners.forEach((l) => l());
+
+  /**
+   * 是否已经恢复过一次持久化状态。
+   *
+   * **只在第一次 `init` 时恢复**：store 活过组件时（宿主注入外部 store），
+   * 组件 remount 会再调一次 `init`——那时活着的展开态必须压过磁盘上的旧
+   * 状态，否则「切会话不闪」就白做了。
+   */
+  let stateRestored = false;
+  /**
+   * 恢复历史状态期间抑制落盘。
+   *
+   * 恢复是「读」，不是「改」：刚读出来的东西原样写回去没有意义，还可能
+   * 把宿主的记录改形（比如把「没存过」写成一个空记录）。
+   */
+  let persistSuppressed = false;
+
+  /**
+   * 把展开态与选中态交给宿主的持久化通道。
+   *
+   * 通道是宿主代码（localStorage / 服务端），可能抛错（配额满、隐私模式、
+   * 序列化失败）。抛错只记一条 warn：持久化是锦上添花，它坏掉不该让整棵
+   * 树不可用。
+   */
+  const persist = (expanded: Set<NodeRef>, selected: NodeRef | null): void => {
+    if (persistSuppressed) return;
+    const adapter = options.stateAdapter;
+    if (!adapter) return;
+    try {
+      adapter.save({ expanded: [...expanded], selected });
+    } catch (error) {
+      console.warn('[file-workspace] 保存树状态失败，已忽略', error);
+    }
+  };
+
+  /**
+   * 读回宿主持久化的状态。读不到（没存过 / 通道抛错）都按「没有历史状态」
+   * 处理——树照常可用，只是展开态从头开始。
+   */
+  const readPersisted = (): { expanded?: NodeRef[]; selected?: NodeRef | null } | null => {
+    const adapter = options.stateAdapter;
+    if (!adapter) return null;
+    try {
+      return adapter.load();
+    } catch (error) {
+      console.warn('[file-workspace] 读取树状态失败，按无历史状态继续', error);
+      return null;
+    }
+  };
+
   const setView = (next: Partial<TreeView<NodeRef>>) => {
-    view = { ...view, ...next };
+    // 合并出下一份 view 再落盘：存的是**变更之后**的值（刚展开的目录要在
+    // 存下来的状态里），不是调用 setView 之前的旧快照。
+    const merged: TreeView<NodeRef> = { ...view, ...next };
+    view = merged;
     emit();
+    if (next.expanded !== undefined || next.selected !== undefined) {
+      persist(merged.expanded, merged.selected);
+    }
   };
 
   const loadChildren = async (ref: NodeRef): Promise<void> => {
@@ -238,6 +294,36 @@ export const createTreeStore = <NodeRef>(
       setView({ snapshot: { ...snapshot, roots: rootNodes } });
       // 这里**不订阅**：订阅是「展开」的属性，由 expand 统一处理（根默认展开，
       // 消费方在 init 之后就会对根调 expand，订阅随那一刻建立）。
+
+      // 恢复宿主持久化的展开态/选中态。
+      //
+      // **只在第一次 init 时恢复**：store 活过组件时（宿主注入外部 store），
+      // 组件 remount 会再调一次 init —— 那时活着的状态必须压过磁盘上的旧
+      // 快照，否则「切会话不闪」就白做了。
+      if (stateRestored) return;
+      stateRestored = true;
+      const persisted = readPersisted();
+      if (!persisted) return;
+
+      // 恢复期间的写盘是「把刚读出来的东西原样写回去」，没有意义，还可能把
+      // 宿主的记录改形（比如把「没存过」写成一条空记录）。压掉它。
+      persistSuppressed = true;
+      try {
+        const expanded = new Set<NodeRef>(persisted.expanded ?? []);
+        setView({ expanded, selected: persisted.selected ?? null });
+        // 恢复出来的展开目录要把子节点取回来：子节点是懒加载的，不取回来的话
+        // 它在树上是个「展开着却空着」的目录。
+        //
+        // **串行展开**（而不是 `Promise.all`）：恢复的是「用户上次看到的样子」，
+        // 目录之间有层级关系，串行能保留「父先于子」的加载顺序，后端按路径
+        // 订阅时不会看到子目录比父目录先订阅。代价是恢复期间首屏稍慢——
+        // 展开态已经先落盘了，树会立刻按上次的样子渲染，只是子节点逐个补齐。
+        for (const ref of expanded) {
+          await expand(ref);
+        }
+      } finally {
+        persistSuppressed = false;
+      }
     },
     expand,
     collapse(ref) {

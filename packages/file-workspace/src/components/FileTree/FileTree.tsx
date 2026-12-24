@@ -16,8 +16,8 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { useLabels } from '../../i18n/useLabels';
-import type { FileTreeSource } from '../../core/ports';
-import { createTreeStore } from '../../store/treeStore';
+import type { FileTreeSource, FileTreeStateAdapter } from '../../core/ports';
+import { createTreeStore, type TreeStore } from '../../store/treeStore';
 import type { FileTreeNode, FileTreeRoot } from '../../core/types';
 import styles from './FileTree.module.css';
 
@@ -54,6 +54,38 @@ export type FileTreeProps<NodeRef = unknown> = {
   onDropFiles?: (target: NodeRef, paths: string[]) => void;
   /** 拖到树的空白处（没有落在任何节点标题上）。 */
   onDropFilesAtRoot?: (paths: string[]) => void;
+  /**
+   * 展开态 / 选中态的持久化通道。宿主决定存哪（localStorage / 服务端）。
+   *
+   * 不传则纯内存态：组件 remount 后展开态丢失（树会回到刚打开的样子）。
+   *
+   * 契约见 {@link FileTreeStateAdapter}。**只在包自建 store 时生效**——
+   * 注入了 `store` 时，持久化通道随那个 store 一起由宿主决定。
+   */
+  stateAdapter?: FileTreeStateAdapter<NodeRef>;
+  /**
+   * 外部 store：宿主自建并持有，包只借用。
+   *
+   * **为什么需要它**：默认路径下 store 挂在组件的 `useMemo` 里，组件 remount
+   * （宿主切会话、切项目）就重建——树被整个重载一遍，看起来是「闪一下」。
+   * 把 store 提到宿主侧（模块级单例 / 按项目缓存），状态就能活过组件。
+   *
+   * **生命周期语义（重要）**：注入外部 store 后，**包不接管它的生命周期**——
+   * 不 `init`、不自动展开根、卸载时也不 `dispose`。这三件事都在宿主那边：
+   *
+   * ```ts
+   * const store = createTreeStore(source, { roots, stateAdapter });
+   * // 换项目 / 首次打开时才 init —— 同项目重挂载不再重复拉数据，树不闪
+   * if (openedProjectId !== projectId) {
+   *   await store.init(roots);
+   *   await store.expand(rootRef);
+   * }
+   * ```
+   *
+   * `source` 变了包也**不会**重建 store：重建等于注入没意义。要换数据源，
+   * 宿主换一个 store 实例传进来（新的 `store` prop）。
+   */
+  store?: TreeStore<NodeRef>;
   className?: string;
 };
 
@@ -94,6 +126,8 @@ const FileTreeInner = <NodeRef,>(
     resolveDroppedFiles,
     onDropFiles,
     onDropFilesAtRoot,
+    stateAdapter,
+    store: externalStore,
     className,
   }: FileTreeProps<NodeRef>,
   ref: React.ForwardedRef<FileTreeHandle<NodeRef>>
@@ -111,10 +145,45 @@ const FileTreeInner = <NodeRef,>(
   idOfPropRef.current = idOfProp;
   const idOf = useCallback((ref: NodeRef) => (idOfPropRef.current ? idOfPropRef.current(ref) : String(ref)), []);
 
+  /**
+   * 宿主注入的持久化通道，对外**身份必须稳定**。
+   *
+   * 它进 store 的创建参数：宿主若每次渲染传一个新对象，store 就会反复重建
+   * （树被反复重载、展开态全丢）。所以用 ref 兜住「最新的值」，对外只暴露
+   * 一个恒定的代理——代理每次调用都转发给宿主当前的那个通道。
+   *
+   * 代理**不吞抛错**：容错是 store 那一层的职责（见 `treeStore` 的
+   * `persist` / `readPersisted`），代理只做转发。
+   */
+  const stateAdapterRef = useRef(stateAdapter);
+  stateAdapterRef.current = stateAdapter;
+  const stableStateAdapter = useMemo<FileTreeStateAdapter<NodeRef>>(
+    () => ({
+      load: () => stateAdapterRef.current?.load() ?? null,
+      save: (state) => {
+        stateAdapterRef.current?.save(state);
+      },
+    }),
+    []
+  );
+
   // roots 常常是调用方每次渲染新建的数组字面量，直接进依赖会让 store 每次
   // 重建 → 无限重渲。用一个稳定的字符串键代替它。
   const rootsKey = roots.map((r) => idOf(r.ref)).join('\u0000');
-  const store = useMemo(() => createTreeStore(source, { roots }), [source, rootsKey]);
+  /**
+   * 树 store：宿主注入了就用它，否则自建。
+   *
+   * **注入的 store 不会因为 `source` 变化而被重建**：重建等于注入没意义
+   * （宿主自己 `useMemo` 出来的 store 本来就是稳定的）。要换数据源，宿主换
+   * 一个 store 实例传进来。
+   *
+   * 自建的那份随 `source` / 根集合变化重建——数据源换了，旧树上的数据没有
+   * 意义。
+   */
+  const store = useMemo(
+    () => externalStore ?? createTreeStore(source, { roots, stateAdapter: stableStateAdapter }),
+    [externalStore, source, rootsKey]
+  );
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
 
   const rootsRef = useRef(roots);
@@ -136,6 +205,11 @@ const FileTreeInner = <NodeRef,>(
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // **注入的 store 由宿主负责 init 与 dispose**：包只渲染它当前的状态。
+    //
+    // 包替它 init 会踩到桌面的那个坑：组件每次 remount 都重新拉一遍根、重新
+    // 展开一次，树看起来「闪一下」——这正是注入外部 store 要消除的东西。
+    if (externalStore) return;
     let disposed = false;
     const run = async () => {
       await store.init(rootsRef.current);
@@ -151,7 +225,7 @@ const FileTreeInner = <NodeRef,>(
       disposed = true;
       store.dispose();
     };
-  }, [store]);
+  }, [store, externalStore]);
 
   /** key → 节点，供 Arco 的事件回调反查。 */
   const keyToNode = useMemo(() => {

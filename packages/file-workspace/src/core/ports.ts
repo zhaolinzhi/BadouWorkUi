@@ -75,6 +75,26 @@ export type FileTreeSource<NodeRef = unknown> = {
   search?(query: string, roots: NodeRef[]): Promise<FileSearchHit<NodeRef>[]>;
 };
 
+/**
+ * 展开/选中状态的持久化通道。宿主决定存哪（localStorage / 服务端）。
+ *
+ * 不传则纯内存态：组件 remount 后展开态丢失。
+ *
+ * 契约：
+ * - `load` 返回 `null` 表示「没有存过」——宿主返回 `null` 而不是抛错，
+ *   包据此按「空状态」处理。
+ * - `save` 收到的是**变化之后**的展开态与选中态，不是旧快照。展开态是
+ *   `NodeRef[]`（无序，宿主按需排序），选中态是 `NodeRef | null`。
+ * - 两个方法**抛错时包内会 catch 住**并忽略：持久化是锦上添花，它坏掉不该
+ *   让整棵树不可用。
+ */
+export type FileTreeStateAdapter<NodeRef> = {
+  /** 读取状态。返回 null 表示「没有存过」。 */
+  load: () => { expanded?: NodeRef[]; selected?: NodeRef | null } | null;
+  /** 保存状态。 */
+  save: (state: { expanded: NodeRef[]; selected: NodeRef | null }) => void;
+};
+
 /** 预览内容的读写来源。 */
 export type FilePreviewAdapter<NodeRef = unknown> = {
   /**

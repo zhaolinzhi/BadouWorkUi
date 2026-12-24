@@ -420,3 +420,150 @@ describe('根节点元数据', () => {
     expect(root.meta?.removable).toBe(true);
   });
 });
+
+describe('状态持久化', () => {
+  it('stateAdapter 能把展开态存下来并在下次 init 时恢复', async () => {
+    const saved: { expanded: string[] } = { expanded: [] };
+    const adapter = {
+      load: () => saved,
+      save: (state: { expanded: string[] }) => {
+        saved.expanded = state.expanded as string[];
+      },
+    };
+    const source = createMemorySource({ tree: { 'a/b.ts': { kind: 'file' } } });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await store.init([{ ref: '', name: '' }]);
+    await store.expand('a');
+    expect(saved.expanded).toContain('a');
+  });
+
+  it('存的是最新的展开态：连续展开两个目录后保存的是两个都在', async () => {
+    const saves: { expanded: string[] }[] = [];
+    const adapter = {
+      load: () => null,
+      save: (state: { expanded: string[] }) => {
+        saves.push({ expanded: [...state.expanded] });
+      },
+    };
+    const source = createMemorySource({ tree: { a: { kind: 'dir' }, b: { kind: 'dir' } } });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await store.init([{ ref: '', name: '' }]);
+    await store.expand('a');
+    await store.expand('b');
+    // 最后一次保存必须包含两个目录——存旧值（只有 a）说明写的是 setView 之前的快照
+    expect(saves.at(-1)?.expanded).toEqual(expect.arrayContaining(['a', 'b']));
+  });
+
+  it('折叠后保存的是折叠之后的展开态', async () => {
+    const saves: { expanded: string[] }[] = [];
+    const adapter = {
+      load: () => null,
+      save: (state: { expanded: string[] }) => {
+        saves.push({ expanded: [...state.expanded] });
+      },
+    };
+    const source = createMemorySource({ tree: { a: { kind: 'dir' }, b: { kind: 'dir' } } });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await store.init([{ ref: '', name: '' }]);
+    await store.expand('a');
+    await store.expand('b');
+    store.collapse('a');
+    expect(saves.at(-1)?.expanded).toEqual(['b']);
+  });
+
+  it('选中态也会被保存', async () => {
+    const saves: { selected: string | null }[] = [];
+    const adapter = {
+      load: () => null,
+      save: (state: { selected: string | null }) => {
+        saves.push({ selected: state.selected });
+      },
+    };
+    const source = createMemorySource({ tree: { 'a.ts': { kind: 'file' } } });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await store.init([{ ref: '', name: '' }]);
+    store.select('a.ts');
+    expect(saves.at(-1)?.selected).toBe('a.ts');
+  });
+
+  it('init 时从 stateAdapter 恢复展开态与选中态', async () => {
+    const adapter = {
+      load: () => ({ expanded: ['a'], selected: 'a/b.ts' }),
+      save: () => {},
+    };
+    const source = createMemorySource({ tree: { 'a/b.ts': { kind: 'file' } } });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await store.init([{ ref: '', name: '' }]);
+    const view = store.getView();
+    expect(view.expanded.has('a')).toBe(true);
+    expect(view.selected).toBe('a/b.ts');
+  });
+
+  it('恢复出来的展开目录会把子节点取回来（否则它在树上是个空目录）', async () => {
+    const adapter = {
+      load: () => ({ expanded: ['a'] }),
+      save: () => {},
+    };
+    const source = createMemorySource({ tree: { 'a/b.ts': { kind: 'file' } } });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await store.init([{ ref: '', name: '' }]);
+    expect(store.getView().snapshot.children.get('a')).toHaveLength(1);
+  });
+
+  it('宿主没给 stateAdapter 时不报错，展开态只是留在内存里', async () => {
+    const source = createMemorySource({ tree: { a: { kind: 'dir' } } });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }] });
+    await store.init([{ ref: '', name: '' }]);
+    await store.expand('a');
+    expect(store.getView().expanded.has('a')).toBe(true);
+  });
+
+  it('同一个 store 第二次 init 时不再读磁盘（活着的状态压过旧快照）', async () => {
+    // store 活过组件时（宿主注入外部 store），组件 remount 会再 init 一次。
+    // 那时若又按磁盘上的旧状态重置，用户当前展开的目录会被旧快照盖掉——
+    // 「切会话不闪」就白做了。
+    let loadCount = 0;
+    const adapter = {
+      load: () => {
+        loadCount += 1;
+        return { expanded: ['stale'], selected: null };
+      },
+      save: () => {},
+    };
+    const source = createMemorySource({ tree: { a: { kind: 'dir' }, 'stale/keep.ts': { kind: 'file' } } });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await store.init([{ ref: '', name: '' }]);
+    expect(loadCount).toBe(1);
+    expect(store.getView().expanded.has('stale')).toBe(true);
+
+    // 用户当前展开的是 a（磁盘上记的还是 stale）。
+    await store.expand('a');
+    expect(store.getView().expanded.has('a')).toBe(true);
+    await store.init([{ ref: '', name: '' }]);
+
+    // 第二次 init 没有再读磁盘，用户的 a 也没被磁盘上的 stale 冲掉。
+    expect(loadCount).toBe(1);
+    expect(store.getView().expanded.has('a')).toBe(true);
+  });
+
+  it('宿主的持久化通道抛错时不影响树的可用性', async () => {
+    const adapter = {
+      load: () => {
+        throw new Error('localStorage 坏了');
+      },
+      save: () => {
+        throw new Error('配额满了');
+      },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const source = createMemorySource({ tree: { a: { kind: 'dir' } } });
+      const store = createTreeStore(source, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+      await store.init([{ ref: '', name: '' }]);
+      await store.expand('a');
+      expect(store.getView().expanded.has('a')).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});

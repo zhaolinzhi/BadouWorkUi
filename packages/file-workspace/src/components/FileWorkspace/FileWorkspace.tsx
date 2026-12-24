@@ -5,8 +5,9 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FilePreviewAdapter, FileTreeSource, FileViewerRegistry } from '../../core/ports';
+import type { FilePreviewAdapter, FileTreeSource, FileTreeStateAdapter, FileViewerRegistry } from '../../core/ports';
 import type { FileSearchHit, FileTreeNode, FileTreeRoot, SaveOutcome } from '../../core/types';
+import type { TreeStore } from '../../store/treeStore';
 import { FileWorkspaceLabelsProvider, type FileWorkspaceLabels } from '../../i18n/useLabels';
 import { themeToStyle, type FileWorkspaceTheme } from '../../theme';
 import { FilePreviewPanel } from '../FilePreviewPanel/FilePreviewPanel';
@@ -59,6 +60,24 @@ export type FileWorkspaceProps<NodeRef = unknown> = {
    * 自己的 id 函数；包内会把它透传给树、搜索与预览面板三处。
    */
   idOf?: (ref: NodeRef) => string;
+  /**
+   * 展开态 / 选中态的持久化通道，透传给树。
+   *
+   * 宿主决定存哪（localStorage / 服务端）；不传则纯内存态，组件 remount 后
+   * 展开态丢失。契约见 `FileTreeStateAdapter`。
+   */
+  stateAdapter?: FileTreeStateAdapter<NodeRef>;
+  /**
+   * 外部树 store，透传给树。宿主自建并持有，包只借用。
+   *
+   * 用于让树的状态活过组件（宿主切会话时组件 remount，默认路径下 store 重建
+   * → 树重载一遍 → 看起来「闪一下」）。
+   *
+   * **生命周期归宿主**：包不替它 `init`、不自动展开根、卸载时也不 `dispose`。
+   * 注入后包也不会因为 `source` 变化而重建它——要换数据源就换 store 实例。
+   * 语义细节见 `FileTreeProps.store`。
+   */
+  store?: TreeStore<NodeRef>;
   className?: string;
 };
 
@@ -82,6 +101,8 @@ export const FileWorkspace = <NodeRef,>({
   defaultTreeWidth = 30,
   renderContextMenu,
   idOf,
+  stateAdapter,
+  store,
   className,
 }: FileWorkspaceProps<NodeRef>) => {
   const [treeWidth, setTreeWidth] = useState(defaultTreeWidth);
@@ -226,6 +247,8 @@ export const FileWorkspace = <NodeRef,>({
             onSelect={handleSelect}
             renderContextMenu={renderContextMenu}
             idOf={idOf}
+            stateAdapter={stateAdapter}
+            store={store}
           />
         </div>
         <div

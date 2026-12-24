@@ -269,6 +269,9 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `labels` | `Partial<FileWorkspaceLabels>` | 词条覆盖 |
 | `defaultTreeWidth` | `number` | 树占宽百分比，默认 `30` |
 | `renderContextMenu` | `(node) => ReactNode` | 树节点右键菜单插槽 |
+| `idOf` | `(ref) => string` | 节点身份 → 字符串 id，透传给树 / 搜索 / 预览面板三处 |
+| `stateAdapter` | `FileTreeStateAdapter<NodeRef>` | 展开态 / 选中态的持久化通道，透传给树（见 `FileTree` 章节） |
+| `store` | `TreeStore<NodeRef>` | 外部注入的树 store，透传给树（见 `FileTree` 章节） |
 | `className` | `string` | 根元素附加类名 |
 
 `roots` 的 `meta.unavailable` 契约同 `FileTree`：不可达根的 `listChildren` 要**返回空数组**
@@ -299,6 +302,9 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `onSelect` | `(ref, node) => void` | 选中回调 |
 | `renderContextMenu` | `(node) => ReactNode` | 右键菜单插槽 |
 | `fileIconResolver` | `(node) => ReactNode` | 文件类型图标 |
+| `idOf` | `(ref) => string` | 节点身份 → 字符串 id。默认 `String(ref)`，**对象型 ref 必须自己传**（见下） |
+| `stateAdapter` | `FileTreeStateAdapter<NodeRef>` | 展开态 / 选中态的持久化通道，见下 |
+| `store` | `TreeStore<NodeRef>` | 外部注入的树 store，见下 |
 | `resolveDroppedFiles` | `(e) => string[]` | 从拖拽事件解析出文件路径（如 Electron 的 `File.path`）。浏览器里 `File.path` 恒为空，包**不做平台判断**：宿主在不支持的运行时返回空数组即可，包拿到空数组连 `onDropFiles` 都不调。**它抛错包内会 catch 住**（不崩溃、不上报、只留一条 `console.warn`） |
 | `onDropFiles` | `(target, paths) => void` | 拖到某个节点上。文件该落到哪儿由宿主决定（目录通常收进自己，文件通常收进父目录），包只给出被拖到的节点 |
 | `onDropFilesAtRoot` | `(paths) => void` | 拖到树的空白处（没落在任何节点标题上） |
@@ -345,6 +351,84 @@ await treeRef.current?.reveal('a/b/c.ts');
 > `listChildren`，而错误占位与置灰是互斥的渲染分支——`listChildren` 抛错会显示红色错误 +
 > 「重试」，`statusIcon` 与置灰全部丢失。描述「已知不可达」的根时，`listChildren` 应当
 > **返回空数组**而不是抛错，这样置灰与状态图标才能正常显示。
+
+#### `stateAdapter`：让展开态活过重新挂载
+
+不传时树的展开态与选中态**只在内存里**：组件重新挂载（宿主切项目 / 切会话）就回到刚打开的样子。
+传一个 `stateAdapter`，包就把它们交给宿主存：
+
+```ts
+type FileTreeStateAdapter<NodeRef> = {
+  /** 读取状态。返回 null 表示「没有存过」。 */
+  load: () => { expanded?: NodeRef[]; selected?: NodeRef | null } | null;
+  /** 保存状态。 */
+  save: (state: { expanded: NodeRef[]; selected: NodeRef | null }) => void;
+};
+```
+
+存哪由宿主决定（localStorage / 服务端），包不碰存储：
+
+```tsx
+const stateAdapter = useMemo<FileTreeStateAdapter<string>>(
+  () => ({
+    load: () => JSON.parse(localStorage.getItem('tree-state') ?? 'null'),
+    save: ({ expanded, selected }) => {
+      localStorage.setItem('tree-state', JSON.stringify({ expanded, selected }));
+    },
+  }),
+  []
+);
+
+<FileTree source={source} roots={[{ ref: '', name: '项目' }]} stateAdapter={stateAdapter} />;
+```
+
+契约与边界：
+
+- `save` 收到的是**变化之后**的状态（刚展开的目录在里面），不是变化前的旧快照。
+- `load` 返回 `null` 表示「没有存过」——用 `null` 而不是抛错来表达「第一次打开」。
+- **两个方法抛错时包内 catch 住**（只留一条 `console.warn`）：持久化坏掉不该让整棵树不可用。
+- **只在第一次 `init` 时恢复**：同一个 store 再次 `init` 时不会重读，活着的状态压过磁盘上的旧快照。
+- 恢复出来的展开目录，包会**把子节点取回来**（否则它在树上是个「展开着却空着」的目录）。
+- 宿主每次渲染传新对象也没关系：包用 ref 兜住最新的通道，store 不会因此重建。
+
+> `stateAdapter` **只在包自建 store 时生效**。同时注入 `store` 时，持久化通道随那个 store 一起
+> 由宿主决定（`createTreeStore` 的 `stateAdapter` 选项）。
+
+#### `store`：让状态活过组件本身
+
+默认路径下 store 挂在组件的 `useMemo` 里，组件重新挂载就重建——树被整个重载一遍，看起来是「闪一下」。
+把 store 提到宿主侧（模块级单例 / 按项目缓存），状态就能活过组件：
+
+```tsx
+// 模块级：store 的生命周期由宿主掌握，与组件无关
+const stores = new Map<string, TreeStore<string>>();
+
+const storeFor = (id: string, source: FileTreeSource<string>, roots: FileTreeRoot<string>[]) => {
+  let store = stores.get(id);
+  if (!store) {
+    store = createTreeStore(source, { roots, stateAdapter });
+    stores.set(id, store);
+    void store.init(roots).then(() => store!.expand(roots[0].ref));
+  }
+  return store;
+};
+
+<FileTree source={source} roots={roots} store={storeFor(projectId, source, roots)} />;
+```
+
+**生命周期语义（重要）**：注入外部 store 后，**包不接管它的生命周期**——
+
+| 事项 | 默认（自建 store） | 注入 `store` |
+| --- | --- | --- |
+| `init`（拉根的子节点） | 挂载时自动调 | **宿主自己调** |
+| 自动展开根 | 会 | **不会** |
+| 卸载时 `dispose`（退订） | 会 | **不会** |
+| `source` 变化时重建 | 会 | **不会** |
+
+为什么这么定：包替宿主 `init` 就等于每次挂载都重新拉一遍根、重新展开一次，树照样闪——那正是
+注入要消除的东西。包替宿主 `dispose` 则会让订阅在组件卸载时消失，store 活过组件也没意义。
+
+`source` 变化时**不重建**同理：重建等于注入没意义。要换数据源，宿主换一个 store 实例传进来。
 
 ### `FilePreviewPanel`
 
@@ -395,6 +479,8 @@ setSeq((s) => s + 1);
 | `FileTreeDelta<NodeRef>` | `{ type: 'add', parent, node }` / `{ type: 'remove', parent, ref }` / `{ type: 'rename', parent, ref, name, newRef }` / `{ type: 'modified', parent, ref }` |
 | `FileSearchHit<NodeRef>` | `{ ref, name, detail?, limitReached? }`。`limitReached` 由**宿主**标注「结果被上限截断」，包据此提示「仅显示前 N 项」——包内不知道宿主截没截 |
 | `FileTreeHandle<NodeRef>` | `{ reveal, expand, collapse, select }`，`FileTree` 通过 ref 暴露 |
+| `FileTreeStateAdapter<NodeRef>` | `{ load, save }`，展开态 / 选中态的持久化通道（见 `FileTree` 章节） |
+| `TreeStore<NodeRef>` | 树 store 的接口，`FileTree` 的 `store` prop 用它注入 |
 | `PreviewContentType` | `markdown` / `diff` / `code` / `html` / `pdf` / `ppt` / `word` / `excel` / `image` / `csv` / `unsupported` / `url` / `browser` |
 | `PreviewMetadata` | `title` / `fileName` / `language` / `oversized` / `sizeBytes` / `thresholdBytes` / `lastModified` / `targetLine` / `targetColumn` / `missingFile` |
 | `SaveOutcome` | `{ kind: 'ok', lastModified? }` / `{ kind: 'conflict' }` / `{ kind: 'failed', detail? }` |
@@ -473,7 +559,7 @@ import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace
 1. **markdown viewer 不支持 mermaid 图表，也不做代码块高亮**。内置 `MarkdownViewer` 只渲染 GFM、LaTeX（KaTeX）与换行；代码块保持纯文本。需要图表或高亮的话，宿主在把内容交给 viewer 前处理，或自己注入一个 viewer。
 2. **关闭有未保存修改的 tab 时不会二次确认**。点了就关，脏内容随之丢失。宿主需要的话，可以在 `onSave` 之外自行接管关闭逻辑。
 3. **`dist/` 有 500+ 个文件**（实测 505 个，codemirror 的语言包被整体打进了产物）。装包体积会明显变大（约 13 MB），构建产物目录也会比较碎。
-4. **`source` / `preview` / `viewers` 必须是稳定引用**。父组件每次渲染都新建对象的话，内部 store 会被重建，已展开的目录会收起、已打开的 tab 会消失。用 `useMemo` / `useRef` 持有它们。**这是当前实现的已知限制，尚未解决。**
+4. **`source` / `preview` / `viewers` 必须是稳定引用**。父组件每次渲染都新建对象的话，内部 store 会被重建，已展开的目录会收起、已打开的 tab 会消失。用 `useMemo` / `useRef` 持有它们。**这是当前实现的已知限制，尚未解决。** 树这一侧现在多两条出路：展开态/选中态用 `stateAdapter` 持久化，或者用 `store` prop 把 store 提到宿主侧（两者都见 `FileTree` 章节）。预览面板那侧（`preview` / `viewers`）还没有等价出口。
 5. **已经打开过的文件再次被选中时不会重新读取**。同一个 `fileRef` 再次成为活动文件时只聚焦已有 tab，不重读磁盘内容；需要刷新请关掉该 tab 再重新打开（`FilePreviewPanel` 的 `openSeq` 会让面板重新读取）。
 6. **大文件（超过 30 000 字符）会关闭语法高亮**，内容本身不会被截断。
 7. **目录改名后的身份迁移依赖宿主实现 `renameRef`**。不实现时改名只换节点名，子树的展开态会失效（表现为「改名后子目录都收起了」）。包内**不猜**哪些 ref 属于该子树——`NodeRef` 对包内是不透明的，用字符串前缀去判对对象型 ref 会误伤整棵树。

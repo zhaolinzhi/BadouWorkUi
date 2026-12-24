@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryDeltaSource, createMemorySource, createObjectRefSource } from '../../testing/createMemorySource';
+import { createTreeStore } from '../../store/treeStore';
 import { FileTree, type FileTreeHandle } from './FileTree';
 
 const tree = {
@@ -383,5 +384,99 @@ describe('文件树', () => {
       // 断言失败时也要还原，否则 spy 会漏给后面的用例。
       warn.mockRestore();
     }
+  });
+});
+
+describe('状态持久化与外部 store', () => {
+  it('展开目录后状态存进宿主的持久化通道', async () => {
+    const saved: { expanded: string[]; selected: string | null }[] = [];
+    const stateAdapter = {
+      load: () => null,
+      save: (state: { expanded: string[]; selected: string | null }) => {
+        saved.push({ expanded: [...state.expanded], selected: state.selected });
+      },
+    };
+    render(<FileTree source={createMemorySource({ tree })} roots={ROOTS} stateAdapter={stateAdapter} />);
+    await waitFor(() => expect(screen.getByText('src')).toBeTruthy());
+    fireEvent.click(screen.getByText('src'));
+    await waitFor(() => expect(screen.getByText('index.ts')).toBeTruthy());
+    // 存的必须是**变化之后**的展开态（含刚展开的 src），不是变化前的旧快照
+    expect(saved.at(-1)?.expanded).toContain('src');
+  });
+
+  it('宿主的通道恢复出来的选中态会体现在树上', async () => {
+    const stateAdapter = {
+      load: () => ({ expanded: [], selected: 'README.md' }),
+      save: () => {},
+    };
+    render(<FileTree source={createMemorySource({ tree })} roots={ROOTS} stateAdapter={stateAdapter} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    const row = screen.getByText('README.md').closest('.arco-tree-node') as HTMLElement;
+    expect(row.className).toContain('arco-tree-node-selected');
+  });
+
+  it('宿主注入 store 时，组件不重建它（remount 后状态不丢）', async () => {
+    const source = createMemorySource({ tree });
+    // 宿主自建的 store：生命周期由宿主掌握（init 与展开根都是宿主做的）。
+    const store = createTreeStore(source, { roots: ROOTS });
+    await store.init(ROOTS);
+    // 注入的 store 由宿主负责 init 与展开根（包不替它做，否则「闪一下」还在）。
+    await store.expand('');
+    await store.expand('src');
+    store.select('README.md');
+
+    const first = render(<FileTree source={source} roots={ROOTS} store={store} />);
+    await waitFor(() => expect(screen.getByText('index.ts')).toBeTruthy());
+    const row = screen.getByText('README.md').closest('.arco-tree-node') as HTMLElement;
+    expect(row.className).toContain('arco-tree-node-selected');
+    first.unmount();
+
+    // 重新挂载：注入的 store 还是同一个，状态原样还在（树不闪）。
+    render(<FileTree source={source} roots={ROOTS} store={store} />);
+    await waitFor(() => expect(screen.getByText('index.ts')).toBeTruthy());
+    const row2 = screen.getByText('README.md').closest('.arco-tree-node') as HTMLElement;
+    expect(row2.className).toContain('arco-tree-node-selected');
+  });
+
+  it('注入 store 时组件不替它 init（根不会被重复拉取）', async () => {
+    const listChildren = vi.fn(async (ref: string) =>
+      ref === ''
+        ? [{ ref: 'README.md', name: 'README.md', kind: 'file' as const }]
+        : [{ ref: 'src/index.ts', name: 'index.ts', kind: 'file' as const }]
+    );
+    const source = { listChildren, reveal: async () => [] };
+    const store = createTreeStore(source, { roots: ROOTS });
+    // 注入的 store 由宿主负责 init 与展开根（包不替它做，否则「闪一下」还在）。
+    await store.init(ROOTS);
+    await store.expand('');
+    const before = listChildren.mock.calls.length;
+
+    render(<FileTree source={source} roots={ROOTS} store={store} />);
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    // 挂载组件又发起了一次根加载 = 包替宿主重建了状态（「闪一下」的根源）
+    expect(listChildren.mock.calls.length).toBe(before);
+  });
+
+  it('注入 store 时组件卸载不解订它的订阅（生命周期归宿主）', async () => {
+    const source = createMemoryDeltaSource({ tree });
+    const store = createTreeStore(source, { roots: ROOTS });
+    await store.init(ROOTS);
+    // 注入的 store 由宿主负责 init 与展开——组件不会替它做这两件事。
+    await store.expand('');
+    await store.expand('src');
+
+    const view = render(<FileTree source={source} roots={ROOTS} store={store} />);
+    await waitFor(() => expect(screen.getByText('index.ts')).toBeTruthy());
+    view.unmount();
+
+    // 解订是宿主的职责：组件卸载就把订阅撤掉的话，store 活过组件也没意义了。
+    // 用一条增量验证订阅还在。
+    source.push({ type: 'add', parent: '', node: { ref: 'NEW.md', name: 'NEW.md', kind: 'file' } });
+    expect(
+      store
+        .getView()
+        .snapshot.children.get('')
+        ?.map((n) => n.name)
+    ).toContain('NEW.md');
   });
 });
