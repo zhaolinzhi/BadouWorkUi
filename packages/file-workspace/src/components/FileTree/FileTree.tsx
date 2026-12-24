@@ -193,14 +193,20 @@ const FileTreeInner = <NodeRef,>(
     const error = ref !== undefined ? view.snapshot.errors.get(ref) : undefined;
     const meta = fileNode?.meta;
 
-    if (error) {
+    // `error` 是从 `fileNode.ref` 推出来的，所以 `fileNode` 一定存在——条件里写上
+    // 它是为了让 TS 收窄出类型（原来的 `fileNode ? ... : {}` 是死代码）。
+    //
+    // 加载失败的目录**也能作为落点**：它仍然是一个真实的目录（用户可能是想看
+    // 拖进去的文件，而不是点「重试」）。不接的话，拖到报错目录上会毫无反应，
+    // 比「拖到加载失败的目录里」更难解释。
+    if (fileNode && error) {
       return (
         <span
           className={styles.error}
           data-tree-key={key}
           data-testid={`tree-error-${key}`}
           data-drop-target={dragOverKey === key || undefined}
-          {...(fileNode ? dropPropsFor(fileNode, key) : {})}
+          {...dropPropsFor(fileNode, key)}
         >
           <span className={styles.errorText}>{error}</span>
           <Button
@@ -237,18 +243,55 @@ const FileTreeInner = <NodeRef,>(
   /**
    * 当前拖拽悬停的节点 key（高亮用）。
    *
-   * 只有宿主接了 `onDropFiles` 才会记录：没接时不做高亮，也不 `preventDefault`，
-   * 免得浏览器把这次拖拽当成「可放置」而吞掉别的落点。
+   * 只有宿主接了 `onDropFiles` 才会记录：没接时包不做任何高亮，也不额外
+   * `preventDefault`。
+   *
+   * 注意「不额外 `preventDefault`」不等于「浏览器不会把这次拖拽当成可放置」——
+   * Arco 自己的 title 级 `onDragOver` **无条件** `preventDefault`（它没有
+   * `draggable` 守卫），并会加自己的 `arco-tree-node-title-gap-bottom` 高亮。
+   * 那是 Arco 的既有行为，与本包接不接拖拽插槽无关。
    */
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
 
-  /** 节点标题上的拖拽 props。宿主没给 `onDropFiles` 时返回空对象（行为完全不变）。 */
+  /**
+   * 解析拖拽事件里的文件路径。
+   *
+   * 宿主的解析函数是这条路径上**唯一由外部提供的回调**，它可能抛（如 Electron 的
+   * `File.path` 取不到、后端读文件失败）。这里 catch 住：抛了就不上报，但**不
+   * 崩**——异常若逃出 React 的事件派发，会变成一条 uncaught error（在 Electron
+   * renderer 里就是一次 Sentry 可见的错误），而用户只是拖了个文件。
+   *
+   * 与 `FileWorkspace` 里 `reveal` 失败的处理同款：包内 catch + `console.warn` +
+   * 不阻断主流程。
+   */
+  const resolvePaths = (e: React.DragEvent): string[] => {
+    if (!resolveDroppedFiles) return [];
+    try {
+      return resolveDroppedFiles(e) ?? [];
+    } catch (error) {
+      console.warn('[file-workspace] 解析拖拽文件失败，已忽略这次拖拽', error);
+      return [];
+    }
+  };
+
+  /**
+   * 节点标题上的拖拽 props。宿主没给 `onDropFiles` 时返回空对象。
+   *
+   * `stopPropagation` 的作用要说清楚：**「一次拖拽只回调一次」这道防线今天主要靠
+   * Arco**，不是靠包。它 title 级（`arco-tree-node-title`）的 `onDrop` **无条件**
+   * `stopPropagation`（同样没有 `draggable` 守卫），而它正好是包内 `.title` span
+   * 与容器 div 之间的共同祖先——所以 drop 事件根本到不了容器。
+   *
+   * 包自己这道 `stopPropagation` 是**冗余但无害的防御**：Arco 的结构一变（比如
+   * 把 title 级 drop 挪走），它就变成承重的了。留着。
+   *
+   * 它只挡 drag 系事件，与点击（`onSelect`）互不影响。
+   */
   const dropPropsFor = (node: FileTreeNode<NodeRef>, key: string) => {
     if (!onDropFiles) return {};
     return {
       onDragOver: (e: React.DragEvent) => {
-        // 不 preventDefault 浏览器根本不会触发 drop。stopPropagation 只挡这一串
-        // 拖拽事件往上冒，与点击（onSelect）互不影响。
+        // 不 preventDefault 浏览器根本不会触发 drop。
         e.preventDefault();
         e.stopPropagation();
         setDragOverKey((prev) => (prev === key ? prev : key));
@@ -258,7 +301,7 @@ const FileTreeInner = <NodeRef,>(
         e.preventDefault();
         e.stopPropagation();
         setDragOverKey(null);
-        const paths = resolveDroppedFiles?.(e) ?? [];
+        const paths = resolvePaths(e);
         if (paths.length > 0) onDropFiles(node.ref, paths);
       },
     };
@@ -319,13 +362,14 @@ const FileTreeInner = <NodeRef,>(
   /**
    * 容器级落点：拖到树的空白处（没落在任何节点标题上）时导入到根。
    *
-   * 节点自己的 `onDrop` 已经 `stopPropagation`，所以这里只会收到「空白处的
-   * drop」，不会和节点级回调重复触发。
+   * 落在节点上时这里**收不到**——Arco 的 title 级 `onDrop` 无条件
+   * `stopPropagation`，在事件到达容器之前就把它截断了（包自己那道
+   * `stopPropagation` 是同向的冗余防御）。所以「一次拖拽只回调一次」成立。
    */
   const handleContainerDrop = onDropFilesAtRoot
     ? (e: React.DragEvent) => {
         e.preventDefault();
-        const paths = resolveDroppedFiles?.(e) ?? [];
+        const paths = resolvePaths(e);
         if (paths.length > 0) onDropFilesAtRoot(paths);
       }
     : undefined;

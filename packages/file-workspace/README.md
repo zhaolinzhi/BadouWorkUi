@@ -299,14 +299,24 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `onSelect` | `(ref, node) => void` | 选中回调 |
 | `renderContextMenu` | `(node) => ReactNode` | 右键菜单插槽 |
 | `fileIconResolver` | `(node) => ReactNode` | 文件类型图标 |
-| `resolveDroppedFiles` | `(e) => string[]` | 从拖拽事件解析出文件路径（如 Electron 的 `File.path`）。浏览器里 `File.path` 恒为空，包**不做平台判断**：宿主在不支持的运行时返回空数组即可，包拿到空数组连 `onDropFiles` 都不调 |
+| `resolveDroppedFiles` | `(e) => string[]` | 从拖拽事件解析出文件路径（如 Electron 的 `File.path`）。浏览器里 `File.path` 恒为空，包**不做平台判断**：宿主在不支持的运行时返回空数组即可，包拿到空数组连 `onDropFiles` 都不调。**它抛错包内会 catch 住**（不崩溃、不上报、只留一条 `console.warn`） |
 | `onDropFiles` | `(target, paths) => void` | 拖到某个节点上。文件该落到哪儿由宿主决定（目录通常收进自己，文件通常收进父目录），包只给出被拖到的节点 |
-| `onDropFilesAtRoot` | `(paths) => void` | 拖到树的空白处（没落在任何节点标题上）。与节点级回调互斥：节点的 `drop` 会 `stopPropagation`，一次拖拽只触发一个 |
+| `onDropFilesAtRoot` | `(paths) => void` | 拖到树的空白处（没落在任何节点标题上） |
 | `className` | `string` | 附加类名 |
 
-拖拽导入只在宿主接了 `onDropFiles` / `onDropFilesAtRoot` 时才接线：没接时节点不 `preventDefault`、
-不高亮，拖拽行为完全不变。悬停高亮以 `data-drop-target="true"` 标在当前悬停的节点标题上
-（与 `data-unavailable` 同一套做法：CSS Module 会 hash 类名，data 属性才是宿主可覆盖的稳定钩子）。
+拖拽导入只在宿主接了 `onDropFiles` / `onDropFilesAtRoot` 时才接线：没接时包**不额外
+`preventDefault`、不高亮**（Arco 自己的 title 级 `onDragOver` 始终 `preventDefault`，
+并会加它自己的 `arco-tree-node-title-gap-bottom` 高亮——那是 Arco 的既有行为，与本包
+接不接拖拽插槽无关）。相对本包接入拖拽之前的行为，包不改变任何东西。
+
+悬停高亮以 `data-drop-target="true"` 标在当前悬停的节点标题上（与 `data-unavailable`
+同一套做法：CSS Module 会 hash 类名，data 属性才是宿主可覆盖的稳定钩子）。**加载失败的
+目录也能作为落点**（它仍是一个真实的目录），拖到报错占位上会走 `onDropFiles`。
+
+> **一次拖拽只回调一次**：拖到节点标题上时 `onDropFilesAtRoot` **不会**被调用。这道防线
+> 靠的是 Arco——它的 title 级（`arco-tree-node-title`，包内 `.title` 与容器 div 之间的
+> 共同祖先）`onDrop` **无条件** `stopPropagation`，drop 事件到不了容器。包自己那道
+> `stopPropagation` 是**冗余但无害的防御**：Arco 的结构一变，它就变成承重的了。
 
 **ref（`FileTreeHandle`）**：宿主用它在树上**定位**节点，最典型的场景是搜索命中后展开祖先链。
 

@@ -12,6 +12,14 @@ const tree = {
 /** 无名根：测试只关心子节点，根标题为空不影响断言。 */
 const ROOTS = [{ ref: '', name: '' }];
 
+/**
+ * 节点的标题行（带 `data-tree-key` 的那个 span）。
+ *
+ * 提到模块作用域：它不捕获任何父作用域的东西，定义在 `it` 里只会让
+ * `consistent-function-scoping` 报警。
+ */
+const titleRow = (name: string) => screen.getByText(name).closest('[data-tree-key]') as HTMLElement;
+
 describe('文件树', () => {
   it('渲染根节点下的条目', async () => {
     render(<FileTree source={createMemorySource({ tree })} roots={ROOTS} />);
@@ -282,18 +290,17 @@ describe('文件树', () => {
       />
     );
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
-    const row = (name: string) => screen.getByText(name).closest('[data-tree-key]') as HTMLElement;
 
-    fireEvent.dragOver(row('README.md'));
-    await waitFor(() => expect(row('README.md').getAttribute('data-drop-target')).toBe('true'));
+    fireEvent.dragOver(titleRow('README.md'));
+    await waitFor(() => expect(titleRow('README.md').getAttribute('data-drop-target')).toBe('true'));
     // 只有悬停中的那个节点高亮
-    expect(row('src').hasAttribute('data-drop-target')).toBe(false);
+    expect(titleRow('src').hasAttribute('data-drop-target')).toBe(false);
 
-    fireEvent.dragLeave(row('README.md'));
-    await waitFor(() => expect(row('README.md').hasAttribute('data-drop-target')).toBe(false));
+    fireEvent.dragLeave(titleRow('README.md'));
+    await waitFor(() => expect(titleRow('README.md').hasAttribute('data-drop-target')).toBe(false));
   });
 
-  it('没落任何节点时 onDropFilesAtRoot 收到路径，且不与节点级回调重复', async () => {
+  it('拖到空白处走容器级回调，拖到节点标题上只走节点级回调', async () => {
     const onDropFiles = vi.fn();
     const onDropFilesAtRoot = vi.fn();
     render(
@@ -307,14 +314,74 @@ describe('文件树', () => {
     );
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
 
+    // 落在树的空白处：容器级回调收到路径，节点级不参与。
     fireEvent.drop(screen.getByTestId('file-tree'), { dataTransfer: { files: [{ path: '/abs/a.ts' }] } });
     expect(onDropFilesAtRoot).toHaveBeenCalledWith(['/abs/a.ts']);
     expect(onDropFiles).not.toHaveBeenCalled();
 
-    // 落在节点上时反过来：走节点级，不冒泡到容器（否则同一次拖拽导入两次）。
+    // 落在节点标题上：只走节点级。容器级**不会**被调用——Arco 的 title 级
+    // `onDrop`（`arco-tree-node-title`，包内 `.title` 与容器 div 之间的共同祖先）
+    // 无条件 `stopPropagation`，事件到不了容器。这条断言测的是**真实行为**
+    // （一次拖拽只回调一次），不是恒真：Arco 那道防线一旦消失它就会红。
+    //
+    // 计数器归零，让「容器级一次都没被叫」这件事不受上一段的次数干扰。
+    onDropFilesAtRoot.mockClear();
     const node = screen.getByText('README.md').closest('[data-tree-key]')!;
     fireEvent.drop(node, { dataTransfer: { files: [{ path: '/abs/a.ts' }] } });
     expect(onDropFiles).toHaveBeenCalledWith('README.md', ['/abs/a.ts']);
-    expect(onDropFilesAtRoot).toHaveBeenCalledTimes(1);
+    expect(onDropFilesAtRoot).not.toHaveBeenCalled();
+  });
+
+  it('加载失败的目录也能作为拖拽落点', async () => {
+    // 报错占位显示的是一个「加载失败的目录」，它仍是一个真实的目录——用户可能
+    // 想把文件拖进去，而不是点「重试」。不接拖拽的话，拖上去会毫无反应。
+    const onDropFiles = vi.fn();
+    render(
+      <FileTree
+        source={createMemorySource({ tree, failPaths: ['src'] })}
+        roots={ROOTS}
+        resolveDroppedFiles={() => ['/abs/a.ts']}
+        onDropFiles={onDropFiles}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('src')).toBeTruthy());
+    fireEvent.click(screen.getByText('src'));
+    const errorRow = await screen.findByTestId('tree-error-src');
+
+    fireEvent.dragOver(errorRow);
+    fireEvent.drop(errorRow, { dataTransfer: { files: [{ path: '/abs/a.ts' }] } });
+    expect(onDropFiles).toHaveBeenCalledWith('src', ['/abs/a.ts']);
+  });
+
+  it('宿主解析拖拽路径时抛错，不崩溃也不上报', async () => {
+    // 宿主的解析函数是这条路径上唯一由外部提供的回调，它抛了不能让它逃出事件
+    // 派发（在 Electron renderer 里那是一次 Sentry 可见的 uncaught error，而
+    // 用户只是拖了个文件）。包内 catch + warn，不阻断主流程。
+    const onDropFiles = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={ROOTS}
+        resolveDroppedFiles={() => {
+          throw new Error('boom');
+        }}
+        onDropFiles={onDropFiles}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    const node = screen.getByText('README.md').closest('[data-tree-key]')!;
+
+    try {
+      // 不抛出来（异常被包内吞掉）
+      expect(() => fireEvent.drop(node, { dataTransfer: { files: [{ path: '/abs/a.ts' }] } })).not.toThrow();
+      // 解析失败 = 没有可导入的路径，不上报
+      expect(onDropFiles).not.toHaveBeenCalled();
+      // 但留了一条 warn：完全静默的话宿主无从发现自己的回调抛了
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      // 断言失败时也要还原，否则 spy 会漏给后面的用例。
+      warn.mockRestore();
+    }
   });
 });
