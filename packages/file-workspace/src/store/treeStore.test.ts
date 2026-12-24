@@ -546,6 +546,105 @@ describe('状态持久化', () => {
     expect(store.getView().expanded.has('a')).toBe(true);
   });
 
+  it('折叠父目录后恢复：子目录的孤儿展开态不会被展开（否则订阅泄漏）', async () => {
+    // `collapse` 只删父不删子（既有语义，与 README 声明的与桌面差异一致），
+    // 所以磁盘上可能留下「父不在、子在」的记录。恢复时若照单全收，包会去
+    // 展开一个**父目录收起**的目录：用户在树上看不见它，后端却在为它持续
+    // 推送增量 —— 静默的订阅泄漏。
+    const saved: { expanded: string[] } = { expanded: [] };
+    const adapter = {
+      load: () => (saved.expanded.length > 0 ? { expanded: saved.expanded } : null),
+      save: (state: { expanded: string[] }) => {
+        saved.expanded = state.expanded;
+      },
+    };
+    const source = createMemorySource({
+      tree: { a: { kind: 'dir' }, 'a/b': { kind: 'dir' }, 'a/b/c.ts': { kind: 'file' } },
+    });
+    const watch = vi.fn<(ref: string) => () => void>(() => () => {});
+    const withWatch = { ...source, watch };
+
+    const first = createTreeStore(withWatch, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await first.init([{ ref: '', name: '' }]);
+    await first.expand('a');
+    await first.expand('a/b');
+    first.collapse('a');
+
+    // 换一个 store（模拟重开会话），从同一份记录恢复。
+    watch.mockClear();
+    const second = createTreeStore(withWatch, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await second.init([{ ref: '', name: '' }]);
+
+    const view = second.getView();
+    expect(view.expanded.has('a')).toBe(false);
+    // 父收起的子目录不得被恢复：恢复它 = 订阅一个用户看不见的目录。
+    expect(view.expanded.has('a/b')).toBe(false);
+    expect(watch.mock.calls.map((c) => c[0])).not.toContain('a/b');
+  });
+
+  it('孤儿过滤不误伤正常记录：父在记录里的子目录照常恢复', async () => {
+    // 过滤器的判据是「父在不在记录里」。这条钉住它**不会**把正常的层级
+    // （a 与 a/b 都在记录里）滤成只剩叶子——滤多了比滤少了更糟。
+    const adapter = {
+      load: () => ({ expanded: ['a', 'a/b'] }),
+      save: () => {},
+    };
+    const source = createMemorySource({
+      tree: { a: { kind: 'dir' }, 'a/b': { kind: 'dir' }, 'a/b/c.ts': { kind: 'file' } },
+    });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }], stateAdapter: adapter });
+    await store.init([{ ref: '', name: '' }]);
+    const view = store.getView();
+    expect([...view.expanded].toSorted()).toEqual(['a', 'a/b']);
+    // 根（顶层 ref）与对象型 ref 也一律保留——见 ports 的「对象型 ref 原样保留」。
+  });
+
+  it('恢复时订阅与加载是交错的（订 a → 加载 a → 订 a/b），不是先订满再加载', async () => {
+    // 恢复展开态时逐个 expand（串行），不是 Promise.all。差别在**订阅与加载
+    // 的交错**：串行是「订 a → 加载 a → 订 a/b → 加载 a/b」，并行会把所有
+    // 订阅一次性打完（watch:a, watch:a/b）再去加载。
+    //
+    // 为什么在意：串行的顺序与用户手动逐个点开目录时完全一致；并行则让子目录
+    // 抢在父目录的加载完成之前就被订阅。
+    const order: string[] = [];
+    const source = {
+      listChildren: async (ref: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        if (ref === '') return [{ ref: 'a', name: 'a', kind: 'dir' as const }];
+        if (ref === 'a') return [{ ref: 'a/b', name: 'b', kind: 'dir' as const }];
+        return [{ ref: 'leaf.ts', name: 'leaf.ts', kind: 'file' as const }];
+      },
+      reveal: async () => [],
+      watch: (ref: string) => {
+        order.push(`watch:${ref}`);
+        return () => {};
+      },
+    };
+    // listChildren 也要记：只看订阅顺序看不出「加载有没有插在中间」。
+    const tracedSource = {
+      ...source,
+      listChildren: async (ref: string) => {
+        const nodes = await source.listChildren(ref);
+        order.push(`list:${ref}`);
+        return nodes;
+      },
+    };
+    const store = createTreeStore(tracedSource, {
+      roots: [{ ref: '', name: '' }],
+      stateAdapter: { load: () => ({ expanded: ['a', 'a/b'] }), save: () => {} },
+    });
+    await store.init([{ ref: '', name: '' }]);
+
+    const watchA = order.indexOf('watch:a');
+    const listA = order.indexOf('list:a');
+    const watchAB = order.indexOf('watch:a/b');
+    expect(watchA).toBeGreaterThanOrEqual(0);
+    // 父的订阅与加载都发生在子的订阅之前（串行）。并行时 watchAB 会紧跟
+    // watchA，中间没有 list:a。
+    expect(listA).toBeGreaterThan(watchA);
+    expect(listA).toBeLessThan(watchAB);
+  });
+
   it('宿主的持久化通道抛错时不影响树的可用性', async () => {
     const adapter = {
       load: () => {

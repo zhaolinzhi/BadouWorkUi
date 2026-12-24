@@ -108,6 +108,50 @@ export const createTreeStore = <NodeRef>(
     }
   };
 
+  /**
+   * 从持久化记录里滤掉「父不在记录里」的展开态。
+   *
+   * **为什么需要**：`collapse(ref)` 只删 `ref` 自己、不递归子树（既有语义，
+   * 与桌面折叠时连子目录订阅一起撤掉的做法不同，见 README）。所以
+   * 「展开 a → 展开 a/b → 折叠 a」之后，记录里留下的是 `['a/b']` —— 一条
+   * 「父不在、子在」的**孤儿**。
+   *
+   * 内存态时代这条孤儿无害（重启即消失）。持久化让它跨会话存活：恢复时若
+   * 照单全收，包会去展开一个**父目录收起**的目录，并订阅它 —— 用户在树上
+   * 看不见它，后端却在为它持续推送增量。静默的订阅泄漏。
+   *
+   * **只对路径型 ref 生效**：层级关系只有宿主知道，包内无从凭空推断。字符串
+   * ref 按 `/` 分段推断即可；**对象型 ref 一律原样保留**（猜不出分隔符，
+   * 误滤比漏滤更糟）。
+   */
+  const filterOrphanedRefs = (refs: Set<NodeRef>): Set<NodeRef> => {
+    const keep = new Set<NodeRef>();
+    // 「父在不在记录里」要拿**记录里的 ref 本身**去比，不是拿「ref 的父路径」
+    // 去比 —— 后者恰好是恒真的（父路径总等于某个 ref 的前缀）。也不拿
+    // `string` 去 `Set<NodeRef>.has()`（泛型下那是个不成立的断言）。
+    const liveStrings = new Set<string>();
+    refs.forEach((ref) => {
+      if (typeof ref === 'string') liveStrings.add(ref);
+    });
+    refs.forEach((ref) => {
+      if (typeof ref !== 'string') {
+        // 对象型 ref：猜不出分隔符，一律保留（误滤比漏滤更糟）。
+        keep.add(ref);
+        return;
+      }
+      const cut = ref.lastIndexOf('/');
+      if (cut <= 0) {
+        // 顶层（没有 `/`，或以 `/` 开头）：它的父是根，根由宿主的 `roots` 管、
+        // 不在展开记录里 —— 一律保留。
+        keep.add(ref);
+        return;
+      }
+      // 父在记录里 → 保留；父不在 → 孤儿，滤掉。
+      if (liveStrings.has(ref.slice(0, cut))) keep.add(ref);
+    });
+    return keep;
+  };
+
   const setView = (next: Partial<TreeView<NodeRef>>) => {
     // 合并出下一份 view 再落盘：存的是**变更之后**的值（刚展开的目录要在
     // 存下来的状态里），不是调用 setView 之前的旧快照。
@@ -309,16 +353,17 @@ export const createTreeStore = <NodeRef>(
       // 宿主的记录改形（比如把「没存过」写成一条空记录）。压掉它。
       persistSuppressed = true;
       try {
-        const expanded = new Set<NodeRef>(persisted.expanded ?? []);
-        setView({ expanded, selected: persisted.selected ?? null });
+        const restored = filterOrphanedRefs(new Set<NodeRef>(persisted.expanded ?? []));
+        setView({ expanded: restored, selected: persisted.selected ?? null });
         // 恢复出来的展开目录要把子节点取回来：子节点是懒加载的，不取回来的话
         // 它在树上是个「展开着却空着」的目录。
         //
-        // **串行展开**（而不是 `Promise.all`）：恢复的是「用户上次看到的样子」，
-        // 目录之间有层级关系，串行能保留「父先于子」的加载顺序，后端按路径
-        // 订阅时不会看到子目录比父目录先订阅。代价是恢复期间首屏稍慢——
-        // 展开态已经先落盘了，树会立刻按上次的样子渲染，只是子节点逐个补齐。
-        for (const ref of expanded) {
+        // **串行展开**（而不是 `Promise.all`）：串行的顺序是「订 a → 加载 a →
+        // 订 a/b → 加载 a/b」，与用户手动逐个点开目录完全一致；并行会把所有
+        // 订阅一次性打完再去加载，子目录抢在父目录加载完成之前就被订上。
+        // 代价是恢复期间首屏稍慢——展开态已经先落盘了，树会立刻按上次的样子
+        // 渲染，只是子节点逐个补齐。
+        for (const ref of restored) {
           await expand(ref);
         }
       } finally {

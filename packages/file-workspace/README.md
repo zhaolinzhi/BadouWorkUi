@@ -369,18 +369,24 @@ type FileTreeStateAdapter<NodeRef> = {
 存哪由宿主决定（localStorage / 服务端），包不碰存储：
 
 ```tsx
+// key 必须带作用域（这里是 projectId）—— 见下方的「作用域」警告
 const stateAdapter = useMemo<FileTreeStateAdapter<string>>(
   () => ({
-    load: () => JSON.parse(localStorage.getItem('tree-state') ?? 'null'),
+    load: () => JSON.parse(localStorage.getItem(`tree-state:${projectId}`) ?? 'null'),
     save: ({ expanded, selected }) => {
-      localStorage.setItem('tree-state', JSON.stringify({ expanded, selected }));
+      localStorage.setItem(`tree-state:${projectId}`, JSON.stringify({ expanded, selected }));
     },
   }),
-  []
+  [projectId]
 );
 
 <FileTree source={source} roots={[{ ref: '', name: '项目' }]} stateAdapter={stateAdapter} />;
 ```
+
+> **作用域必须由宿主分 key（最容易踩的坑）**：包**没有**「项目」概念，也不知道当前树对应哪个作用域
+> ——记录存哪、按什么 key 存，包一无所知。宿主的存储若是**单 key**（`localStorage.getItem('tree-state')`），
+> 多个项目会互相覆盖：项目 A 的展开态被恢复进项目 B 的树，包还会照着它去 `listChildren('A 的路径')`
+> ——在 B 的数据源上请求一个不存在的路径，失败后变成 B 树上的一个**错误占位节点**。**一个作用域配一个 key。**
 
 契约与边界：
 
@@ -388,8 +394,22 @@ const stateAdapter = useMemo<FileTreeStateAdapter<string>>(
 - `load` 返回 `null` 表示「没有存过」——用 `null` 而不是抛错来表达「第一次打开」。
 - **两个方法抛错时包内 catch 住**（只留一条 `console.warn`）：持久化坏掉不该让整棵树不可用。
 - **只在第一次 `init` 时恢复**：同一个 store 再次 `init` 时不会重读，活着的状态压过磁盘上的旧快照。
+  副作用是「同一个 store 换到另一个作用域」时**不会**恢复新作用域的状态、旧作用域的 `expanded`
+  还留在视图里——**换作用域请换 store 实例**。
 - 恢复出来的展开目录，包会**把子节点取回来**（否则它在树上是个「展开着却空着」的目录）。
+  这一步是**强制的、没有开关**：不取回就得渲染一个「展开着却空着」的目录，比慢一点更糟。
+  取回是**串行**的（订 a → 加载 a → 订 a/b），与用户手动逐个点开目录的顺序一致。
+- **折叠父目录不会连带清掉子目录的展开记录**（`collapse` 只删被折叠的那一个，与桌面折叠时连子目录
+  订阅一起撤掉的做法不同）。所以记录里可能留下「父不在、子在」的孤儿；**恢复时包会把这类孤儿滤掉**
+  ——否则包会去展开一个父目录收起的目录并订阅它，用户在树上看不见它、后端却在为它持续推送增量。
+  过滤只对**路径型字符串 ref**生效（按 `/` 分段判断父级）；**对象型 ref 一律原样保留**（猜不出分隔符，
+  误滤比漏滤更糟）。
 - 宿主每次渲染传新对象也没关系：包用 ref 兜住最新的通道，store 不会因此重建。
+
+> **恢复出来的选中态不会打开预览面板**：`FileWorkspace` 的选中态有两条轨道——组件自己的 state（喂预览）
+> 与 store 里的 `view.selected`（喂树的高亮）。`stateAdapter` 恢复的是**后者**。所以在组合件里，恢复的
+> 是「树上那个文件被高亮」，**预览面板仍是空的**，用户得自己点一下。`FileTree` 单独用时没有这个问题。
+> （要让预览也跟着恢复，宿主自己在恢复后调 `FilePreviewPanel` 的打开路径——包不做这个决定。）
 
 > `stateAdapter` **只在包自建 store 时生效**。同时注入 `store` 时，持久化通道随那个 store 一起
 > 由宿主决定（`createTreeStore` 的 `stateAdapter` 选项）。
@@ -401,6 +421,10 @@ const stateAdapter = useMemo<FileTreeStateAdapter<string>>(
 
 ```tsx
 // 模块级：store 的生命周期由宿主掌握，与组件无关
+//
+// **注意**：`createTreeStore` / `TreeStore` 目前尚未从包出口导出（后续版本提供）。
+// 包的 `exports` 字段也没有开放子路径，所以现在还**拿不到它**——注入 `store`
+// 的能力要等导出补上才对外可用。下面的写法是导出到位之后的目标形态。
 const stores = new Map<string, TreeStore<string>>();
 
 const storeFor = (id: string, source: FileTreeSource<string>, roots: FileTreeRoot<string>[]) => {
@@ -429,6 +453,10 @@ const storeFor = (id: string, source: FileTreeSource<string>, roots: FileTreeRoo
 注入要消除的东西。包替宿主 `dispose` 则会让订阅在组件卸载时消失，store 活过组件也没意义。
 
 `source` 变化时**不重建**同理：重建等于注入没意义。要换数据源，宿主换一个 store 实例传进来。
+
+> **不换 store 的后果**：树会**静默地继续用旧数据源**——旧 `source` 的增量照样进来并显示在树上，
+> 新 `source` 的内容一个也进不来，而且**不会报任何错**。这类静默错误没有任何运行时信号，
+> 换数据源时务必连 store 一起换。
 
 ### `FilePreviewPanel`
 

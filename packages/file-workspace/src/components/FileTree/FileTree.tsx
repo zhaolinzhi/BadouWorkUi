@@ -61,6 +61,9 @@ export type FileTreeProps<NodeRef = unknown> = {
    *
    * 契约见 {@link FileTreeStateAdapter}。**只在包自建 store 时生效**——
    * 注入了 `store` 时，持久化通道随那个 store 一起由宿主决定。
+   *
+   * **记录必须按作用域分 key**：包没有「项目」概念，单 key 存储会让多个项目
+   * 互相覆盖（A 的展开态恢复进 B 的树）。见 {@link FileTreeStateAdapter}。
    */
   stateAdapter?: FileTreeStateAdapter<NodeRef>;
   /**
@@ -179,6 +182,11 @@ const FileTreeInner = <NodeRef,>(
    *
    * 自建的那份随 `source` / 根集合变化重建——数据源换了，旧树上的数据没有
    * 意义。
+   *
+   * **依赖数组里的 `source` / `rootsKey` 对注入路径是无效的**：`externalStore ??`
+   * 会短路掉后面的 `createTreeStore(...)`，那两个依赖变了也只是重跑一次
+   * `useMemo`、原样返回同一个外部 store。列在这里只是为了让「自建路径要跟着
+   * 它们重建」这件事在依赖数组里看得见。
    */
   const store = useMemo(
     () => externalStore ?? createTreeStore(source, { roots, stateAdapter: stableStateAdapter }),

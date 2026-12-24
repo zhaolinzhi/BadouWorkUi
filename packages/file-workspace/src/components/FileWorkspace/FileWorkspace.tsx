@@ -64,7 +64,12 @@ export type FileWorkspaceProps<NodeRef = unknown> = {
    * 展开态 / 选中态的持久化通道，透传给树。
    *
    * 宿主决定存哪（localStorage / 服务端）；不传则纯内存态，组件 remount 后
-   * 展开态丢失。契约见 `FileTreeStateAdapter`。
+   * 展开态丢失。契约见 `FileTreeStateAdapter`，**记录必须按作用域分 key**
+   * （单 key 会让多个项目互相覆盖）。
+   *
+   * **恢复出来的选中态只会高亮树上的节点，不会打开预览面板**：组合件的预览
+   * 由组件自己的 state 驱动，`stateAdapter` 恢复的是 store 那条轨道。要让预览
+   * 跟着恢复，宿主自己在恢复后打开对应文件。
    */
   stateAdapter?: FileTreeStateAdapter<NodeRef>;
   /**
