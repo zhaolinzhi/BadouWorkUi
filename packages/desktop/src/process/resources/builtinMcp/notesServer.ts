@@ -30,6 +30,9 @@ import {
   NOTE_READ_SCHEMA,
   NOTE_SEARCH_DESCRIPTION,
   NOTE_SEARCH_SCHEMA,
+  NOTE_UPDATE_DESCRIPTION,
+  NOTE_UPDATE_SCHEMA,
+  buildNoteUpdateParams,
   buildNotesToolError,
   buildNotesToolResult,
   countChars,
@@ -143,6 +146,37 @@ async function main() {
         id: note.id,
         title: note.title,
         notebook_id: note.notebook_id ?? undefined,
+      });
+    } catch (error) {
+      return buildNotesToolError(toErrorText(error));
+    }
+  });
+
+  /*
+   * Rewrite an existing note.
+   *
+   * This is the write path the agent was missing: without it, "补写一下这篇
+   * 笔记" could only be answered with a new note (note_create) — the original
+   * stayed as it was.
+   */
+  server.tool('note_update', NOTE_UPDATE_DESCRIPTION, NOTE_UPDATE_SCHEMA, async ({ note_id, title, content, tags }) => {
+    try {
+      /*
+       * Only the fields the model actually passed travel to the backend — an
+       * absent field must stay absent, or the PUT reads as "clear it".
+       */
+      const update = buildNoteUpdateParams({ title, content, tags });
+      if (!update) {
+        return buildNotesToolError('Nothing to update — pass content, title or tags.');
+      }
+
+      const note = await notesApi.updateNote(note_id, update.params);
+      return buildNotesToolResult({
+        id: note.id,
+        title: note.title,
+        notebook_id: note.notebook_id ?? undefined,
+        tags: note.tags ?? [],
+        changed_fields: update.changedFields,
       });
     } catch (error) {
       return buildNotesToolError(toErrorText(error));

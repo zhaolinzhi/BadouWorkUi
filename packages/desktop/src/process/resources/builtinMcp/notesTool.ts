@@ -66,6 +66,16 @@ export const NOTE_MOVE_SCHEMA = {
   notebook_id: NOTEBOOK_ID_SCHEMA,
 };
 
+export const NOTE_UPDATE_SCHEMA = {
+  note_id: NOTE_ID_SCHEMA,
+  title: z.string().min(1).optional().describe('The new title. Omit to keep the current one.'),
+  content: z
+    .string()
+    .optional()
+    .describe('The complete new Markdown body. Replaces the whole note — not a patch, not a fragment.'),
+  tags: z.array(z.string()).optional().describe('The complete new tag list. Replaces every tag. Omit to keep them.'),
+};
+
 export const NOTE_GET_DESCRIPTION = `Read one note: its title, summary, tags, category and full Markdown body.
 
 Use this once you already know the note id — for example after note_search told you which note holds something.
@@ -97,6 +107,14 @@ Call this before note_create or note_move so you use a real category id, and to 
 export const NOTE_MOVE_DESCRIPTION = `Move a note into a specific category (notebook).
 
 Pass the note id and the target category id — call notebook_list to get one. Only the note's category changes; its title and body are left untouched.`;
+
+export const NOTE_UPDATE_DESCRIPTION = `Rewrite a note the user already has.
+
+\`content\` replaces the note's body WHOLESALE — it is the complete new Markdown, not a patch and not a fragment. Read the note first (note_get, or note_read for a long one), make the change, then send the whole body back. Sending only the new paragraph silently destroys the rest of the note.
+
+Only the fields you pass are changed; everything else keeps its current value. To file the note under another category use note_move instead.
+
+The body you send wins over whatever is in the note now — if the user edited it after you read it, your version replaces their edit too. Re-read immediately before writing when that matters.`;
 
 /** A tool result carrying a JSON payload the model can read. */
 export type NotesToolResult = {
@@ -142,6 +160,56 @@ export type NoteGetPayload = {
   notebook_id?: string;
   total_chars: number;
   content: string;
+};
+
+/** The fields `note_update` accepts, as the model sent them. */
+export type NoteUpdateInput = {
+  title?: string;
+  content?: string;
+  tags?: string[];
+};
+
+/**
+ * Turn "the fields the model actually passed" into the backend PUT body.
+ *
+ * A field the model did not pass must be **absent** from the body — the
+ * endpoint is a partial update, but a `title: undefined` that survives
+ * serialization would read as "clear the title" on the backend. So the
+ * absent-field filtering happens here, once, instead of at every call site.
+ *
+ * Returns `null` when there is nothing to change — the caller turns that into
+ * a tool error rather than firing a pointless PUT.
+ */
+export const buildNoteUpdateParams = (
+  input: NoteUpdateInput
+): { params: { title?: string; content?: string; tags?: string[] }; changedFields: string[] } | null => {
+  const params: { title?: string; content?: string; tags?: string[] } = {};
+  const changedFields: string[] = [];
+
+  if (input.title !== undefined) {
+    params.title = input.title;
+    changedFields.push('title');
+  }
+  if (input.content !== undefined) {
+    params.content = input.content;
+    changedFields.push('content');
+  }
+  if (input.tags !== undefined) {
+    params.tags = input.tags;
+    changedFields.push('tags');
+  }
+
+  return changedFields.length > 0 ? { params, changedFields } : null;
+};
+
+/** The payload shape `note_update` returns. */
+export type NoteUpdatePayload = {
+  id: string;
+  title: string;
+  notebook_id?: string;
+  tags: string[];
+  /** Which fields the call actually changed — the model gets told what landed. */
+  changed_fields: string[];
 };
 
 /** The payload shape `note_read` returns. */
