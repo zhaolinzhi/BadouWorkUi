@@ -113,18 +113,16 @@ describe('文件树', () => {
     expect(screen.queryByTestId('tree-error-src')).toBeNull();
   });
 
-  it('宿主注入的文件图标与右键菜单按节点渲染', async () => {
+  it('宿主注入的文件图标按节点渲染', async () => {
     render(
       <FileTree
         source={createMemorySource({ tree })}
         roots={ROOTS}
         fileIconResolver={(node) => <span data-testid={`icon-${node.name}`}>{node.kind}</span>}
-        renderContextMenu={(node) => <span data-testid={`menu-${node.name}`}>菜单</span>}
       />
     );
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
     expect(screen.getByTestId('icon-README.md').textContent).toBe('file');
-    expect(screen.getByTestId('menu-README.md')).toBeTruthy();
   });
 
   it('根节点用 roots 里的 name 显示，不可达时置灰并显示状态图标', async () => {
@@ -389,6 +387,75 @@ describe('文件树', () => {
       // 断言失败时也要还原，否则 spy 会漏给后面的用例。
       warn.mockRestore();
     }
+  });
+});
+
+describe('FileTree 右键菜单', () => {
+  it('右击节点弹出宿主给的菜单项', async () => {
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={[{ ref: '', name: '' }]}
+        contextMenuItems={() => [{ key: 'add-note', label: '添加到笔记' }]}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.contextMenu(screen.getByText('README.md'));
+    expect(screen.getByText('添加到笔记')).toBeTruthy();
+  });
+
+  it('菜单项点击不触发树的 onSelect（冒泡守卫）', async () => {
+    const onSelect = vi.fn();
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={[{ ref: '', name: '' }]}
+        onSelect={onSelect}
+        contextMenuItems={() => [{ key: 'add-note', label: '添加到笔记', onSelect: vi.fn() }]}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.contextMenu(screen.getByText('README.md'));
+    fireEvent.click(screen.getByText('添加到笔记'));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('宿主的项级回调真的被调用（接线正确）', async () => {
+    const onItemSelect = vi.fn();
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={[{ ref: '', name: '' }]}
+        contextMenuItems={() => [{ key: 'add-note', label: '添加到笔记', onSelect: onItemSelect }]}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.contextMenu(screen.getByText('README.md'));
+    fireEvent.click(screen.getByText('添加到笔记'));
+    // 接线正确性：项级回调必须**恰好一次**（不是 0 次，也不是 2 次）
+    expect(onItemSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('按节点求值：不同节点的菜单项不同', async () => {
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={[{ ref: '', name: '' }]}
+        contextMenuItems={(node) => [{ key: 'x', label: `菜单-${node.name}` }]}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.contextMenu(screen.getByText('README.md'));
+    expect(screen.getByText('菜单-README.md')).toBeTruthy();
+  });
+
+  it('没有菜单项时不弹出菜单', async () => {
+    render(
+      <FileTree source={createMemorySource({ tree })} roots={[{ ref: '', name: '' }]} contextMenuItems={() => []} />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.contextMenu(screen.getByText('README.md'));
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });
 

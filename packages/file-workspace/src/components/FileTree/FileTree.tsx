@@ -18,7 +18,8 @@ import React, {
 import { useLabels } from '../../i18n/useLabels';
 import type { FileTreeSource, FileTreeStateAdapter } from '../../core/ports';
 import { createTreeStore, type TreeStore } from '../../store/treeStore';
-import type { FileTreeNode, FileTreeRoot } from '../../core/types';
+import type { FileTreeNode, FileTreeRoot, FileTreeMenuItem } from '../../core/types';
+import { FileTreeContextMenu } from '../FileTreeContextMenu/FileTreeContextMenu';
 import styles from './FileTree.module.css';
 
 export type FileTreeProps<NodeRef = unknown> = {
@@ -27,8 +28,20 @@ export type FileTreeProps<NodeRef = unknown> = {
   roots: FileTreeRoot<NodeRef>[];
   selected?: NodeRef | null;
   onSelect?: (ref: NodeRef, node: FileTreeNode<NodeRef>) => void;
-  /** 右键菜单插槽：宿主决定每个节点能做什么 */
-  renderContextMenu?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
+  /**
+   * 右键菜单项。**整行右击**弹出，菜单由包渲染。
+   *
+   * 全部菜单项都走这里 —— 包不认识「重命名 / 删除」这类业务语义。宿主按节点
+   * 决定给哪些项（函数形式，签名 `(node) => items`）。
+   *
+   * 返回空数组 = 该节点没有菜单，右击不弹菜单。
+   *
+   * 包负责三件宿主不必操心的事：
+   * - 菜单项点击的冒泡守卫（点菜单项不会连带选中节点 / 打开预览）；
+   * - 菜单的紧凑样式（不套 Arco 的 40px 高行侧栏菜单样式，也不吃 200px 高度帽）；
+   * - 菜单项按点击的**那一项**精确分发（宿主给重复 key 也不串）。
+   */
+  contextMenuItems?: (node: FileTreeNode<NodeRef>) => FileTreeMenuItem[];
   /** 文件类型图标解析器 */
   fileIconResolver?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
   /**
@@ -123,7 +136,7 @@ const FileTreeInner = <NodeRef,>(
     roots,
     selected,
     onSelect,
-    renderContextMenu,
+    contextMenuItems,
     fileIconResolver,
     idOf: idOfProp,
     resolveDroppedFiles,
@@ -315,7 +328,7 @@ const FileTreeInner = <NodeRef,>(
       );
     }
 
-    return (
+    const title = (
       <span
         className={[styles.title, meta?.unavailable ? styles.unavailable : ''].filter(Boolean).join(' ')}
         data-tree-key={key}
@@ -326,9 +339,15 @@ const FileTreeInner = <NodeRef,>(
         {fileIconResolver && fileNode ? fileIconResolver(fileNode) : null}
         <span className={styles.name}>{String(node.title ?? '')}</span>
         {meta?.statusIcon}
-        {renderContextMenu && fileNode ? renderContextMenu(fileNode) : null}
       </span>
     );
+
+    // 右键菜单项按节点求值。空数组 = 该节点没有菜单 —— 此时不套 Dropdown，
+    // 右击不弹层。
+    const menuItems = fileNode && contextMenuItems ? contextMenuItems(fileNode) : [];
+    if (menuItems.length === 0) return title;
+
+    return <FileTreeContextMenu items={menuItems}>{title}</FileTreeContextMenu>;
   };
 
   /**

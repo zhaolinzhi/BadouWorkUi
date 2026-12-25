@@ -6,7 +6,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FilePreviewAdapter, FileTreeSource, FileTreeStateAdapter, FileViewerRegistry } from '../../core/ports';
-import type { FileSearchHit, FileTreeNode, FileTreeRoot, SaveOutcome } from '../../core/types';
+import type { FileSearchHit, FileTreeNode, FileTreeMenuItem, FileTreeRoot, SaveOutcome } from '../../core/types';
 import type { TreeStore } from '../../store/treeStore';
 import { FileWorkspaceLabelsProvider, type FileWorkspaceLabels } from '../../i18n/useLabels';
 import { themeToStyle, type FileWorkspaceTheme } from '../../theme';
@@ -50,8 +50,14 @@ export type FileWorkspaceProps<NodeRef = unknown> = {
   onSave?: (id: string, content: string, ref: NodeRef) => Promise<SaveOutcome> | SaveOutcome;
   /** 树占宽百分比（默认 30） */
   defaultTreeWidth?: number;
-  /** 树节点右键菜单插槽 */
-  renderContextMenu?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
+  /**
+   * 树节点右键菜单项，透传给树。
+   *
+   * 语义（整行右击弹出、空数组 = 不弹、包负责冒泡守卫与紧凑样式）见
+   * `FileTreeProps.contextMenuItems`。包不认识「重命名 / 删除」这类业务语义，
+   * 全部菜单项由宿主按节点给出。
+   */
+  contextMenuItems?: (node: FileTreeNode<NodeRef>) => FileTreeMenuItem[];
   /**
    * 从拖拽事件解析出文件路径（如 Electron 的 `File.path`），透传给树。
    *
@@ -121,7 +127,7 @@ export const FileWorkspace = <NodeRef,>({
   labels,
   onSave,
   defaultTreeWidth = 30,
-  renderContextMenu,
+  contextMenuItems,
   resolveDroppedFiles,
   onDropFiles,
   onDropFilesAtRoot,
@@ -271,7 +277,7 @@ export const FileWorkspace = <NodeRef,>({
             roots={roots}
             selected={selected}
             onSelect={handleSelect}
-            renderContextMenu={renderContextMenu}
+            contextMenuItems={contextMenuItems}
             resolveDroppedFiles={resolveDroppedFiles}
             onDropFiles={onDropFiles}
             onDropFilesAtRoot={onDropFilesAtRoot}
