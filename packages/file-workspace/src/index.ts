@@ -20,6 +20,8 @@ export { FilePreviewToolbar } from './components/FilePreviewToolbar/FilePreviewT
 export type { FilePreviewToolbarProps } from './components/FilePreviewToolbar/FilePreviewToolbar';
 export { FileStateMessage } from './components/FileStateMessage/FileStateMessage';
 export type { FileStateMessageProps } from './components/FileStateMessage/FileStateMessage';
+export { FileTreeContextMenu } from './components/FileTreeContextMenu/FileTreeContextMenu';
+export type { FileTreeContextMenuProps } from './components/FileTreeContextMenu/FileTreeContextMenu';
 export { CodeViewer, DiffViewer, ImageViewer, MarkdownViewer } from './components/viewers';
 
 export { FileWorkspaceLabelsProvider, useLabels } from './i18n/useLabels';
@@ -52,6 +54,7 @@ export type {
   FileTreeRoot,
   FileTreeRootMeta,
   FileTreeDelta,
+  FileTreeMenuItem,
   FileSearchHit,
   PreviewContentType,
   PreviewMetadata,

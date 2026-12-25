@@ -75,6 +75,23 @@ export type FileTreeDelta<NodeRef> =
   /** 内容变更（不新增/删除节点）。包内只标记「这个节点变了」，不解释其含义。 */
   | { type: 'modified'; parent: NodeRef; ref: NodeRef };
 
+/**
+ * 右键菜单项。**包不造文案** —— label 由宿主翻译好传进来。
+ *
+ * `key` 只用于宿主内部标识与测试定位；包内部按**数组下标**分发
+ * （`custom:<index>:<key>`），所以宿主给重复 key 也不会串项。
+ */
+export type FileTreeMenuItem = {
+  /** 宿主自定义的项标识。同一个节点的项之间应唯一。 */
+  key: string;
+  /** 菜单项文案。宿主自己翻译（`t(key)`）后传入。 */
+  label: React.ReactNode;
+  /** 禁用。禁用项点击不触发 `onSelect`。 */
+  disabled?: boolean;
+  /** 点击回调。 */
+  onSelect?: () => void;
+};
+
 /** 搜索命中。`detail` 是次要说明（如所属目录）。 */
 export type FileSearchHit<NodeRef> = {
   ref: NodeRef;

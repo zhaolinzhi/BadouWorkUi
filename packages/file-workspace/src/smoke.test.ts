@@ -16,6 +16,7 @@ const REQUIRED_VALUE_EXPORTS = [
   'PACKAGE_NAME',
   'FileWorkspace',
   'FileTree',
+  'FileTreeContextMenu',
   'FileTreeSearch',
   'FilePreviewPanel',
   'FilePreviewTabs',
