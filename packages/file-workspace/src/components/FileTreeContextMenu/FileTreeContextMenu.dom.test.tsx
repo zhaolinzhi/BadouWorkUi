@@ -56,6 +56,31 @@ describe('FileTreeContextMenu', () => {
     expect(first).not.toHaveBeenCalled();
   });
 
+  /**
+   * 钉死「项级与组件级**都**触发」这条语义。
+   *
+   * 这不是凑覆盖率 —— 它是 Task 2 接线的踩坑点：组件级 `onSelect` 与 `item.onSelect`
+   * 语义不同（干活 vs 统一收口）。谁把实现改成「二选一」，或者在 Task 2 里把组件级
+   * 回调转发回 `item.onSelect`（项回调跑两遍），这条都会立刻红。
+   */
+  it('项级与组件级 onSelect 都触发，且各只一次', () => {
+    const itemSelect = vi.fn();
+    const onSelect = vi.fn();
+    render(
+      <FileTreeContextMenu items={[{ key: 'a', label: '项目 A', onSelect: itemSelect }]} onSelect={onSelect}>
+        <span data-testid='trigger'>触发器</span>
+      </FileTreeContextMenu>
+    );
+    fireEvent.contextMenu(screen.getByTestId('trigger'));
+    fireEvent.click(screen.getByText('项目 A'));
+    expect(itemSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    // 组件级收到的是被点的那一项 + 它的下标
+    const [received, index] = onSelect.mock.calls[0]!;
+    expect(received.key).toBe('a');
+    expect(index).toBe(0);
+  });
+
   it('禁用项不触发 onSelect', () => {
     const onSelect = vi.fn();
     render(
@@ -78,7 +103,19 @@ describe('FileTreeContextMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('菜单不被 200px 高度帽截断（紧凑样式）', () => {
+  /**
+   * 只验证「内联声明写进了 DOM」，**不**验证「截断真的被压掉了」。
+   *
+   * 为什么不能用 `getComputedStyle`：Vitest 默认 `css: false`，测试环境里
+   * Arco 的样式表**根本没被加载**（`document.styleSheets.length === 0`）。
+   * 裸的 `.arco-dropdown-menu` 在 jsdom 里 computed `maxHeight` 是空串而不是
+   * `200px` —— 所以无论有没有内联 style，computed 断言都只能拿到内联那一份，
+   * 它永远不可能因为「Arco 又加了高度帽」而变红，名不副实。
+   *
+   * 真实的截断行为（内联 style 特异度 1,0,0,0 压过 Arco 的 0,1,0）**单测覆盖不到，
+   * 需浏览器验收**。这里保留用例的价值是：能抓到「有人把内联 style 删了」。
+   */
+  it('菜单容器写了内联样式压掉 Arco 的高度帽', () => {
     render(
       <FileTreeContextMenu items={items()}>
         <span data-testid='trigger'>触发器</span>
@@ -88,7 +125,7 @@ describe('FileTreeContextMenu', () => {
     const menu = document.querySelector('.arco-dropdown-menu') as HTMLElement | null;
     expect(menu).not.toBeNull();
     // Arco 默认给 dropdown-menu 200px 高度帽 + overflow:auto（6+ 项会出现滚动条）
-    expect(getComputedStyle(menu!).maxHeight).toBe('none');
-    expect(getComputedStyle(menu!).overflow).toBe('visible');
+    expect(menu!.style.maxHeight).toBe('none');
+    expect(menu!.style.overflow).toBe('visible');
   });
 });

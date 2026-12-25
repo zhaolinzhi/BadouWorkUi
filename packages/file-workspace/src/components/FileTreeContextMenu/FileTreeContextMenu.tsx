@@ -56,6 +56,15 @@ export const FileTreeContextMenu: React.FC<FileTreeContextMenuProps> = ({ items,
       const index = Number(menuKey.slice('custom:'.length).split(':', 1)[0]);
       if (!Number.isInteger(index)) return;
       const item = items[index];
+      /**
+       * `item.disabled` 这道判断是**冗余但无害的防御**：今天「一次点击只回调一次」
+       * 主要靠 Arco —— 它的 `Menu.Item` 在 `disabled` 时自己就不调
+       * `onClickMenuItem`（`menuItemClickHandler` 里有 `if (!disabled)` 守卫），
+       * 而下面的 `<Menu.Item disabled={...}>` 也已经把禁用态传过去了。
+       *
+       * 留着。Arco 的 `disabled` 语义是实现细节，将来它改了这层，这里就承重了
+       * （与 `FileTree.tsx` 里 `dropPropsFor` 的 `stopPropagation` 同款理由）。
+       */
       if (!item || item.disabled) return;
       item.onSelect?.();
       onSelect?.(item, index);
