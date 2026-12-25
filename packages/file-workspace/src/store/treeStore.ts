@@ -44,7 +44,18 @@ export type TreeStore<NodeRef> = {
 
 export const createTreeStore = <NodeRef>(
   source: FileTreeSource<NodeRef>,
-  options: { roots: FileTreeRoot<NodeRef>[]; stateAdapter?: FileTreeStateAdapter<NodeRef> } = { roots: [] }
+  options: {
+    roots: FileTreeRoot<NodeRef>[];
+    stateAdapter?: FileTreeStateAdapter<NodeRef>;
+    /**
+     * 节点身份 → 字符串 id，**包内簿记的归一键**。默认 `String(ref)`。
+     *
+     * **对象型 ref 必须自己传**（与组件层的 `idOf` 同一条理由）：`String()` 对
+     * `{ path }` 一律是 `'[object Object]'`，intern 表会把整棵树的记录坍缩成一条。
+     * 不传时内部行为退化成「按引用同一性簿记」——等价于这张表不存在。
+     */
+    idOf?: (ref: NodeRef) => string;
+  } = { roots: [] }
 ): TreeStore<NodeRef> => {
   let view: TreeView<NodeRef> = {
     snapshot: { roots: [], children: new Map(), errors: new Map(), modified: new Set() },
@@ -58,6 +69,98 @@ export const createTreeStore = <NodeRef>(
   // 目录 → 解订函数。订阅随「展开」建立、随「折叠」解除，见 expand/collapse。
   const watched = new Map<NodeRef, () => void>();
   const emit = () => listeners.forEach((l) => l());
+
+  /**
+   * intern 表：`idOf(ref)` → 这个 id 的**规范实例**。
+   *
+   * **为什么需要它**：包内的簿记（`expanded` / `watched` 的键、`children` 的
+   * 键、`===` 比较）全部按**引用同一性**工作。宿主把 ref 对象序列化持久化后，
+   * `load` 返回的是**反序列化的新实例**——它和树上那个节点不是同一个对象，
+   * 于是「展开着却空着」「折叠收不起来」「订阅退不掉」三件事同时发生，而且
+   * 完全静默（选中高亮走 `idOf` 按值，反而是对的）。
+   *
+   * 这张表把「同一个 id 的 ref」收敛到**第一次见到它时**的那个实例上：所有
+   * 内部簿记的**入口**先过 `canonical` 归一（见下），外部传进来的任何副本都会
+   * 被换回规范实例。
+   *
+   * 「先到先得、不覆盖」是刻意的：有的数据源每次 `listChildren` 都返回**新
+   * 实例**（夹具 `createObjectRefSource` 就是），若每次入库都覆盖，canonical
+   * 会指向一个树里根本没有的实例——归一本身就成了悬空引用的制造机。规范实例
+   * 只有一个出口会换人：目录改名（rename 增量的迁移会整表重建）。
+   *
+   * **只对对象型 ref 生效**（`canIntern`）：字符串 ref 本就按值相等，不需要
+   * 归一；对象型 ref 必须有个稳定的键，而**`String()` 不是**——所有对象都是
+   * `'[object Object]'`，整棵树会坍缩成一条记录。所以键来自宿主的 `idOf`，
+   * 宿主不传就退回 `String()`，并且**只有 `idOf` 真的能区分节点时才归一**
+   * （见 `canIntern`）。
+   */
+  const interns = new Map<string, NodeRef>();
+  /** 宿主给的 id 函数。**对象型 ref 必须传**，见 `FileTreeProps.idOf`。 */
+  const idOfProp = options.idOf;
+  const idOf = (ref: NodeRef): string => (idOfProp ? idOfProp(ref) : String(ref));
+
+  /**
+   * 这个 ref 能不能进 intern 表。
+   *
+   * 条件：**宿主传了 `idOf`** 且 **ref 不是原始值**（字符串 ref 本就按值相等，
+   * 进表没有意义，还会让「非单射 idOf」的场景无谓地坍缩）。
+   *
+   * `idOf` 返回常量是宿主的错误（包无从分辨），但它对字符串 ref 的场景
+   * 曾经合法存在——那时包的簿记按值走，从不受伤。所以这里把它挡在门外。
+   */
+  const canIntern = (ref: NodeRef): boolean => idOfProp !== undefined && typeof ref !== 'string';
+
+  /**
+   * 把一个 ref 归一成「这张表里的规范实例」。
+   *
+   * 表里没有的（从未进过树的 ref）原样返回——它随后会被孤儿过滤清掉，或
+   * 由下一次入库补进表里。
+   */
+  const canonical = (ref: NodeRef): NodeRef => (canIntern(ref) ? (interns.get(idOf(ref)) ?? ref) : ref);
+
+  /**
+   * 记下「这个 id 的规范实例」，**返回规范实例**（调用方后续一律用它）。
+   *
+   * 已存在则**不覆盖**：先到先得（见上方注释）。
+   */
+  const intern = (ref: NodeRef): NodeRef => {
+    if (!canIntern(ref)) return ref;
+    const id = idOf(ref);
+    const existing = interns.get(id);
+    if (existing !== undefined) return existing;
+    interns.set(id, ref);
+    return ref;
+  };
+
+  /**
+   * 把一批 ref 收进表（根用）。返回**归一后的同一批 ref**，与表里的规范实例一致。
+   *
+   * 与 `canonical` 的区别：这里会**补登记**没见过的 id。
+   */
+  const internAll = (refs: NodeRef[]): NodeRef[] =>
+    refs.map((ref) => {
+      if (!canIntern(ref)) return ref;
+      const id = idOf(ref);
+      const existing = interns.get(id);
+      if (existing !== undefined) return existing;
+      interns.set(id, ref);
+      return ref;
+    });
+
+  /**
+   * 把一批 `listChildren` 返回的节点归一入库：ref 换成规范实例，没见过的 id
+   * 顺势进表（先到先得）。节点对象是浅拷贝——原对象属于数据源，包内不持有它。
+   *
+   * 不可 intern 的节点**原样返回**（字符串 ref / 宿主没给 `idOf`）。
+   */
+  const canonicalNodes = (nodes: FileTreeNode<NodeRef>[]): FileTreeNode<NodeRef>[] =>
+    nodes.map((node) => {
+      if (!canIntern(node.ref)) return node;
+      const seen = interns.get(idOf(node.ref));
+      if (seen !== undefined) return { ...node, ref: seen };
+      interns.set(idOf(node.ref), node.ref);
+      return node;
+    });
 
   /**
    * 是否已经恢复过一次持久化状态。
@@ -164,13 +267,16 @@ export const createTreeStore = <NodeRef>(
   };
 
   const loadChildren = async (ref: NodeRef): Promise<void> => {
+    // 归一：调用方给的任何副本都换回树里那个规范实例，children 的记录因此
+    // 与 treeData 的取值（节点上的 ref）对得上。
+    const target = intern(canonical(ref));
     try {
-      const children = await source.listChildren(ref);
-      setView({ snapshot: withChildren(view.snapshot, ref, children) });
+      const children = await source.listChildren(target);
+      setView({ snapshot: withChildren(view.snapshot, target, canonicalNodes(children)) });
     } catch (error) {
       // 局部失败：只把这个目录标成错误，其余树照常。
       setView({
-        snapshot: withError(view.snapshot, ref, error instanceof Error ? error.message : String(error)),
+        snapshot: withError(view.snapshot, target, error instanceof Error ? error.message : String(error)),
       });
     }
   };
@@ -203,6 +309,10 @@ export const createTreeStore = <NodeRef>(
   };
 
   const handleDelta = (delta: FileTreeDelta<NodeRef>): void => {
+    // 增量里的 ref 是宿主推来的实例，**不一定与树里那个是同一个对象**（数据源
+    // 每次 listChildren 都可能造新的）。所有按引用同一性做的比较（`===`、
+    // `Set.has`、`Map.get`）都要先归一，否则 remove 的级联清不掉、rename 的
+    // 前缀迁移对不上。
     if (delta.type === 'remove') {
       // 级联清理：删掉一个目录时，它子树里已加载的记录与展开态都得一起清掉，
       // 否则树里留下指向已不存在节点的悬空数据。
@@ -214,7 +324,7 @@ export const createTreeStore = <NodeRef>(
       // `collectSubtreeRefs` 沿**已加载的**路径走：中间某个目录自己没加载过时，
       // 遍历到不了更深处已加载的数据，那些记录会残留。级联的边界是「已加载的
       // 那部分子树」。
-      const doomed = collectSubtreeRefs(view.snapshot, delta.ref);
+      const doomed = collectSubtreeRefs(view.snapshot, canonical(delta.ref));
       const expanded = new Set(view.expanded);
       doomed.forEach((ref) => {
         expanded.delete(ref);
@@ -233,12 +343,13 @@ export const createTreeStore = <NodeRef>(
       // 父目录没加载 → 这个节点当前不在可见的树里，整条增量无处可落
       // （与 `add` 同一个契约）。这里必须**整条忽略**：只做身份迁移不做改名，
       // 会留下「名字没改、身份变了」的半迁移状态。
-      const siblings = view.snapshot.children.get(delta.parent);
+      const siblings = view.snapshot.children.get(canonical(delta.parent));
       if (!siblings) return;
       // 父目录已加载 ≠ 节点在父的列表里。列表里没有该节点时改名无处可落，
       // 却仍做身份迁移就会留下一条没人引用的孤儿记录（旧键的数据在视图里
       // 消失、新键下没有任何节点指向它）。
-      if (!siblings.some((node) => node.ref === delta.ref)) return;
+      const oldRef = canonical(delta.ref);
+      if (!siblings.some((node) => node.ref === oldRef)) return;
       // 改名的两件事要分两步：先改**名字**（节点在父目录的 children 列表里，
       // 改完要按新名字重排），再改**身份**（ref 与子树的前缀）。
       //
@@ -253,7 +364,19 @@ export const createTreeStore = <NodeRef>(
         setView({ snapshot: renamed });
         return;
       }
-      const migrated = migrateSubtreeRefs(renamed, view.expanded, delta.ref, delta.newRef, rename);
+      const migrated = migrateSubtreeRefs(renamed, view.expanded, oldRef, delta.newRef, rename);
+      // intern 表跟着迁移：子树里每条记录的规范实例都要换到新身份上。不迁的话
+      // 后续任何按 id 的归一都还指向已经不存在的旧身份，改名后的子树在
+      // 「按 id 记账」的簿记里会全部错位。
+      if (idOfProp) {
+        const rebuilt = new Map<string, NodeRef>();
+        interns.forEach((instance) => {
+          const next = migrated.mapRef(instance);
+          rebuilt.set(idOf(next), next);
+        });
+        interns.clear();
+        rebuilt.forEach((instance, id) => interns.set(id, instance));
+      }
       // 目录订阅要**真正切到新身份**：只把本地表的键换掉是不够的——
       // 按路径订阅的后端（桌面就是 `fs/subscribe { targets }`）在目录改名后
       // 旧路径的订阅已经失效，不重新订阅的话改名后的子树收不到增量，树会陈旧。
@@ -276,12 +399,45 @@ export const createTreeStore = <NodeRef>(
       resubcribe.forEach((ref) => subscribe(ref));
       return;
     }
+    if (delta.type === 'add') {
+      // `add` 的落点是父节点的 children 列表，节点自己的 ref 是宿主给的实例。
+      // 归一入库：新 id 进表、已有 id 换回规范实例——落库的节点与 intern 表从此
+      // 指向同一个对象。父未加载时 applyDelta 照旧忽略整条增量。
+      const parent = intern(canonical(delta.parent));
+      const node = internAll([delta.node.ref])[0];
+      setView({
+        snapshot: applyDelta(view.snapshot, { ...delta, parent, node: { ...delta.node, ref: node } }),
+      });
+      return;
+    }
+    if (delta.type === 'modified') {
+      // `modified` 只进不出，包内唯一的写入点就是这里——归一放在入口处，
+      // 否则宿主推来的副本会直接成为集合成员。
+      const modified = new Set(view.snapshot.modified);
+      modified.add(intern(canonical(delta.ref)));
+      setView({ snapshot: { ...view.snapshot, modified } });
+      return;
+    }
     setView({ snapshot: applyDelta(view.snapshot, delta) });
   };
 
   const expand = async (ref: NodeRef): Promise<void> => {
+    // 归一：宿主传进来的可能是反序列化副本（持久化恢复）、也可能是宿主自己
+    // 构造的新实例。换回树里那个规范实例之后，展开态、订阅、children 记录
+    // 三处才对得上。
+    const target = intern(canonical(ref));
     const expanded = new Set(view.expanded);
-    expanded.add(ref);
+    // 按 id 把**调用方传进来的那个副本**换掉：恢复路径上 'a/b' 在 'a' 加载完
+    // 之前无表可查，只能以副本身份先落集合；等它 resolve 出规范实例时，这里把
+    // 副本删掉——**展开态里同一个 id 只存一份，且存的是规范实例**。
+    // 不按 id 删字符串 ref（它们没有副本问题），对象型且未归一时才需要。
+    if (idOfProp && ref !== target) {
+      const refId = idOf(ref);
+      expanded.forEach((existing) => {
+        if (idOf(existing) === refId) expanded.delete(existing);
+      });
+    }
+    expanded.add(target);
     setView({ expanded });
     // 订阅这个目录（还没订阅过才订）。折叠时会退订。
     //
@@ -295,10 +451,16 @@ export const createTreeStore = <NodeRef>(
     // 存在，`applyDelta` 的 add/rename 分支会忽略它们（随后 listChildren
     // 的结果整体覆盖该目录）；remove 分支则仍会执行级联清理。真正兜底的
     // 是「订阅先于请求发出」这个时序，不是「applyDelta 应用了它」。
-    subscribe(ref);
-    // 已加载过的目录不再重复请求。
-    if (view.snapshot.children.has(ref)) return;
-    await loadChildren(ref);
+    subscribe(target);
+    // **每次展开都重新拉一次子节点**（`loadChildren` 走 `withChildren` 整体
+    // 覆盖，正好完成刷新）。
+    //
+    // 为什么不在「已加载过」时跳过：订阅窗口内、以及折叠期间到达的增量
+    // 只有一部分会落到 children 上（父未加载时 add/rename 直接被忽略）。
+    // 跳过加载会让重新展开的目录停留在**陈旧内容**上，且没有任何提示。
+    // 重新拉取的代价是一次 listChildren——桌面端本来就是「每次订阅都下发
+    // 全量快照」，这里与之对齐。
+    await loadChildren(target);
   };
 
   return {
@@ -318,10 +480,12 @@ export const createTreeStore = <NodeRef>(
       // 渲染成收起的，此后子节点到达也不会自动展开。一次性落快照两种问题都没有。
       let snapshot = view.snapshot;
       for (const root of roots) {
-        const ref = root.ref;
+        // 根是 intern 表的**第一个成员**：它必须先于恢复的展开态进表，否则
+        // 恢复路径拿到的反序列化根 ref 换不回树里那个实例。
+        const ref = intern(root.ref);
         try {
           const children = await source.listChildren(ref);
-          snapshot = withChildren(snapshot, ref, children);
+          snapshot = withChildren(snapshot, ref, canonicalNodes(children));
         } catch (error) {
           // 局部失败：只把这个根标成错误，其余根照常挂上。
           snapshot = withError(snapshot, ref, error instanceof Error ? error.message : String(error));
@@ -353,8 +517,17 @@ export const createTreeStore = <NodeRef>(
       // 宿主的记录改形（比如把「没存过」写成一条空记录）。压掉它。
       persistSuppressed = true;
       try {
-        const restored = filterOrphanedRefs(new Set<NodeRef>(persisted.expanded ?? []));
-        setView({ expanded: restored, selected: persisted.selected ?? null });
+        // **先归一再过滤**：宿主存的可能是序列化过的副本（JSON 往返之后就是
+        // 全新实例），先换成树里的规范实例，孤儿过滤才有意义。
+        const restored = filterOrphanedRefs(
+          new Set<NodeRef>([...(persisted.expanded ?? [])].map((ref) => canonical(ref)))
+        );
+        setView({
+          expanded: restored,
+          // 选中态同样归一（树的高亮按 idOf 走值，但 store 里的选中态要与
+          // remove/rename 的 `===` 比较对得上）。
+          selected: persisted.selected == null ? null : canonical(persisted.selected),
+        });
         // 恢复出来的展开目录要把子节点取回来：子节点是懒加载的，不取回来的话
         // 它在树上是个「展开着却空着」的目录。
         //
@@ -363,6 +536,11 @@ export const createTreeStore = <NodeRef>(
         // 订阅一次性打完再去加载，子目录抢在父目录加载完成之前就被订上。
         // 代价是恢复期间首屏稍慢——展开态已经先落盘了，树会立刻按上次的样子
         // 渲染，只是子节点逐个补齐。
+        //
+        // **把原始 ref 原样交给 expand**，不要在这里先 canonical：`restored`
+        // 里的对象 ref 此刻可能还**没进 intern 表**（比如 'a/b' —— 它要等 'a'
+        // 加载完才见得到），先归一也只能得到反序列化副本。expand 内部会先删掉
+        // 这个副本、再 add resolve 出来的规范实例，展开态里不会留下两份。
         for (const ref of restored) {
           await expand(ref);
         }
@@ -372,13 +550,18 @@ export const createTreeStore = <NodeRef>(
     },
     expand,
     collapse(ref) {
+      // 归一：折叠时 `expanded.delete` / `watched.get` 都按引用同一性命中，
+      // 反序列化副本打不中就是「永远收不起来 + 订阅泄漏」。
+      const target = canonical(ref);
       const expanded = new Set(view.expanded);
-      expanded.delete(ref);
+      expanded.delete(target);
       setView({ expanded });
-      unsubscribe(ref);
+      unsubscribe(target);
     },
     select(ref) {
-      setView({ selected: ref });
+      // `selected` 参与 remove / rename 的 `===` 比较（doomed.has(view.selected)），
+      // 同样要归一。
+      setView({ selected: ref === null ? null : canonical(ref) });
     },
     async search(query) {
       if (!source.search) {
@@ -399,7 +582,7 @@ export const createTreeStore = <NodeRef>(
       for (const ancestor of ancestors) {
         await expand(ancestor);
       }
-      setView({ selected: ref });
+      setView({ selected: canonical(ref) });
     },
     dispose() {
       watched.forEach((stop) => stop());

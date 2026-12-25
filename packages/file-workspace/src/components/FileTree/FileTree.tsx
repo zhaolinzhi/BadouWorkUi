@@ -189,8 +189,17 @@ const FileTreeInner = <NodeRef,>(
    * 它们重建」这件事在依赖数组里看得见。
    */
   const store = useMemo(
-    () => externalStore ?? createTreeStore(source, { roots, stateAdapter: stableStateAdapter }),
-    [externalStore, source, rootsKey]
+    () =>
+      externalStore ??
+      createTreeStore(source, {
+        roots,
+        stateAdapter: stableStateAdapter,
+        // intern 表的键来源。**原样透传**：store 只对「宿主传了 idOf 且 ref
+        // 是对象」的场景归一——字符串 ref 按值相等，从不受伤；对象型 ref 没有
+        // id 归一就会在持久化恢复时错位（反序列化副本对不上树上的实例）。
+        idOf: idOfProp,
+      }),
+    [externalStore, source, rootsKey, idOfProp]
   );
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
 
@@ -408,7 +417,9 @@ const FileTreeInner = <NodeRef,>(
       return;
     }
     // 展开一个还没加载的目录时，Arco 会先调 loadMore —— 那里已经调过 store.expand。
-    // 这里再调一次会把加载失败的目录重复请求一遍，所以只在子节点已就位时补一刀。
+    // store 的 expand 现在每次都重新拉取（刷新新鲜度），这里再调一次就是**同一刀
+    // 砍两下**（两个并发请求、两次整体覆盖），所以只在子节点已就位（= loadMore
+    // 没接过手）时补这一刀。
     if (view.snapshot.children.has(node.ref)) void store.expand(node.ref);
   };
 

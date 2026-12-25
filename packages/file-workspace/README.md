@@ -188,7 +188,7 @@ type FileTreeSource<NodeRef = unknown> = {
 
 注意这**不等于**窗口内的增量会被应用：订阅建立与 `listChildren` 返回之间到达的增量送到了包，但此刻该目录的 children 还没加载、落点还不存在，`add`/`rename` 增量会被忽略（随后 `listChildren` 的结果整体覆盖该目录），`remove` 增量则会执行级联清理。
 
-另一侧的空窗在 `init` 完成到消费方首次 `expand` 之间：根级增量在那段里收不到——这是「订阅只随展开建立」的必然结果（根由消费方决定是否展开）。这段空窗里丢的增量**不会被补回来**：`init` 已经加载过根的 children，消费方随后 `expand` 该根时不会重新拉取，所以空窗里推送的增量既没被订阅送到、也不会出现在任何一次 `listChildren` 的结果里。
+另一侧的空窗在 `init` 完成到消费方首次 `expand` 之间：根级增量在那段里收不到——这是「订阅只随展开建立」的必然结果（根由消费方决定是否展开）。**但重新展开会补上**：包在**每次** `expand` 时都会重新调一次 `listChildren`（不管这个目录之前加载过没有），折叠期间到达的增量因此会在下次展开时被整体刷新回来——与桌面「每次订阅都下发全量快照」的语义一致。代价是每次展开一次 `listChildren` 请求。
 
 **增量的几条语义**（包内已经处理好，宿主照实推即可）：
 
@@ -269,6 +269,10 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `labels` | `Partial<FileWorkspaceLabels>` | 词条覆盖 |
 | `defaultTreeWidth` | `number` | 树占宽百分比，默认 `30` |
 | `renderContextMenu` | `(node) => ReactNode` | 树节点右键菜单插槽 |
+| `resolveDroppedFiles` | `(e) => string[]` | 从拖拽事件解析出文件路径，透传给树（契约同 `FileTree` 同名的 prop） |
+| `onDropFiles` | `(target, paths) => void` | 拖到某个节点上，透传给树（契约同 `FileTree` 同名的 prop） |
+| `onDropFilesAtRoot` | `(paths) => void` | 拖到树的空白处，透传给树（契约同 `FileTree` 同名的 prop） |
+| `fileIconResolver` | `(node) => ReactNode` | 文件类型图标，透传给树（契约同 `FileTree` 同名的 prop） |
 | `idOf` | `(ref) => string` | 节点身份 → 字符串 id，透传给树 / 搜索 / 预览面板三处 |
 | `stateAdapter` | `FileTreeStateAdapter<NodeRef>` | 展开态 / 选中态的持久化通道，透传给树（见 `FileTree` 章节） |
 | `store` | `TreeStore<NodeRef>` | 外部注入的树 store，透传给树（见 `FileTree` 章节） |
@@ -404,6 +408,12 @@ const stateAdapter = useMemo<FileTreeStateAdapter<string>>(
   ——否则包会去展开一个父目录收起的目录并订阅它，用户在树上看不见它、后端却在为它持续推送增量。
   过滤只对**路径型字符串 ref**生效（按 `/` 分段判断父级）；**对象型 ref 一律原样保留**（猜不出分隔符，
   误滤比漏滤更糟）。
+- **对象型 ref 的宿主必须传 `idOf`**（且与 `FileTree` / `FilePreviewPanel` 用同一个）。原因比
+  「React key 撞名」深一层：包内的簿记（展开记录、订阅表、children 映射、`===` 比较）全部按
+  **引用同一性**工作，而 JSON 往返之后 `load` 返回的是**反序列化的新实例**——不归一的话，恢复出来的
+  目录会「展开着却空着」「折叠收不起来」「订阅退不掉」，三处同时坏且**完全静默**。包内部维护一张
+  「id → 规范实例」的 intern 表，所有簿记入口先归一；这张表的键来自 `idOf`，没有它表不启用
+  （字符串 ref 本就按值相等，不受影响）。
 - 宿主每次渲染传新对象也没关系：包用 ref 兜住最新的通道，store 不会因此重建。
 
 > **恢复出来的选中态不会打开预览面板**：`FileWorkspace` 的选中态有两条轨道——组件自己的 state（喂预览）
@@ -615,3 +625,5 @@ import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace
 5. **已经打开过的文件再次被选中时不会重新读取**。同一个 `fileRef` 再次成为活动文件时只聚焦已有 tab，不重读磁盘内容；需要刷新请关掉该 tab 再重新打开（`FilePreviewPanel` 的 `openSeq` 会让面板重新读取）。
 6. **大文件（超过 30 000 字符）会关闭语法高亮**，内容本身不会被截断。
 7. **目录改名后的身份迁移依赖宿主实现 `renameRef`**。不实现时改名只换节点名，子树的展开态会失效（表现为「改名后子目录都收起了」）。包内**不猜**哪些 ref 属于该子树——`NodeRef` 对包内是不透明的，用字符串前缀去判对对象型 ref 会误伤整棵树。
+8. **`modified` 增量只进不出**。`snapshot.modified` 记了「收到过 modified 的节点」，但包**不提供清除入口**：`withChildren` / `withError` 都不动它，也没有任何 UI 消费它。何时清除取决于宿主怎么消费这个标记（消费完就 take 掉？渲染一次就清？）——那是宿主的协议，包不该发明。宿主要清就自己拿旧集合重建快照。
+9. **搜索有两条互不相通的轨道**。组合件（`FileWorkspace`）的搜索走组件自己的 state（`FileTreeSearch` + `source.search`）；`TreeStore` 上另有一套 `search` / `hits` / `searching`——**它没有被任何组件消费**（`FileTree` 不读它），单独用 `FileTree` + 自建 store 时也不会自动接上。两套搜索源不会互相同步：树上没有「搜索高亮」这类依赖 store 搜索态的渲染。要用 store 那条轨道，得自己订阅 `view.hits` 渲染结果列表。

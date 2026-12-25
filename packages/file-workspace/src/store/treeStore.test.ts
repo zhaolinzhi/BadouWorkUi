@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMemoryDeltaSource, createMemorySource } from '../testing/createMemorySource';
+import { createMemoryDeltaSource, createMemorySource, createObjectRefSource } from '../testing/createMemorySource';
 import { collectRefs } from './treeModel';
 import { createTreeStore } from './treeStore';
 
@@ -28,6 +28,51 @@ const hostRename =
     if (!ref.startsWith(`${oldRef}/`)) return ref;
     return `${newRef}${ref.slice(oldRef.length)}`;
   };
+
+// ---------- 对象型 ref × 持久化的夹具（提到模块作用域，避免每次重建） ----------
+
+const objectTree = {
+  a: { kind: 'dir' as const },
+  'a/b': { kind: 'dir' as const },
+  'a/b/c.ts': { kind: 'file' as const },
+};
+
+/** 宿主给对象型 ref 的 id 函数（不传的话 intern 表不启用，见 canIntern）。 */
+const objIdOf = (ref: { path: string }): string => ref.path;
+
+/** JSON 往返的持久化通道：save 深拷、load 再深拷 —— 每次 load 都是新实例。 */
+const jsonAdapter = (initial?: { expanded: { path: string }[]; selected: null }) => {
+  type State = { expanded?: { path: string }[]; selected?: { path: string } | null } | null;
+  let stored: State = initial ?? null;
+  return {
+    adapter: {
+      load: (): State => stored,
+      save: (s: { expanded: { path: string }[]; selected: { path: string } | null }) => {
+        stored = JSON.parse(JSON.stringify(s));
+      },
+    },
+    read: (): State => stored,
+  };
+};
+
+/** 订阅记录：watch 收到的 ref 与它的 path，用于断言「订阅建立在哪个实例上」。 */
+const tracedWatch = (source: ReturnType<typeof createObjectRefSource>) => {
+  const subscribed: { path: string }[] = [];
+  const stopped: string[] = [];
+  const watch = source.watch;
+  const wrapped = {
+    ...source,
+    watch: (ref: { path: string }, handlers: Parameters<NonNullable<typeof watch>>[1]) => {
+      subscribed.push(ref);
+      const stop = watch?.(ref, handlers) ?? (() => {});
+      return () => {
+        stopped.push(ref.path);
+        stop();
+      };
+    },
+  };
+  return { wrapped, subscribed, stopped };
+};
 
 describe('树状态', () => {
   it('初始化时载入根节点与子节点', async () => {
@@ -60,14 +105,19 @@ describe('树状态', () => {
     expect([...collectRefs(snapshot)]).toEqual(['', 'src', 'README.md']);
   });
 
-  it('已加载过的目录不重复请求', async () => {
+  it('展开已加载过的目录时会重新拉一次（刷新折叠期间的增量）', async () => {
+    // 曾经的语义是「已加载过就不重复请求」。现在**每次展开都重新拉**：
+    // 折叠期间到达的增量只有一部分会落到 children 上（父未加载时 add 被忽略），
+    // 不重新拉取的话重新展开的目录停在陈旧内容上，且没有任何提示。
+    // 对齐桌面「每次订阅都下发全量快照」的语义。
     const source = createMemorySource({ tree });
     const spy = vi.spyOn(source, 'listChildren');
     const store = createTreeStore(source, ROOT_OPTIONS);
     await store.init(ROOTS);
+    await store.expand('');
     const before = spy.mock.calls.length;
     await store.expand('');
-    expect(spy.mock.calls.length).toBe(before);
+    expect(spy.mock.calls.length).toBe(before + 1);
   });
 
   it('一个目录加载失败不影响其它目录', async () => {
@@ -135,6 +185,37 @@ describe('树状态', () => {
     expect(view.expanded.has('a/b')).toBe(true);
     expect(view.snapshot.children.get('a/b')).toHaveLength(1);
     expect(view.selected).toBe('a/b/c.txt');
+  });
+
+  it('重新展开已缓存的目录会拿到折叠期间的增量（不再陈旧）', async () => {
+    // 内存数据源在创建时捕获 `tree` 对象，所以这里**直接改那个对象**——
+    // 模拟「折叠期间数据源里多了一个文件」。
+    const tree: Record<string, { kind: 'file' | 'dir' }> = {
+      a: { kind: 'dir' },
+      'a/old.ts': { kind: 'file' },
+    };
+    const source = createMemoryDeltaSource({ tree });
+    const store = createTreeStore(source, ROOT_OPTIONS);
+    await store.init(ROOTS);
+    await store.expand('a');
+    expect(
+      store
+        .getView()
+        .snapshot.children.get('a')
+        ?.map((n) => n.name)
+    ).toEqual(['old.ts']);
+    store.collapse('a');
+    // 折叠期间外部新增了一个文件（订阅已随折叠退订，推送此刻送不到包——
+    // 它只存在于数据源里）。
+    tree['a/new.ts'] = { kind: 'file' };
+    await store.expand('a');
+    // 重新展开必须重新拉取：不拉的话目录停在陈旧内容上，且没有任何提示。
+    expect(
+      store
+        .getView()
+        .snapshot.children.get('a')
+        ?.map((n) => n.name)
+    ).toContain('new.ts');
   });
 
   it('快照引用稳定：未变更时 getView 返回同一引用', async () => {
@@ -664,5 +745,118 @@ describe('状态持久化', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe('对象型 ref × 持久化', () => {
+  // 这一组钉住审查里那条 Critical：对象型 ref 的宿主把展开态 JSON 序列化持久化
+  // 后，`load` 返回的是**反序列化的新实例**——它和树上那个节点不是同一个对象。
+  // 包内的簿记（expanded / watched 的键、children 的键、`===` 比较）全部按
+  // **引用同一性**工作，不归一的话三件事同时坏掉，而且完全静默。
+  //
+  // `createObjectRefSource` 每次 listChildren 都造新对象——正是照 README 抄的
+  // 宿主 + stateAdapter 会踩的形状。
+  it('恢复后目录能正常展开：子节点出现（不是「展开着却空着」）', async () => {
+    // 磁盘上记的是展开过的 'a' 与 'a/b'（对象 ref，序列化成 { path: 'a' }）。
+    const { adapter } = jsonAdapter({
+      expanded: [{ path: 'a' }, { path: 'a/b' }],
+      selected: null,
+    });
+    const source = createObjectRefSource({ tree: objectTree });
+    const store = createTreeStore(source, {
+      roots: [{ ref: { path: '' }, name: '' }],
+      stateAdapter: adapter,
+      idOf: objIdOf,
+    });
+    await store.init([{ ref: { path: '' }, name: '' }]);
+
+    const view = store.getView();
+    // 展开态恢复出来了（按 id 判，不按实例）。
+    expect([...view.expanded].map(objIdOf).toSorted()).toEqual(['a', 'a/b']);
+    // 关键断言：恢复出来的目录**真的取回了子节点**。没有 intern 归一时，
+    // withChildren 落在反序列化键下、treeData 拿树上节点的实例去 get → 取不到，
+    // 树上就是一个「展开着却空着」的目录。
+    const childrenOfPath = (path: string) =>
+      [...view.snapshot.children.entries()].find(([key]) => objIdOf(key) === path)?.[1];
+    expect(childrenOfPath('a')?.map((n) => n.name)).toEqual(['b']);
+    expect(childrenOfPath('a/b')?.map((n) => n.name)).toEqual(['c.ts']);
+  });
+
+  it('恢复后的目录能折叠：展开记录消失、订阅退掉', async () => {
+    const { adapter } = jsonAdapter({
+      expanded: [{ path: 'a' }],
+      selected: null,
+    });
+    const source = createObjectRefSource({ tree: objectTree });
+    const { wrapped, subscribed, stopped } = tracedWatch(source);
+    const store = createTreeStore(wrapped, {
+      roots: [{ ref: { path: '' }, name: '' }],
+      stateAdapter: adapter,
+      idOf: objIdOf,
+    });
+    await store.init([{ ref: { path: '' }, name: '' }]);
+    expect(subscribed.map((r) => r.path)).toContain('a');
+
+    // 用**磁盘上那种反序列化实例**（宿主视角里它和树上那个一模一样）折叠。
+    // 没有归一时 expanded.delete / unsubscribe 都打不中它 → 永远收不起来 + 订阅泄漏。
+    store.collapse({ path: 'a' });
+
+    const view = store.getView();
+    expect([...view.expanded].map(objIdOf)).not.toContain('a');
+    expect(stopped).toContain('a');
+  });
+
+  it('恢复后的目录收得到增量：watch 建立在规范实例上', async () => {
+    // 恢复路径展开 a 时建立的订阅必须指向**树里那个规范实例**——否则增量
+    // 按引用对不上，包收不到（或收到的是错目标的）。
+    const { adapter } = jsonAdapter({
+      expanded: [{ path: 'a' }],
+      selected: null,
+    });
+    const source = createObjectRefSource({ tree: objectTree });
+    const { wrapped, subscribed } = tracedWatch(source);
+    const store = createTreeStore(wrapped, {
+      roots: [{ ref: { path: '' }, name: '' }],
+      stateAdapter: adapter,
+      idOf: objIdOf,
+    });
+    await store.init([{ ref: { path: '' }, name: '' }]);
+
+    // 'a' 只被订了一次。
+    const watchA = subscribed.filter((r) => r.path === 'a');
+    expect(watchA).toHaveLength(1);
+    // 订阅建立在规范实例上：树上 'a' 那个节点的 ref 与 watch 收到的是**同一个对象**。
+    const treeA = [...store.getView().snapshot.children.entries()]
+      .find(([key]) => objIdOf(key) === '')?.[1]
+      ?.find((n) => n.name === 'a')?.ref;
+    expect(treeA).toBe(watchA[0]);
+  });
+
+  it('持久化往返不破坏对象型 ref 的树（端到端：save → load → 恢复可用）', async () => {
+    const { adapter, read } = jsonAdapter();
+    const source = createObjectRefSource({ tree: objectTree });
+    const first = createTreeStore(source, {
+      roots: [{ ref: { path: '' }, name: '' }],
+      stateAdapter: adapter,
+      idOf: objIdOf,
+    });
+    await first.init([{ ref: { path: '' }, name: '' }]);
+    await first.expand({ path: 'a' });
+    // 存下来的记录是序列化过的对象数组。
+    expect(read()).toMatchObject({ expanded: [{ path: 'a' }] });
+
+    // 第二个 store（模拟重开会话）从同一份记录恢复。
+    const second = createTreeStore(source, {
+      roots: [{ ref: { path: '' }, name: '' }],
+      stateAdapter: adapter,
+      idOf: objIdOf,
+    });
+    await second.init([{ ref: { path: '' }, name: '' }]);
+
+    const view = second.getView();
+    expect([...view.expanded].map(objIdOf)).toContain('a');
+    // a 的子节点取回来了（不是空目录）。
+    const aEntry = [...view.snapshot.children.entries()].find(([key]) => objIdOf(key) === 'a');
+    expect(aEntry?.[1]?.map((n) => n.name)).toEqual(['b']);
   });
 });

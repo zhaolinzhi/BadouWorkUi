@@ -53,6 +53,23 @@ export type FileWorkspaceProps<NodeRef = unknown> = {
   /** 树节点右键菜单插槽 */
   renderContextMenu?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
   /**
+   * 从拖拽事件解析出文件路径（如 Electron 的 `File.path`），透传给树。
+   *
+   * 浏览器里 `File.path` 恒为空——拖拽导入是 Electron-only 的能力，包内**不做
+   * 平台判断**：宿主在不支持的运行时应返回空数组表示「不支持」，包拿到空数组
+   * 就什么也不做（连 `onDropFiles` 都不调）。
+   */
+  resolveDroppedFiles?: (e: React.DragEvent) => string[];
+  /**
+   * 拖到某个节点上时触发，透传给树。文件该落到哪儿由宿主决定（目录节点通常收进
+   * 自己，文件节点通常收进父目录）—— 包只给出被拖到的节点，不做路径运算。
+   */
+  onDropFiles?: (target: NodeRef, paths: string[]) => void;
+  /** 拖到树的空白处（没有落在任何节点标题上），透传给树。 */
+  onDropFilesAtRoot?: (paths: string[]) => void;
+  /** 文件类型图标解析器，透传给树。 */
+  fileIconResolver?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
+  /**
    * 节点身份 → 字符串 id。
    *
    * 默认 `String(ref)`，**对对象型身份是错的**（`[object Object]`）——树的
@@ -105,6 +122,10 @@ export const FileWorkspace = <NodeRef,>({
   onSave,
   defaultTreeWidth = 30,
   renderContextMenu,
+  resolveDroppedFiles,
+  onDropFiles,
+  onDropFilesAtRoot,
+  fileIconResolver,
   idOf,
   stateAdapter,
   store,
@@ -251,6 +272,10 @@ export const FileWorkspace = <NodeRef,>({
             selected={selected}
             onSelect={handleSelect}
             renderContextMenu={renderContextMenu}
+            resolveDroppedFiles={resolveDroppedFiles}
+            onDropFiles={onDropFiles}
+            onDropFilesAtRoot={onDropFilesAtRoot}
+            fileIconResolver={fileIconResolver}
             idOf={idOf}
             stateAdapter={stateAdapter}
             store={store}

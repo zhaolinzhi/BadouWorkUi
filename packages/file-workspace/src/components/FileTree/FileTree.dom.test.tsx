@@ -79,8 +79,13 @@ describe('文件树', () => {
     const source = { listChildren, reveal: async () => [] };
     render(<FileTree source={source} roots={ROOTS} />);
     await waitFor(() => expect(screen.getByText('src')).toBeTruthy());
-    // 目录没展开前不能去取子节点
-    expect(listChildren).toHaveBeenCalledTimes(1);
+    // 目录没展开前不能去取子节点。
+    //
+    // **2 次不是 1 次**：`init` 对根调一次 `listChildren`，根默认展开时
+    // `expand('')` 又调一次（现在的语义是「每次展开都重新拉取」，用来刷新
+    // 折叠期间到达的增量）。`src` 自己的那一次要等用户点开才发生——这里断言
+    // 的是「没点 src 之前，src 的内容没被取过」。
+    expect(listChildren.mock.calls.map((c) => c[0])).toEqual(['', '']);
     expect(screen.queryByText('index.ts')).toBeNull();
 
     fireEvent.click(screen.getByText('src'));

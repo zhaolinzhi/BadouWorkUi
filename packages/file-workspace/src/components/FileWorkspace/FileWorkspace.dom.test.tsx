@@ -216,4 +216,113 @@ describe('组合件', () => {
     // 就是一条 unhandled rejection（vitest 会因此把整个文件判成失败）。
     expect(source.reveal).toHaveBeenCalled();
   });
+
+  it('拖拽三件套透传给树：拖到节点 / 拖到空白处 / 图标解析器', async () => {
+    // I3：组合件此前漏透了这 4 个 prop——FileTree 单独用时能接拖拽，
+    // 组合件里接了却毫无反应。
+    const onDropFiles = vi.fn();
+    const onDropFilesAtRoot = vi.fn();
+    const fileIconResolver = vi.fn((node: { name: string }) => <i data-testid={`icon-${node.name}`} />);
+    render(
+      <FileWorkspace
+        source={source}
+        preview={adapter}
+        roots={ROOTS}
+        resolveDroppedFiles={() => ['/abs/a.ts']}
+        onDropFiles={onDropFiles}
+        onDropFilesAtRoot={onDropFilesAtRoot}
+        fileIconResolver={fileIconResolver}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    // 图标解析器按节点渲染
+    expect(screen.getByTestId('icon-README.md')).toBeTruthy();
+
+    // 拖到节点标题上：节点级回调收到，容器级不参与
+    const node = screen.getByText('README.md').closest('[data-tree-key]')!;
+    fireEvent.drop(node, { dataTransfer: { files: [{ path: '/abs/a.ts' }] } });
+    expect(onDropFiles).toHaveBeenCalledWith('README.md', ['/abs/a.ts']);
+    expect(onDropFilesAtRoot).not.toHaveBeenCalled();
+
+    // 拖到树的空白处：容器级回调收到
+    fireEvent.drop(screen.getByTestId('file-tree'), { dataTransfer: { files: [{ path: '/abs/a.ts' }] } });
+    expect(onDropFilesAtRoot).toHaveBeenCalledWith(['/abs/a.ts']);
+  });
+
+  it('对象型 ref + stateAdapter：组合件恢复后目录能展开、能折叠', async () => {
+    // 端到端钉 C1 的组件层路径：FileWorkspace 的 stateAdapter / idOf 都要
+    // 一路透传到自建 store，恢复出来的反序列化副本要能归一回树上的实例。
+    type ObjectTree = Record<string, { kind: 'dir' | 'file' }>;
+    const objectTree: ObjectTree = {
+      a: { kind: 'dir' },
+      'a/b.ts': { kind: 'file' },
+    };
+    const objectSource: FileTreeSource<{ path: string }> = {
+      listChildren: async (ref) => {
+        const prefix = ref.path === '' ? '' : `${ref.path}/`;
+        const names = new Set<string>();
+        for (const key of Object.keys(objectTree)) {
+          if (!key.startsWith(prefix)) continue;
+          const rest = key.slice(prefix.length);
+          if (!rest) continue;
+          names.add(rest.split('/')[0]);
+        }
+        return [...names].toSorted().map((name) => {
+          const path = `${prefix}${name}`;
+          const isDir = objectTree[path]?.kind === 'dir';
+          return { ref: { path }, name, kind: isDir ? ('dir' as const) : ('file' as const) };
+        });
+      },
+      reveal: async () => [],
+    };
+    type State = { expanded?: { path: string }[]; selected?: { path: string } | null } | null;
+    let stored: State = null;
+    const stateAdapter = {
+      load: (): State => stored,
+      save: (s: { expanded: { path: string }[]; selected: { path: string } | null }) => {
+        stored = JSON.parse(JSON.stringify(s));
+      },
+    };
+    // 预览 adapter 与 ref 类型无关（本用例不打开文件），借 string 版即可。
+    const preview = adapter as unknown as FilePreviewAdapter<{ path: string }>;
+    const idOf = (ref: { path: string }) => ref.path;
+
+    const { unmount } = render(
+      <FileWorkspace
+        source={objectSource}
+        preview={preview}
+        roots={[{ ref: { path: '' }, name: '' }]}
+        stateAdapter={stateAdapter}
+        idOf={idOf}
+      />
+    );
+    // 展开 a → 状态落盘
+    await waitFor(() => expect(screen.getByText('a')).toBeTruthy());
+    fireEvent.click(screen.getByText('a'));
+    await waitFor(() => expect(screen.getByText('b.ts')).toBeTruthy());
+    await waitFor(() => expect(stored?.expanded?.map((r) => r.path)).toContain('a'));
+    unmount();
+
+    // 重挂载（模拟重开会话）：store 重建，从磁盘恢复。目录必须**展开且看得见子节点**，
+    // 不能是「展开着却空着」。
+    render(
+      <FileWorkspace
+        source={objectSource}
+        preview={preview}
+        roots={[{ ref: { path: '' }, name: '' }]}
+        stateAdapter={stateAdapter}
+        idOf={idOf}
+      />
+    );
+    await waitFor(() => {
+      const tree = screen.getByTestId('file-tree');
+      expect(screen.getByText('b.ts')).toBeTruthy();
+      const aRow = [...tree.querySelectorAll('.arco-tree-node')].find((el) => el.textContent === 'a');
+      expect(aRow?.className).toContain('arco-tree-node-expanded');
+    });
+
+    // 恢复出来的目录必须**能折叠**（反序列化副本打不中展开记录就是永远收不起来）。
+    fireEvent.click(screen.getByText('a'));
+    await waitFor(() => expect(screen.queryByText('b.ts')).toBeNull());
+  });
 });
