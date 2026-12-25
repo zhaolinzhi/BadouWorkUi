@@ -325,4 +325,18 @@ describe('组合件', () => {
     fireEvent.click(screen.getByText('a'));
     await waitFor(() => expect(screen.queryByText('b.ts')).toBeNull());
   });
+
+  it('透传右键菜单项给树', async () => {
+    render(
+      <FileWorkspace
+        source={source}
+        preview={adapter}
+        roots={ROOTS}
+        contextMenuItems={() => [{ key: 'add-note', label: '添加到笔记' }]}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.contextMenu(screen.getByText('README.md'));
+    expect(screen.getByText('添加到笔记')).toBeTruthy();
+  });
 });

@@ -253,6 +253,42 @@ type FilePreviewAdapter<NodeRef = unknown> = {
 
 viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`language`、`readOnly`、`onChange`、`nodeRef`、`metadata`、`resolveAssetUrl`、`colorScheme`。
 
+### `contextMenuItems`：树的右键菜单
+
+整行右击弹出的菜单由**包渲染**，宿主只提供菜单项——包是 `FileTree` / `FileWorkspace` 里
+唯一碰 Arco Menu 的地方，宿主不必自己写 Dropdown：
+
+```tsx
+<FileTree
+  source={source}
+  roots={[{ ref: '', name: '项目' }]}
+  contextMenuItems={(node) => [
+    { key: 'add-to-note', label: t('menu.addToNote'), onSelect: () => addToNote(node) },
+  ]}
+/>
+```
+
+`contextMenuItems` 在**每次右击时**按节点求值，`node` 是那个节点的完整信息（`ref` / `name` /
+`kind`）。宿主把 `node` 接在闭包里，菜单项的回调就拿到了被右击的节点。
+
+菜单项的类型：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `key` | `string` | 宿主自定义的项标识。**包按数组下标分发**，重复 key 也不会串项（不是「按 key 查第一项」） |
+| `label` | `ReactNode` | 菜单项文案。**宿主自己翻译后传入**——包不造任何菜单文案 |
+| `disabled` | `boolean?` | 禁用项点击不触发 `onSelect` |
+| `onSelect` | `() => void` | 点击回调。节点上下文在 `contextMenuItems(node)` 的闭包里 |
+
+包负责三件宿主不必操心的事：
+
+- **冒泡守卫**：菜单项的点击不会连带选中节点、也不会连带打开预览。
+- **紧凑样式**：菜单不会被 Arco 的 200px 高度帽截断（也不会退化成侧栏菜单那种 40px 行高）。
+- **精确分发**：按**点击的那一项**分发，不是按 key 查第一项。
+
+**全部菜单项都走这个入口**：包不认识「重命名 / 删除 / 添加到聊天」这类业务语义，也不会自己生成
+任何菜单项。给哪些项、什么时候给，完全由宿主按节点决定（例如目录给「新建」，文件给「重命名」）。
+
 ## API 参考
 
 ### `FileWorkspace`
@@ -268,7 +304,7 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `colorScheme` | `'light' \| 'dark'` | 告知宿主当前配色，供 viewer 切换代码高亮主题 |
 | `labels` | `Partial<FileWorkspaceLabels>` | 词条覆盖 |
 | `defaultTreeWidth` | `number` | 树占宽百分比，默认 `30` |
-| `renderContextMenu` | `(node) => ReactNode` | 树节点右键菜单插槽 |
+| `contextMenuItems` | `(node) => FileTreeMenuItem[]` | 右键菜单项（整行右击弹出），透传给树（契约同 `FileTree` 同名的 prop） |
 | `resolveDroppedFiles` | `(e) => string[]` | 从拖拽事件解析出文件路径，透传给树（契约同 `FileTree` 同名的 prop） |
 | `onDropFiles` | `(target, paths) => void` | 拖到某个节点上，透传给树（契约同 `FileTree` 同名的 prop） |
 | `onDropFilesAtRoot` | `(paths) => void` | 拖到树的空白处，透传给树（契约同 `FileTree` 同名的 prop） |
@@ -304,7 +340,7 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `roots` | `FileTreeRoot<NodeRef>[]` | 根节点（必选）。`name` 必填——包不再拿 `idOf(ref)` 兜底，漏了 `name` 就是一行空白标题。`meta.unavailable` 时该根置灰并显示 `meta.statusIcon`；`meta.removable` 只是「可被移除」的资格标记，包不生成任何菜单项 |
 | `selected` | `NodeRef \| null` | 受控选中项；不给则用组件内部记录 |
 | `onSelect` | `(ref, node) => void` | 选中回调 |
-| `renderContextMenu` | `(node) => ReactNode` | 右键菜单插槽 |
+| `contextMenuItems` | `(node) => FileTreeMenuItem[]` | 右键菜单项（整行右击弹出），见下 |
 | `fileIconResolver` | `(node) => ReactNode` | 文件类型图标 |
 | `idOf` | `(ref) => string` | 节点身份 → 字符串 id。默认 `String(ref)`，**对象型 ref 必须自己传**（见下） |
 | `stateAdapter` | `FileTreeStateAdapter<NodeRef>` | 展开态 / 选中态的持久化通道，见下 |
@@ -525,7 +561,7 @@ setSeq((s) => s + 1);
 | 测试夹具 | `createMemorySource`、`createMemoryDeltaSource` |
 | 常量 | `PACKAGE_NAME` |
 
-**类型导出**：各组件的 `*Props`（如 `FileTreeProps`、`FileWorkspaceProps`）、`FileTreeHandle`、端口类型（`FileTreeSource`、`FilePreviewAdapter`、`FileTreeWatchHandlers`、`FileTreeStateAdapter`、`FileViewerProps`、`FileViewerRegistry`）、数据模型（`FileTreeNode`、`FileTreeRoot`、`FileTreeRootMeta`、`FileTreeDelta`、`FileSearchHit`）、预览模型（`PreviewContentType`、`PreviewMetadata`、`PreviewStatus`、`SaveOutcome`、`PreviewTabModel`）、store 类型（`TreeStore`、`TreeView`、`PreviewStore`、`PreviewStoreState`）、`FileWorkspaceLabels`、`FileWorkspaceTheme`，以及夹具的 `MemorySourceOptions` / `MemoryTree` / `MemoryDeltaSource`。
+**类型导出**：各组件的 `*Props`（如 `FileTreeProps`、`FileWorkspaceProps`）、`FileTreeHandle`、端口类型（`FileTreeSource`、`FilePreviewAdapter`、`FileTreeWatchHandlers`、`FileTreeStateAdapter`、`FileViewerProps`、`FileViewerRegistry`）、数据模型（`FileTreeNode`、`FileTreeRoot`、`FileTreeRootMeta`、`FileTreeDelta`、`FileTreeMenuItem`、`FileSearchHit`）、预览模型（`PreviewContentType`、`PreviewMetadata`、`PreviewStatus`、`SaveOutcome`、`PreviewTabModel`）、store 类型（`TreeStore`、`TreeView`、`PreviewStore`、`PreviewStoreState`）、`FileWorkspaceLabels`、`FileWorkspaceTheme`，以及夹具的 `MemorySourceOptions` / `MemoryTree` / `MemoryDeltaSource`。
 
 ### 类型
 
@@ -536,6 +572,7 @@ setSeq((s) => s + 1);
 | `FileTreeRoot<NodeRef>` | `{ ref, name, meta? }`，根节点条目（见 `roots` prop） |
 | `FileTreeRootMeta` | 根节点元数据：`unavailable?` / `statusIcon?` / `removable?` 等 |
 | `FileSearchHit<NodeRef>` | `{ ref, name, detail?, limitReached? }`。`limitReached` 由**宿主**标注「结果被上限截断」，包据此提示「仅显示前 N 项」——包内不知道宿主截没截 |
+| `FileTreeMenuItem` | 树右键菜单的菜单项：`{ key, label, disabled?, onSelect? }`（见「核心概念」的右键菜单一节） |
 | `FileTreeHandle<NodeRef>` | `{ reveal, expand, collapse, select }`，`FileTree` 通过 ref 暴露 |
 | `FileTreeStateAdapter<NodeRef>` | `{ load, save }`，展开态 / 选中态的持久化通道（见 `FileTree` 章节） |
 | `TreeStore<NodeRef>` | 树 store 的接口，`FileTree` 的 `store` prop 用它注入 |
@@ -627,3 +664,4 @@ import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace
 7. **目录改名后的身份迁移依赖宿主实现 `renameRef`**。不实现时改名只换节点名，子树的展开态会失效（表现为「改名后子目录都收起了」）。包内**不猜**哪些 ref 属于该子树——`NodeRef` 对包内是不透明的，用字符串前缀去判对对象型 ref 会误伤整棵树。
 8. **`modified` 增量只进不出**。`snapshot.modified` 记了「收到过 modified 的节点」，但包**不提供清除入口**：`withChildren` / `withError` 都不动它，也没有任何 UI 消费它。何时清除取决于宿主怎么消费这个标记（消费完就 take 掉？渲染一次就清？）——那是宿主的协议，包不该发明。宿主要清就自己拿旧集合重建快照。
 9. **搜索有两条互不相通的轨道**。组合件（`FileWorkspace`）的搜索走组件自己的 state（`FileTreeSearch` + `source.search`）；`TreeStore` 上另有一套 `search` / `hits` / `searching`——**它没有被任何组件消费**（`FileTree` 不读它），单独用 `FileTree` + 自建 store 时也不会自动接上。两套搜索源不会互相同步：树上没有「搜索高亮」这类依赖 store 搜索态的渲染。要用 store 那条轨道，得自己订阅 `view.hits` 渲染结果列表。
+10. **右键菜单不支持图标字段与分组**。菜单项的 `label` 是 `ReactNode`，宿主要图标就自己在 `label` 里给节点；分隔线 / 二级菜单暂不支持（Arco 的 `Menu.ItemGroup` 能做，需要时再加）。
