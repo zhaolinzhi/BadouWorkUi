@@ -31,14 +31,31 @@ export type FileTreeContextMenuProps = {
  *
  * 三件宿主不必操心的事都在这里：
  *
- * 1. **冒泡守卫**。Arco 把 droplist 渲染成 Dropdown 的 React 子节点，而 Dropdown
- *    本身又嵌在树节点的 onClick(select) 元素里 —— 菜单项的点击会沿 React 树
- *    冒泡进节点的 select 处理器（进而打开预览）。所以 `onClickMenuItem` 的第一
- *    件事是 `stopPropagation`。
+ * 1. **冒泡守卫**。Arco 把 droplist 渲染成 Dropdown 的 React 子节点（portal），
+ *    而 Dropdown 本身又嵌在树节点的 onClick(select) 元素里 —— 菜单项的点击会
+ *    沿 **React 组件树**冒泡进节点的 select 处理器（进而打开预览）。
+ *    portal 挂在哪里不影响这件事：React 的事件按组件树冒泡，不按 DOM 位置。
  *
- *    **守卫必须写在 `onClickMenuItem` 里、不能在 `<Menu>` 外包 wrapper div**：
- *    Arco 只在 `<Menu>` 是 droplist 的**直接**子节点时应用紧凑的 dropdown-menu
- *    样式；包一层 div 就退化成侧栏导航那种 40px 行高的菜单。
+ *    守卫**分两层**，缺一不可：
+ *
+ *    - `<Menu>` 根 div 的 `onClick`：**兜底**。Arco 的 `Menu.Item` 在 `disabled`
+ *      时**根本不调** `onClickMenuItem`（`menu/item.js` 的 `menuItemClickHandler`
+ *      里有 `if (!disabled)` 守卫），所以只写在菜单级 handler 里的
+ *      `stopPropagation` 对禁用项**一次都不生效** —— 点灰的菜单项照样会冒泡
+ *      进 select 处理器（选中节点、打开预览）。菜单根 div 的 `onClick` 是
+ *      **冒泡阶段**的 handler，禁用项的点击照样会走到它。
+ *    - `onClickMenuItem` 的第一行：**就近拦截**。它跑在菜单项自己的 onClick
+ *      里，早于根 div 的 handler。
+ *
+ *    两层都用**冒泡阶段**（不是 `onClickCapture`）：捕获阶段就
+ *    `stopPropagation` 会把菜单项自己的 onClick 一起挡掉，启用项就点不动了。
+ *
+ *    **守卫不能靠「在 `<Menu>` 外包 wrapper div」实现**：Arco 的 Dropdown 只在
+ *    `<Menu>` 是 droplist 的**直接**子节点时才 clone 它并换上紧凑的
+ *    `arco-dropdown-menu` 前缀；包一层 div 后 Menu 仍是 `arco-menu` 前缀，
+ *    菜单项退化成侧栏导航那种 40px 行高。守卫写在 `<Menu>` **自己的** DOM
+ *    根节点上（Arco 把 `MenuProps` 里没消费掉的 props 透传到根 div，
+ *    `onClick` 是 `MenuProps` 的公开 prop），既不套 div，也不改样式。
  *
  * 2. **紧凑样式**。Arco 默认给 dropdown-menu 加 200px 高度帽 + `overflow:auto`
  *    （菜单项一多就出滚动条）。这里用内联 style 压掉 —— 实测内联 style 能压过
@@ -51,19 +68,18 @@ export type FileTreeContextMenuProps = {
 export const FileTreeContextMenu: React.FC<FileTreeContextMenuProps> = ({ items, onSelect, children }) => {
   const handleClickMenuItem = useCallback(
     (menuKey: string, event: { stopPropagation?: () => void }) => {
-      // 见上文第 1 点：必须在菜单级 handler 里挡，不能包 wrapper div。
+      // 见上文第 1 点：菜单级 handler 里就近拦截（禁用项走不到这里）。
       event?.stopPropagation?.();
       const index = Number(menuKey.slice('custom:'.length).split(':', 1)[0]);
       if (!Number.isInteger(index)) return;
       const item = items[index];
       /**
-       * `item.disabled` 这道判断是**冗余但无害的防御**：今天「一次点击只回调一次」
-       * 主要靠 Arco —— 它的 `Menu.Item` 在 `disabled` 时自己就不调
-       * `onClickMenuItem`（`menuItemClickHandler` 里有 `if (!disabled)` 守卫），
-       * 而下面的 `<Menu.Item disabled={...}>` 也已经把禁用态传过去了。
+       * `item.disabled` 这道判断是**防御**：Arco 的 `Menu.Item` 在 `disabled` 时
+       * 根本不调 `onClickMenuItem`（`menu/item.js` 的 `menuItemClickHandler` 里有
+       * `if (!disabled)` 守卫），所以正常路径下这里压根看不到禁用项。
        *
-       * 留着。Arco 的 `disabled` 语义是实现细节，将来它改了这层，这里就承重了
-       * （与 `FileTree.tsx` 里 `dropPropsFor` 的 `stopPropagation` 同款理由）。
+       * 留着是防「Arco 改了 disabled 语义」：那时禁用项会被分发到这里，这道判断
+       * 就是唯一拦住「禁用项也跑业务回调」的东西。
        */
       if (!item || item.disabled) return;
       item.onSelect?.();
@@ -72,9 +88,37 @@ export const FileTreeContextMenu: React.FC<FileTreeContextMenuProps> = ({ items,
     [items, onSelect]
   );
 
+  /**
+   * 菜单根 div 上的冒泡守卫（**兜底层**）。
+   *
+   * 为什么必须有这一层：Arco 的 `Menu.Item` 在 `disabled` 时**根本不调**
+   * `onClickMenuItem`，所以 `handleClickMenuItem` 里的 `stopPropagation` 对禁用项
+   * 一次都不生效。而 droplist 是 portal，事件沿 React 组件树冒泡 —— 点灰的
+   * 菜单项照样会冒进树节点的 select 处理器（选中节点、连带打开预览）。
+   *
+   * 为什么写在 `<Menu>` 上而不是包一层 wrapper div：Arco 的 Dropdown 只在
+   * `<Menu>` 是 droplist 的**直接**子节点时才 clone 它并换上紧凑的
+   * `arco-dropdown-menu` 前缀；包一层 div 菜单项就退化成 40px 行高的侧栏菜单。
+   *
+   * Arco 把 `MenuProps` 里没消费掉的 props 透传到菜单根 div（`onClick` 是
+   * `MenuProps` 的公开 prop，来自 `HTMLAttributes<HTMLDivElement>`），所以挂在
+   * `<Menu>` 上的 `onClick` 落在那个根 div 上 —— 既不套 div，也不动样式。
+   *
+   * 必须是**冒泡阶段**：捕获阶段就 `stopPropagation` 会把菜单项自己的 onClick
+   * 一起挡掉，启用项就点不动了。这里是冒泡到根 div 时才拦，此时菜单项的
+   * onClick 已经跑过了。
+   */
+  const handleMenuRootClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+  }, []);
+
   const droplist = useMemo(
     () => (
-      <Menu style={{ maxHeight: 'none', overflow: 'visible' }} onClickMenuItem={handleClickMenuItem}>
+      <Menu
+        style={{ maxHeight: 'none', overflow: 'visible' }}
+        onClickMenuItem={handleClickMenuItem}
+        onClick={handleMenuRootClick}
+      >
         {items.map((item, index) => (
           <Menu.Item key={`custom:${index}:${item.key}`} disabled={item.disabled}>
             {item.label}
@@ -82,7 +126,7 @@ export const FileTreeContextMenu: React.FC<FileTreeContextMenuProps> = ({ items,
         ))}
       </Menu>
     ),
-    [items, handleClickMenuItem]
+    [items, handleClickMenuItem, handleMenuRootClick]
   );
 
   // 没有菜单项就不套 Dropdown —— 右击不弹层，也不产生任何多余的 DOM。

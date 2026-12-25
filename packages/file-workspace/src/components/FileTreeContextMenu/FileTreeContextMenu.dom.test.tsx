@@ -93,6 +93,37 @@ describe('FileTreeContextMenu', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  /**
+   * 禁用项的点击**也不能冒泡**到祖先的 onClick。
+   *
+   * 这是 Arco 的一个坑：它的 `Menu.Item` 在 `disabled` 时**根本不调**
+   * `onClickMenuItem`（`menu/item.js` 的 `menuItemClickHandler` 里有
+   * `if (!disabled)` 守卫），所以只写在菜单级 handler 里的 `stopPropagation`
+   * 对禁用项**一次都不生效**。
+   *
+   * droplist 是 React portal，事件沿 **React 组件树**冒泡（与 DOM 位置无关），
+   * 所以真实浏览器里点灰的菜单项会一路冒到祖先的 onClick（树那一侧就是节点的
+   * select 处理器 → 连带选中节点、打开预览）。
+   *
+   * 守卫因此额外挂在**菜单根节点**上（`<Menu>` 的 `onClick`，冒泡阶段）。
+   */
+  it('禁用项的点击也不冒泡到祖先的 onClick', () => {
+    const onSelect = vi.fn();
+    const onClick = vi.fn();
+    render(
+      <span onClick={onClick}>
+        <FileTreeContextMenu items={items({ disabled: true, onSelect })}>
+          <span data-testid='trigger'>触发器</span>
+        </FileTreeContextMenu>
+      </span>
+    );
+    fireEvent.contextMenu(screen.getByTestId('trigger'));
+    fireEvent.click(screen.getByText('项目 A'));
+    expect(onSelect).not.toHaveBeenCalled();
+    // 冒泡守卫：禁用项同样不能冒泡到祖先的 onClick
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('没有菜单项时不弹出菜单', () => {
     render(
       <FileTreeContextMenu items={[]}>

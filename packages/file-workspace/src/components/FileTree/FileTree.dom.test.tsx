@@ -420,6 +420,41 @@ describe('FileTree 右键菜单', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  /**
+   * 禁用项**同样**不能冒泡进树的 `onSelect`。
+   *
+   * 这条必须钉在 FileTree 这一层，不能只钉在 `FileTreeContextMenu` 那一层：
+   * Arco 的 `Menu.Item` 在 `disabled` 时**根本不调** `onClickMenuItem`
+   * （`item.js` 的 `menuItemClickHandler` 里有 `if (!disabled)` 守卫），所以
+   * 「把 `stopPropagation` 写在菜单级 handler 里」这个做法**对禁用项一次都不生效**。
+   * 而 droplist 是 React portal，事件沿 React 组件树冒泡（与 DOM 位置无关）——
+   * 真实浏览器里，点灰的菜单项会连带选中节点、连带打开预览。
+   *
+   * `FileTreeContextMenu` 那条「禁用项不触发 onSelect」只断言了**项级回调**，
+   * 恰好是这个 bug 唯一看不见的角度。
+   */
+  it('禁用菜单项的点击也不触发树的 onSelect（冒泡守卫对禁用项同样成立）', async () => {
+    const onSelect = vi.fn();
+    const onItemSelect = vi.fn();
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={[{ ref: '', name: '' }]}
+        onSelect={onSelect}
+        contextMenuItems={() => [{ key: 'remove', label: '移除', disabled: true, onSelect: onItemSelect }]}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.contextMenu(screen.getByText('README.md'));
+    const menuItem = screen.getByText('移除').closest('[role="menuitem"]') as HTMLElement;
+    // 前置条件：这一项真的是禁用态（否则用例测的就不是禁用路径了）
+    expect(menuItem.className).toContain('arco-dropdown-menu-disabled');
+    fireEvent.click(menuItem);
+    expect(onSelect).not.toHaveBeenCalled();
+    // 禁用项的业务回调本来也不该跑
+    expect(onItemSelect).not.toHaveBeenCalled();
+  });
+
   it('宿主的项级回调真的被调用（接线正确）', async () => {
     const onItemSelect = vi.fn();
     render(

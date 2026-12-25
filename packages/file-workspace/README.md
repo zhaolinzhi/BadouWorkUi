@@ -6,6 +6,7 @@
 
 - `FileWorkspace`——组合件：左侧文件树 + 搜索框，右侧预览面板，中间可拖拽分栏。
 - `FileTree` / `FileTreeSearch` / `FilePreviewPanel` / `FilePreviewTabs` / `FilePreviewToolbar` / `FileStateMessage`——可单独使用的单组件。
+- `FileTreeContextMenu`——右键菜单容器。包内**唯一**碰 Arco Menu 的地方；宿主自建树时可以直接用它，不必自己写 Dropdown。
 - 内置 viewer：`MarkdownViewer`、`CodeViewer`、`DiffViewer`、`ImageViewer`。
 - `createMemorySource` / `createMemoryDeltaSource`——内存数据源，既是测试夹具也是下面的上手范例。
 
@@ -268,8 +269,12 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 />
 ```
 
-`contextMenuItems` 在**每次右击时**按节点求值，`node` 是那个节点的完整信息（`ref` / `name` /
+`contextMenuItems` 在**每次渲染时按节点求值**（不是每次右击——Arco 的 `renderTitle` 对每个
+可见节点都会调一遍），`node` 是那个节点的完整信息（`ref` / `name` /
 `kind`）。宿主把 `node` 接在闭包里，菜单项的回调就拿到了被右击的节点。
+
+> 求值次数是「可见节点数 × 渲染次数」，不是「右击次数」。宿主在这个函数里做重活
+> （查权限、发请求）就会按这个量级被放大——见「已知限制」第 4 条。
 
 菜单项的类型：
 
@@ -277,12 +282,13 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | --- | --- | --- |
 | `key` | `string` | 宿主自定义的项标识。**包按数组下标分发**，重复 key 也不会串项（不是「按 key 查第一项」） |
 | `label` | `ReactNode` | 菜单项文案。**宿主自己翻译后传入**——包不造任何菜单文案 |
-| `disabled` | `boolean?` | 禁用项点击不触发 `onSelect` |
+| `disabled` | `boolean?` | 禁用项点击不触发 `onSelect`，也**不会连带选中节点** |
 | `onSelect` | `() => void` | 点击回调。节点上下文在 `contextMenuItems(node)` 的闭包里 |
 
 包负责三件宿主不必操心的事：
 
-- **冒泡守卫**：菜单项的点击不会连带选中节点、也不会连带打开预览。
+- **冒泡守卫**：菜单项的点击不会连带选中节点、也不会连带打开预览。**禁用项同样受守卫保护**
+  （点灰的项不会顺手把节点选中、打开预览）。
 - **紧凑样式**：菜单不会被 Arco 的 200px 高度帽截断（也不会退化成侧栏菜单那种 40px 行高）。
 - **精确分发**：按**点击的那一项**分发，不是按 key 查第一项。
 
@@ -544,6 +550,33 @@ setSeq((s) => s + 1);
 - `FilePreviewTabs`：`tabs`、`activeTabId`、`onSwitchTab`、`onCloseTab`、`onContextMenu`、`onClosePanel`。
 - `FilePreviewToolbar`：`contentType`、`viewMode`、`onViewModeChange`，以及 `onSplitScreenToggle` / `onDownload` / `onRefresh` / `leftExtra` / `rightExtra` 等可选插槽。
 - `FileStateMessage`：`status`（`missing` / `oversized` / `unsupported` / `error`）、`title`、`detail`、`action`。
+- `FileTreeContextMenu`：`items`、`onSelect`、`children`，类型 `FileTreeContextMenuProps`。右键菜单容器，**包内唯一碰 Arco Menu 的地方**（见下）。
+
+### `FileTreeContextMenu`：右键菜单容器
+
+`FileTree` 的右键菜单由它渲染，但**它本身也是公开导出**——宿主自建树（不用包里的 `FileTree`）时可以直接用，不必自己写 Dropdown、更不必直接碰 Arco：
+
+```tsx
+<FileTreeContextMenu items={[{ key: 'copy', label: t('menu.copy'), onSelect: () => copy(path) }]}>
+  <span>{name}</span>
+</FileTreeContextMenu>
+```
+
+| prop | 类型 | 说明 |
+| --- | --- | --- |
+| `items` | `FileTreeMenuItem[]` | 菜单项。**空数组 = 不渲染菜单**（也不弹层，触发器原样渲染） |
+| `onSelect` | `(item, index) => void` | 组件级回调（可选）：被点的那一项 + 它的下标 |
+| `children` | `ReactNode` | 触发器（整行标题） |
+
+`items` 的每一项是 `FileTreeMenuItem`：`{ key, label, disabled?, onSelect? }`（见上文「`contextMenuItems`：树的右键菜单」的字段表）。包按**点击的那一项**分发（重复 `key` 也不串项）。
+
+容器负责三件宿主不必操心的事：
+
+- **冒泡守卫**：菜单项的点击不会冒泡进祖先的 `onClick` / `onSelect`——**禁用项同样受保护**（Arco 在 `disabled` 时不调菜单级回调，所以守卫额外挂在菜单根节点上兜底）。
+- **紧凑样式**：菜单不会被 Arco 的 200px 高度帽截断，也不会退化成侧栏菜单那种 40px 行高。
+- **精确分发**：按点击的那一项分发，不是按 key 查第一项。
+
+**`onSelect` 与 `item.onSelect` 都会触发**（不是二选一）：项自己的回调负责干活，组件级回调负责让宿主统一收口（例如统一关菜单 / 统一记账）。用 `FileTree` / `FileWorkspace` 时**宿主拿不到组件级这个回调**——那条路径只暴露 `contextMenuItems`，走的是项级 `onSelect`（组件级回调在树内部刻意不转发，转发会让同一项的回调跑两遍）。组件级 `onSelect` 只在宿主**直接使用 `FileTreeContextMenu`** 时可用。
 
 ### 对外 API 面
 
@@ -553,7 +586,7 @@ setSeq((s) => s + 1);
 
 | 分类 | 导出 |
 | --- | --- |
-| 组件 | `FileWorkspace`、`FileTree`、`FileTreeSearch`、`FilePreviewPanel`、`FilePreviewTabs`、`FilePreviewToolbar`、`FileStateMessage` |
+| 组件 | `FileWorkspace`、`FileTree`、`FileTreeSearch`、`FilePreviewPanel`、`FilePreviewTabs`、`FilePreviewToolbar`、`FileStateMessage`、`FileTreeContextMenu` |
 | 内置 viewer | `MarkdownViewer`、`CodeViewer`、`DiffViewer`、`ImageViewer` |
 | store 工厂 | `createTreeStore`、`createPreviewStore`、`isDirty` |
 | 主题 | `defaultTheme`、`themeToStyle` |
@@ -561,7 +594,7 @@ setSeq((s) => s + 1);
 | 测试夹具 | `createMemorySource`、`createMemoryDeltaSource` |
 | 常量 | `PACKAGE_NAME` |
 
-**类型导出**：各组件的 `*Props`（如 `FileTreeProps`、`FileWorkspaceProps`）、`FileTreeHandle`、端口类型（`FileTreeSource`、`FilePreviewAdapter`、`FileTreeWatchHandlers`、`FileTreeStateAdapter`、`FileViewerProps`、`FileViewerRegistry`）、数据模型（`FileTreeNode`、`FileTreeRoot`、`FileTreeRootMeta`、`FileTreeDelta`、`FileTreeMenuItem`、`FileSearchHit`）、预览模型（`PreviewContentType`、`PreviewMetadata`、`PreviewStatus`、`SaveOutcome`、`PreviewTabModel`）、store 类型（`TreeStore`、`TreeView`、`PreviewStore`、`PreviewStoreState`）、`FileWorkspaceLabels`、`FileWorkspaceTheme`，以及夹具的 `MemorySourceOptions` / `MemoryTree` / `MemoryDeltaSource`。
+**类型导出**：各组件的 `*Props`（如 `FileTreeProps`、`FileWorkspaceProps`、`FileTreeContextMenuProps`）、`FileTreeHandle`、端口类型（`FileTreeSource`、`FilePreviewAdapter`、`FileTreeWatchHandlers`、`FileTreeStateAdapter`、`FileViewerProps`、`FileViewerRegistry`）、数据模型（`FileTreeNode`、`FileTreeRoot`、`FileTreeRootMeta`、`FileTreeDelta`、`FileTreeMenuItem`、`FileSearchHit`）、预览模型（`PreviewContentType`、`PreviewMetadata`、`PreviewStatus`、`SaveOutcome`、`PreviewTabModel`）、store 类型（`TreeStore`、`TreeView`、`PreviewStore`、`PreviewStoreState`）、`FileWorkspaceLabels`、`FileWorkspaceTheme`，以及夹具的 `MemorySourceOptions` / `MemoryTree` / `MemoryDeltaSource`。
 
 ### 类型
 
@@ -658,10 +691,11 @@ import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace
 1. **markdown viewer 不支持 mermaid 图表，也不做代码块高亮**。内置 `MarkdownViewer` 只渲染 GFM、LaTeX（KaTeX）与换行；代码块保持纯文本。需要图表或高亮的话，宿主在把内容交给 viewer 前处理，或自己注入一个 viewer。
 2. **关闭有未保存修改的 tab 时不会二次确认**。点了就关，脏内容随之丢失。宿主需要的话，可以在 `onSave` 之外自行接管关闭逻辑。
 3. **`dist/` 有 500+ 个文件**（实测 505 个，codemirror 的语言包被整体打进了产物）。装包体积会明显变大（约 13 MB），构建产物目录也会比较碎。
-4. **`source` / `preview` / `viewers` 必须是稳定引用**。父组件每次渲染都新建对象的话，内部 store 会被重建，已展开的目录会收起、已打开的 tab 会消失。用 `useMemo` / `useRef` 持有它们。**这是当前实现的已知限制，尚未解决。** 树这一侧现在多两条出路：展开态/选中态用 `stateAdapter` 持久化，或者用 `store` prop 把 store 提到宿主侧（两者都见 `FileTree` 章节）。预览面板那侧（`preview` / `viewers`）还没有等价出口。
+4. **`source` / `preview` / `viewers` / `contextMenuItems` 必须是稳定引用**。父组件每次渲染都新建对象（或新建函数）的话，内部 store 会被重建，已展开的目录会收起、已打开的 tab 会消失。用 `useMemo` / `useRef` 持有它们。**这是当前实现的已知限制，尚未解决。** 树这一侧现在多两条出路：展开态/选中态用 `stateAdapter` 持久化，或者用 `store` prop 把 store 提到宿主侧（两者都见 `FileTree` 章节）。预览面板那侧（`preview` / `viewers`）还没有等价出口。`contextMenuItems` 这一侧的症状轻一些但**方向相同**：它是**每次渲染时按节点求值**的（见上文），宿主每次渲染新建数组 + 新建闭包会让 droplist 反复重建；实测不产生可观察的行为问题，但宿主若在这个函数里做非平凡的事（查权限、发请求），代价是「可见节点数 × 渲染次数」——不是「右击次数」。
 5. **已经打开过的文件再次被选中时不会重新读取**。同一个 `fileRef` 再次成为活动文件时只聚焦已有 tab，不重读磁盘内容；需要刷新请关掉该 tab 再重新打开（`FilePreviewPanel` 的 `openSeq` 会让面板重新读取）。
 6. **大文件（超过 30 000 字符）会关闭语法高亮**，内容本身不会被截断。
 7. **目录改名后的身份迁移依赖宿主实现 `renameRef`**。不实现时改名只换节点名，子树的展开态会失效（表现为「改名后子目录都收起了」）。包内**不猜**哪些 ref 属于该子树——`NodeRef` 对包内是不透明的，用字符串前缀去判对对象型 ref 会误伤整棵树。
 8. **`modified` 增量只进不出**。`snapshot.modified` 记了「收到过 modified 的节点」，但包**不提供清除入口**：`withChildren` / `withError` 都不动它，也没有任何 UI 消费它。何时清除取决于宿主怎么消费这个标记（消费完就 take 掉？渲染一次就清？）——那是宿主的协议，包不该发明。宿主要清就自己拿旧集合重建快照。
 9. **搜索有两条互不相通的轨道**。组合件（`FileWorkspace`）的搜索走组件自己的 state（`FileTreeSearch` + `source.search`）；`TreeStore` 上另有一套 `search` / `hits` / `searching`——**它没有被任何组件消费**（`FileTree` 不读它），单独用 `FileTree` + 自建 store 时也不会自动接上。两套搜索源不会互相同步：树上没有「搜索高亮」这类依赖 store 搜索态的渲染。要用 store 那条轨道，得自己订阅 `view.hits` 渲染结果列表。
 10. **右键菜单不支持图标字段与分组**。菜单项的 `label` 是 `ReactNode`，宿主要图标就自己在 `label` 里给节点；分隔线 / 二级菜单暂不支持（Arco 的 `Menu.ItemGroup` 能做，需要时再加）。
+11. **加载失败的目录右击不弹菜单**。加载失败的目录会渲染成错误占位（错误文案 + 「重试」按钮），包在这个分支里**先于菜单项求值就返回了**，所以它没有右键菜单。这与拖拽不一致——**加载失败的目录仍然可以作为拖拽落点**（能拖进去）。宿主若希望失败目录也能出菜单（例如「复制路径」「重试」），当前包给不了；这不是 bug，是「错误占位保持不变」的设计选择。
