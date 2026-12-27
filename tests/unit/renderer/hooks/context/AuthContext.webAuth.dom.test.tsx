@@ -135,14 +135,29 @@ async function renderReadyProbe() {
   return holder;
 }
 
-/** Drive the 1s delay of the scheduled sign-out and flush the async logout. */
-async function advancePastLogoutDelay() {
+/**
+ * 把异步登出冲完。
+ *
+ * 登出现在是**立即**发生的（没有提示要读，就没必要再等一秒），但它本身是
+ * 异步的：先打 AIPaaS 的登出接口，再清本地登录态。这几拍要等微任务跑完。
+ */
+async function flushSignOut() {
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(0);
   });
   await act(async () => {
     await Promise.resolve();
   });
+}
+
+/**
+ * 发往 AIPaaS 登出接口的请求数。
+ *
+ * 只数登出接口：启动时的会话探针打的是另一个地址，它不该被算进来。
+ */
+function logoutCallCount(): number {
+  const calls = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+  return calls.filter((call) => (call as unknown as [string])[0] === LOGOUT_ENDPOINT).length;
 }
 
 async function renderProbe() {
@@ -237,7 +252,6 @@ describe('AuthContext —— 网页端登录态', () => {
       await probe.api!.logout();
     });
 
-    expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(LOGOUT_ENDPOINT, {
       method: 'POST',
       headers: { token: 'jwt-token' },
@@ -245,6 +259,9 @@ describe('AuthContext —— 网页端登录态', () => {
       // (and the local identity cleanup behind it) hostage.
       signal: expect.any(AbortSignal),
     });
+    // One sign-out request. The startup session probe hits a different
+    // endpoint, so it is not counted here.
+    expect(logoutCallCount()).toBe(1);
     // Releasing the account's data directory is desktop-only — the web build
     // has no Electron account scope.
     expect(clearActive).not.toHaveBeenCalled();
@@ -252,14 +269,11 @@ describe('AuthContext —— 网页端登录态', () => {
 });
 
 describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => {
-  // The sign-out is scheduled one second after the toast. The desktop suite
-  // for this path (`tests/unit/hooks/context/AuthContext.notifyTokenExpired
-  // .dom.test.tsx`) drives the delay with fake timers — same approach here.
+  // 会话被拒时**静默登出**：不弹提示（登录页本身就说明了），也不延迟。
   //
-  // `renderProbe` above relies on testing-library's `waitFor`, which does not
-  // play well with vitest's fake timers (they are not detected as jest fake
-  // timers, so its polling interval never fires). This describe renders and
-  // flushes microtasks through `act` instead.
+  // `renderProbe` 依赖 testing-library 的 `waitFor`，它和 vitest 的 fake timers
+  // 不兼容（后者不被识别成 jest fake timers，轮询间隔不会触发）。这个
+  // describe 改用 `act` 渲染并冲掉微任务。
   beforeEach(() => {
     vi.useFakeTimers();
     messageWarning.mockClear();
@@ -269,7 +283,7 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
     vi.useRealTimers();
   });
 
-  it('AIPaaS 401 时提示会话过期，并在 1 秒后登出', async () => {
+  it('AIPaaS 401 时静默登出（不弹提示）', async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
     const probe = await renderReadyProbe();
     expect(probe.api!.status).toBe('authenticated');
@@ -278,13 +292,10 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
       probe.api!.notifyTokenExpired('knowledge-base');
     });
 
-    // Same toast mechanism and i18n key as the desktop side.
-    expect(messageWarning).toHaveBeenCalledTimes(1);
-    expect(messageWarning).toHaveBeenCalledWith('common.sessionExpired');
-    // The sign-out is deliberately delayed so the user gets to read the toast.
-    expect(probe.api!.status).toBe('authenticated');
+    // 没有提示：用户被送到的登录页已经说明会话没了。
+    expect(messageWarning).not.toHaveBeenCalled();
 
-    await advancePastLogoutDelay();
+    await flushSignOut();
 
     expect(probe.api!.status).toBe('unauthenticated');
     expect(probe.api!.user).toBeNull();
@@ -301,7 +312,7 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
     expect(clearActive).not.toHaveBeenCalled();
   });
 
-  it('同一个会话里只提示一次、只登出一次', async () => {
+  it('同一个会话里只登出一次', async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
     const probe = await renderReadyProbe();
     expect(probe.api!.status).toBe('authenticated');
@@ -311,16 +322,14 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
       probe.api!.notifyTokenExpired('kb-chat');
     });
 
-    expect(messageWarning).toHaveBeenCalledTimes(1);
-
-    await advancePastLogoutDelay();
+    await flushSignOut();
 
     expect(probe.api!.status).toBe('unauthenticated');
     // One sign-out: one AIPaaS logout request, not one per duplicate report.
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(logoutCallCount()).toBe(1);
   });
 
-  it('重新登录成功后重置过期守卫：新会话再次 401 时再次提示并登出', async () => {
+  it('重新登录成功后重置过期守卫：新会话再次 401 时再次登出', async () => {
     const probe = await renderReadyProbe();
     expect(probe.api!.status).toBe('unauthenticated');
 
@@ -334,12 +343,11 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
     act(() => {
       probe.api!.notifyTokenExpired('knowledge-base');
     });
-    expect(messageWarning).toHaveBeenCalledTimes(1);
-    await advancePastLogoutDelay();
+    await flushSignOut();
     expect(probe.api!.status).toBe('unauthenticated');
 
     // 重新登录开启的是一个新的会话：过期守卫必须被重置，同一会话里
-    // 「只提示一次」的规则不能延续过来。
+    // 「只登出一次」的规则不能延续过来。
     await act(async () => {
       await probe.api!.completeWebLogin('new-token', { id: 'u-1', username: '赵钱' });
     });
@@ -348,24 +356,25 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
     act(() => {
       probe.api!.notifyTokenExpired('knowledge-base');
     });
-    expect(messageWarning).toHaveBeenCalledTimes(2);
+    await flushSignOut();
 
     // 新会话的过期同样要走到登出。
-    await advancePastLogoutDelay();
     expect(probe.api!.status).toBe('unauthenticated');
+    expect(logoutCallCount()).toBe(2);
   });
 
   it('refresh() 不会重新武装过期守卫', async () => {
     // `refresh()` 只是重读已存的会话，不代表「新会话开始」。它绝不能清掉
-    // 过期守卫：守卫清掉之后，同一个失效会话再报一次 401 就会再弹一次
-    // 「登录已过期」，而真正该发生的那次登出反而被吞掉了。
+    // 过期守卫：守卫清掉之后，同一个失效会话再报一次 401 就会再登出一次，
+    // 而真正该发生的那次登出反而被吞掉了。
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
     const probe = await renderReadyProbe();
 
     act(() => {
       probe.api!.notifyTokenExpired('knowledge-base');
     });
-    expect(messageWarning).toHaveBeenCalledTimes(1);
+    await flushSignOut();
+    expect(logoutCallCount()).toBe(1);
 
     await act(async () => {
       await probe.api!.refresh();
@@ -374,33 +383,36 @@ describe('AuthContext —— 网页端 AIPaaS 401 的会话过期处理', () => 
     act(() => {
       probe.api!.notifyTokenExpired('kb-chat');
     });
-    // 守卫仍在：同一个会话里只提示一次。
-    expect(messageWarning).toHaveBeenCalledTimes(1);
+    await flushSignOut();
+
+    // 守卫仍在：同一个会话里只登出一次。
+    expect(logoutCallCount()).toBe(1);
   });
 
-  it('新会话开始时，取消上一个会话排队中的过期登出', async () => {
-    // 过期提示后有 1 秒的延迟才登出，好让用户看清提示。用户在这 1 秒里
-    // 重新登录成功，那个排队的登出就必须取消——否则它会把刚建立的新会话
-    // 又踢回登录页。
+  it('新会话开始后，旧会话的过期不会再影响它', async () => {
+    // 会话被拒时是**立即**登出的（没有提示要读，就没什么好等的）。用户
+    // 重新登录建立的新会话不能再被上一个会话的余波带走。
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'jwt-token', userId: 'u-1', username: '赵钱' }));
     const probe = await renderReadyProbe();
 
     act(() => {
       probe.api!.notifyTokenExpired('knowledge-base');
     });
-    expect(messageWarning).toHaveBeenCalledTimes(1);
+    await flushSignOut();
+    expect(probe.api!.status).toBe('unauthenticated');
+    const signOuts = logoutCallCount();
 
     await act(async () => {
       await probe.api!.completeWebLogin('new-token', { id: 'u-1', username: '赵钱' });
     });
     expect(probe.api!.status).toBe('authenticated');
 
-    await advancePastLogoutDelay();
+    await flushSignOut();
 
-    // 旧会话排队的登出没有发生：新会话还在，登录态也还在。
+    // 新会话还在，登录态也还在，旧会话没有再多登出一次。
     expect(probe.api!.status).toBe('authenticated');
     expect(localStorage.getItem(STORAGE_KEY)).toBeTruthy();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(logoutCallCount()).toBe(signOuts);
   });
 });
 
