@@ -528,7 +528,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "У роботі {{running}} / {{total}}",
+      "summary": "Виконано {{completed}} / {{total}} (у процесі {{running}})",
+      "summaryDone": "Виконано {{completed}} / {{total}}",
       "title": "Розподіл завдань",
       "progress": "Прогрес {{completed}} / {{total}} · {{percent}}%"
     },
@@ -536,7 +537,8 @@
       "pending": "Очікує",
       "in_progress": "У роботі",
       "completed": "Завершено",
-      "deleted": "Скасовано"
+      "deleted": "Скасовано",
+      "failed": "Не вдалося"
     },
     "active": {
       "summary": "активно: {{count}}",

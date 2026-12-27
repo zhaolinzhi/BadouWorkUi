@@ -242,6 +242,21 @@ vi.mock('@arco-design/web-react', () => ({
   },
   Tag: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   Popover: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  // The subagent toggle wraps its button in a Tooltip.
+  Tooltip: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  Button: ({
+    children,
+    onClick,
+    'data-testid': testId,
+  }: {
+    children?: React.ReactNode;
+    onClick?: React.MouseEventHandler<HTMLElement>;
+    'data-testid'?: string;
+  }) => (
+    <button type='button' data-testid={testId ?? 'arco-button'} onClick={onClick}>
+      {children}
+    </button>
+  ),
 }));
 
 const makeMessageState = (): UseAcpMessageReturn => ({

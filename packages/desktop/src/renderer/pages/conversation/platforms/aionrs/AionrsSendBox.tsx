@@ -32,6 +32,12 @@ import {
   useConversationCommandQueue,
   type ConversationCommandQueueItem,
 } from '@/renderer/pages/conversation/platforms/useConversationCommandQueue';
+import {
+  SubagentActiveIndicator,
+  SubagentTaskList,
+  SubagentToggle,
+  useSubagentStatus,
+} from '@/renderer/components/agent/subagent';
 import { useConversationRuntimeView } from '@/renderer/pages/conversation/runtime/useConversationRuntimeView';
 import { getConversationRuntimeWorkspaceErrorMessage } from '@/renderer/pages/conversation/utils/conversationCreateError';
 import { getChatSurfaceWidthClass } from '@/renderer/pages/conversation/utils/chatSurfaceWidth';
@@ -171,6 +177,12 @@ const AionrsSendBox: React.FC<{
   const { current_model } = modelSelection;
   const teamPermission = useTeamPermission();
   const propagateMode = teamPermission?.propagateMode;
+  const teamId = teamRuntime?.team_id;
+  const subagentStatus = useSubagentStatus({
+    team_id: teamId,
+    subagents: teamRuntime?.subagents,
+    conversation_id,
+  });
 
   const { thought, running, turnStartedAtMs, setActiveMsgId, setWaitingResponse, resetState } = useAionrsMessage(
     conversation_id,
@@ -775,6 +787,7 @@ const AionrsSendBox: React.FC<{
         }
         rightTools={
           <div className='flex items-center gap-8px min-w-0'>
+            {!teamId && <SubagentToggle conversation_id={conversation_id} />}
             <AgentModeSelector
               backend='aionrs'
               conversation_id={conversation_id}
@@ -838,6 +851,23 @@ const AionrsSendBox: React.FC<{
                   }
                   return null;
                 })}
+              </div>
+            )}
+            {(subagentStatus.tasks.length > 0 || subagentStatus.activeAgents.length > 0) && (
+              <div className='flex flex-wrap items-center gap-8px mb-8px'>
+                {subagentStatus.tasks.length > 0 && (
+                  <SubagentTaskList
+                    tasks={subagentStatus.tasks}
+                    runningCount={subagentStatus.runningCount}
+                    totalCount={subagentStatus.totalCount}
+                  />
+                )}
+                {subagentStatus.activeAgents.length > 0 && (
+                  <SubagentActiveIndicator
+                    agents={subagentStatus.activeAgents}
+                    activeCount={subagentStatus.activeCount}
+                  />
+                )}
               </div>
             )}
           </>

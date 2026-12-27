@@ -47,5 +47,11 @@
   },
   "warmup": {
     "clickToWake": "点击唤醒该成员"
+  },
+  "subagent": {
+    "statusOn": "子代理已开启",
+    "statusOff": "子代理已关闭",
+    "enable": "启用子代理",
+    "disable": "关闭子代理"
   }
 }

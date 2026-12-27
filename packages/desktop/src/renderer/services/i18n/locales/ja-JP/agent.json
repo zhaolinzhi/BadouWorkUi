@@ -47,5 +47,11 @@
   },
   "warmup": {
     "clickToWake": "クリックしてこのメンバーを起動"
+  },
+  "subagent": {
+    "statusOn": "サブエージェント有効",
+    "statusOff": "サブエージェント無効",
+    "enable": "サブエージェントを有効化",
+    "disable": "サブエージェントを無効化"
   }
 }

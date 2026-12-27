@@ -8,6 +8,7 @@ import type { AionrsModelSelection } from '@/renderer/pages/conversation/platfor
 import type { TeamSendBoxRuntime } from '@/renderer/pages/team/components/teamSendRuntime';
 
 const {
+  subagentListMock,
   ensureConversationRuntimeMock,
   sendMessageInvokeMock,
   translateMock,
@@ -18,6 +19,7 @@ const {
   markSendAcceptedMock,
   sendBoxPropsSpy,
 } = vi.hoisted(() => ({
+  subagentListMock: vi.fn().mockResolvedValue({ parent_conversation_id: 'conv-1', enabled: false, subagents: [] }),
   ensureConversationRuntimeMock: vi.fn().mockResolvedValue({ recovered: false, config_options: [], runtime: null }),
   sendMessageInvokeMock: vi.fn().mockResolvedValue(undefined),
   translateMock: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
@@ -39,6 +41,16 @@ vi.mock('@/common', () => ({
         invoke: vi.fn().mockResolvedValue(undefined),
       },
     },
+    subagent: {
+      list: { invoke: subagentListMock },
+      enable: { invoke: vi.fn().mockResolvedValue(undefined) },
+      disable: { invoke: vi.fn().mockResolvedValue(undefined) },
+      ensure: { invoke: vi.fn().mockResolvedValue(undefined) },
+      statusChanged: { on: () => () => {} },
+    },
+    realtime: {
+      reconnected: { on: () => () => {} },
+    },
   },
 }));
 
@@ -46,17 +58,23 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
   default: ({
     onSend,
     onChange,
+    rightTools,
+    sendButtonPrefix,
     active,
     onFocused,
   }: {
     onSend: (message: string) => Promise<void>;
     onChange?: (value: string) => void;
+    rightTools?: React.ReactNode;
+    sendButtonPrefix?: React.ReactNode;
     active?: boolean;
     onFocused?: () => void;
   }) => {
     sendBoxPropsSpy({ active, onFocused });
     return (
       <div>
+        {rightTools}
+        {sendButtonPrefix}
         <button type='button' onClick={() => onChange?.('hello')}>
           change
         </button>
@@ -215,12 +233,34 @@ vi.mock('@arco-design/web-react', () => ({
     success: vi.fn(),
   },
   Tag: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  // The subagent toggle wraps its button in a Tooltip.
+  Tooltip: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  Button: ({
+    children,
+    onClick,
+    'data-testid': testId,
+  }: {
+    children?: React.ReactNode;
+    onClick?: React.MouseEventHandler<HTMLElement>;
+    'data-testid'?: string;
+  }) => (
+    <button type='button' data-testid={testId ?? 'arco-button'} onClick={onClick}>
+      {children}
+    </button>
+  ),
 }));
-vi.mock('@icon-park/react', () => ({
-  Brain: () => null,
-  MagicHat: () => null,
-  Shield: () => null,
-}));
+// The send box now renders the subagent toggle/indicator, whose import chain
+// reaches the shared icon registry — keep the real icons and stub only the
+// three this test asserts on.
+vi.mock('@icon-park/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@icon-park/react')>();
+  return {
+    ...actual,
+    Brain: () => null,
+    MagicHat: () => null,
+    Shield: () => null,
+  };
+});
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: translateMock }),
 }));
@@ -247,6 +287,17 @@ describe('AionrsSendBox', () => {
     vi.clearAllMocks();
     ensureConversationRuntimeMock.mockResolvedValue({ recovered: false, config_options: [], runtime: null });
     useTeamPermissionMock.mockReturnValue(null);
+    subagentListMock.mockResolvedValue({ parent_conversation_id: 'conv-1', enabled: false, subagents: [] });
+  });
+
+  it('offers the subagent capability switch for an aionrs conversation', async () => {
+    render(<AionrsSendBox conversation_id='conv-1' modelSelection={modelSelection} />);
+
+    const toggle = await screen.findByTestId('subagent-toggle');
+    expect(toggle).toBeTruthy();
+    await waitFor(() => {
+      expect(subagentListMock).toHaveBeenCalledWith({ id: 'conv-1' });
+    });
   });
 
   it('does not warm up team session when draft content changes', async () => {

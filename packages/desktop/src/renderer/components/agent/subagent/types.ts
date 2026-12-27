@@ -7,12 +7,15 @@
 import type { ITeamSlotWork } from '@/common/types/team/teamTypes';
 
 /** Normalized task status. Team tasks and ACP plan entries share the same vocabulary. */
-export type SubagentTaskStatus = 'pending' | 'in_progress' | 'completed' | 'deleted';
+export type SubagentTaskStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'deleted';
 
 /** View model of a single task. */
 export type SubagentTaskView = {
   id: string;
+  /** Short display title (one line, no wrapping). */
   title: string;
+  /** Full task text, shown when the user expands the row. */
+  detail?: string;
   status: SubagentTaskStatus;
   /** Slot id of the subagent responsible for the task (absent in plain conversations). */
   owner?: string;

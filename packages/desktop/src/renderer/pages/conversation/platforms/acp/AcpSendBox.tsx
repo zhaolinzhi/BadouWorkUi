@@ -5,7 +5,12 @@ import { isSideQuestionSupported } from '@/common/chat/sideQuestion';
 import { parseError, uuid } from '@/common/utils';
 import AgentModeSelector from '@/renderer/components/agent/AgentModeSelector';
 import ContextUsageIndicator from '@/renderer/components/agent/ContextUsageIndicator';
-import { SubagentActiveIndicator, SubagentTaskList, useSubagentStatus } from '@/renderer/components/agent/subagent';
+import {
+  SubagentActiveIndicator,
+  SubagentTaskList,
+  SubagentToggle,
+  useSubagentStatus,
+} from '@/renderer/components/agent/subagent';
 import CommandQueuePanel from '@/renderer/components/chat/CommandQueuePanel';
 import MobileActionSheet, {
   type MobileActionSheetEntry,
@@ -142,6 +147,7 @@ const AcpSendBox: React.FC<{
   const subagentStatus = useSubagentStatus({
     team_id: teamId,
     subagents: teamRuntime?.subagents,
+    conversation_id,
   });
   // In team mode, all agents show the permission mode selector (members don't propagate)
   const showModeSelector = true;
@@ -785,6 +791,7 @@ Please check your local CLI tool authentication status`,
         }
         rightTools={
           <div className='flex items-center gap-8px min-w-0'>
+            {!teamId && <SubagentToggle conversation_id={conversation_id} />}
             {showModeSelector && (
               <AgentModeSelector
                 backend={backend}

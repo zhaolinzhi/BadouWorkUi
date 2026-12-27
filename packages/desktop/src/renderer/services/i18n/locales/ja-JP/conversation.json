@@ -528,7 +528,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "処理中 {{running}} / {{total}}",
+      "summary": "完了 {{completed}} / {{total}}（進行中 {{running}}）",
+      "summaryDone": "完了 {{completed}} / {{total}}",
       "title": "タスク分解",
       "progress": "進捗 {{completed}} / {{total}} · {{percent}}%"
     },
@@ -536,7 +537,8 @@
       "pending": "待機中",
       "in_progress": "進行中",
       "completed": "完了",
-      "deleted": "キャンセル済み"
+      "deleted": "キャンセル済み",
+      "failed": "失敗"
     },
     "active": {
       "summary": "アクティブ {{count}}",

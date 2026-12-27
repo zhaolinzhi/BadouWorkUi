@@ -37,6 +37,10 @@ export type GuidSendDeps = {
   setLoading: React.Dispatch<React.SetStateAction<boolean>>;
   loading: boolean;
 
+  // Whether the conversation that is about to be created gets the
+  // `subagent_*` tools (the guid page's subagent switch).
+  subagentEnabled: boolean;
+
   // Assistant state
   selectedAssistantId: string | null;
   selectedAssistantBackend: string;
@@ -94,6 +98,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     setDir,
     setLoading,
     loading,
+    subagentEnabled,
     selectedAssistantId,
     selectedAssistantBackend,
     selectedMode,
@@ -129,6 +134,28 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
   const knownKbIds = useMemo(
     () => new Set([...personalItems, ...sharedItems].map((k) => k.id)),
     [personalItems, sharedItems]
+  );
+
+  /**
+   * Give a freshly created conversation the `subagent_*` tools.
+   *
+   * The guid page's switch is a "next conversation" choice: the capability is
+   * per conversation and the conversation does not exist yet at that point.
+   * Enabling it right after creation (and before the first message is sent)
+   * means the first turn can already delegate work to subagents.
+   */
+  const enableSubagentForConversation = useCallback(
+    async (conversationId: string) => {
+      if (!subagentEnabled) return;
+      try {
+        await ipcBridge.subagent.enable.invoke({ id: conversationId });
+      } catch (error) {
+        // The capability is an opt-in extra: a failure must never block the
+        // send. The conversation still works, just without the subagent tools.
+        console.warn('Failed to enable subagent for the new conversation:', error);
+      }
+    },
+    [subagentEnabled]
   );
 
   const handleSend = useCallback(async () => {
@@ -332,6 +359,12 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
           return;
         }
 
+        // The guid page's subagent switch decides whether the conversation we
+        // are about to open gets the `subagent_*` tools. Enabling it here
+        // (before the first message is sent) means the very first turn can
+        // already delegate work.
+        await enableSubagentForConversation(conversation.id);
+
         if (isCustomWorkspace) {
           updateWorkspaceTime(finalWorkspace);
         }
@@ -383,6 +416,8 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
         return;
       }
 
+      await enableSubagentForConversation(conversation.id);
+
       if (isCustomWorkspace) {
         updateWorkspaceTime(finalWorkspace);
       }
@@ -429,6 +464,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     navigate,
     t,
     localeKey,
+    enableSubagentForConversation,
   ]);
 
   const sendMessageHandler = useCallback(() => {

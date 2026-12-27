@@ -47,5 +47,11 @@
   },
   "warmup": {
     "clickToWake": "클릭하여 이 멤버를 깨우기"
+  },
+  "subagent": {
+    "statusOn": "서브에이전트 켜짐",
+    "statusOff": "서브에이전트 꺼짐",
+    "enable": "서브에이전트 활성화",
+    "disable": "서브에이전트 비활성화"
   }
 }
