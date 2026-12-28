@@ -37,6 +37,8 @@ import { installReactDevToolsInBackground } from './process/startup/devtoolsInst
 import { ProcessConfig } from './process/utils/initStorage';
 import type { BackendStartupFailureInfo, BackendStartupPhaseState } from './common/types/platform/electron';
 import { registerWindowMaximizeListeners } from '@process/bridge';
+import { dispatchOpenedFile, installFileOpenHandler } from '@process/startup/fileOpen';
+import { extractFilePathsFromArgv } from '@/common/utils/fileAssociations';
 import { BackendLifecycleManager } from '@aionui/web-host';
 import { resolveBinaryPath } from '@process/backend';
 import './process/bridge/feedbackBridge';
@@ -82,6 +84,9 @@ import { readCloseToTraySetting } from './process/utils/closeToTraySetting';
 // @ts-expect-error - electron-squirrel-startup doesn't have types
 import electronSquirrelStartup from 'electron-squirrel-startup';
 
+// 系统文件关联：macOS 的 open-file 必须在 app ready 之前注册，否则冷启动收不到。
+installFileOpenHandler();
+
 // ============ Single Instance Lock ============
 // Acquire lock early so the second instance quits before doing unnecessary work.
 // When a second instance starts (e.g. from protocol URL), it sends its data
@@ -95,6 +100,10 @@ if (!gotTheLock) {
   app.quit();
 } else {
   app.on('second-instance', (_event, argv, _workingDirectory, additionalData) => {
+    // 应用已运行时再双击了另一个文件（Windows / Linux）
+    for (const filePath of extractFilePathsFromArgv(argv)) {
+      dispatchOpenedFile(filePath);
+    }
     // Prefer additionalData (reliable on all platforms), fallback to argv scan
     const deepLinkUrl =
       (additionalData as { deepLinkUrl?: string })?.deepLinkUrl ||
