@@ -10,9 +10,9 @@ import React from 'react';
 
 import type { ProjectEntryDto } from '@/common/types/project';
 
-import { canRemoveRoot } from '../../pages/conversation/explorer/explorerModel';
-import { entryToRootRef } from '../../pages/conversation/explorer/projectRoots';
-import { peKey } from './peRef';
+import { canRemoveRoot } from '../../../pages/conversation/explorer/explorerModel';
+import { entryToRootRef } from '../../../pages/conversation/explorer/projectRoots';
+import { peKey } from '../peRef';
 
 /**
  * 项目详情 → 包的根节点描述。

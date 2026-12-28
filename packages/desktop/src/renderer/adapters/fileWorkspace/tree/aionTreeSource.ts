@@ -45,7 +45,7 @@
 
 import type { FileSearchHit, FileTreeDelta, FileTreeSource, FileTreeNode } from '@badouwork/file-workspace';
 
-import type { DirRef, Entry, PeKey, RootRuntimeStatus } from '../../pages/conversation/explorer/explorerModel';
+import type { DirRef, Entry, PeKey, RootRuntimeStatus } from '../../../pages/conversation/explorer/explorerModel';
 import {
   ancestorRels,
   isDescendantOrSelf,
@@ -53,17 +53,17 @@ import {
   keyToRef,
   migrateKey,
   peKey,
-} from '../../pages/conversation/explorer/explorerModel';
-import { createAionSearchSource, type AionSearchSourceOptions } from './searchSource';
+} from '../../../pages/conversation/explorer/explorerModel';
+import { createAionSearchSource, type AionSearchSourceOptions } from '../searchSource';
 import type {
   SubscriptionPort,
   SubscriptionRegistry,
   SubscriptionRegistryOptions,
-} from './transport/subscriptionRegistry';
-import { createSubscriptionRegistry } from './transport/subscriptionRegistry';
-import { translateDelta } from './transport/translateDelta';
+} from '../transport/subscriptionRegistry';
+import { createSubscriptionRegistry } from '../transport/subscriptionRegistry';
+import { translateDelta } from '../transport/translateDelta';
 
-export { peKey } from './peRef';
+export { peKey } from '../peRef';
 
 /** 一个 pe 根在数据源这一侧已知的信息。 */
 export type AionRootStatus = {

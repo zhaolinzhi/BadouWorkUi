@@ -15,20 +15,20 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import type { SubscribeResult, SubscriptionPort } from './transport/subscriptionRegistry';
-import { createSubscriptionRegistry } from './transport/subscriptionRegistry';
+import type { SubscribeResult, SubscriptionPort } from '../transport/subscriptionRegistry';
+import { createSubscriptionRegistry } from '../transport/subscriptionRegistry';
 
 // 搜索源会去建真的 WS 连接（`initExplorerRuntime`）—— 本文件只测「search 是否
 // 被委托过去」，不跑真的搜索流（那由 searchSource.test.ts 覆盖）。
-vi.mock('./searchSource', () => ({
+vi.mock('../searchSource', () => ({
   createAionSearchSource: vi.fn(() => ({ search: vi.fn(async () => []), cancel: vi.fn() })),
 }));
 
 import type { FileSearchHit, FileTreeSource } from '@badouwork/file-workspace';
 
-import type { Change, DirRef, Entry } from '../../pages/conversation/explorer/explorerModel';
+import type { Change, DirRef, Entry } from '../../../pages/conversation/explorer/explorerModel';
 import { createAionTreeSource } from './aionTreeSource';
-import { createAionSearchSource } from './searchSource';
+import { createAionSearchSource } from '../searchSource';
 
 /** 把这一 tick 的微任务（含订阅响应与它的 `.then`）跑干净。 */
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));

@@ -6,8 +6,8 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { RootRef } from '../../pages/conversation/explorer/explorerModel';
-import { keyToRef, peKey } from '../../pages/conversation/explorer/explorerModel';
+import type { RootRef } from '../../../pages/conversation/explorer/explorerModel';
+import { keyToRef, peKey } from '../../../pages/conversation/explorer/explorerModel';
 import { createAionStateAdapter } from './aionStateAdapter';
 
 /**

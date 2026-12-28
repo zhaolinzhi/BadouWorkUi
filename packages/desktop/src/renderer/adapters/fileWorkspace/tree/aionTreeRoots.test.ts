@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ProjectEntryDto } from '@/common/types/project';
 
-import { peKey } from './peRef';
+import { peKey } from '../peRef';
 import { toAionRoots } from './aionTreeRoots';
 
 const entry = (over: Partial<ProjectEntryDto>): ProjectEntryDto => ({

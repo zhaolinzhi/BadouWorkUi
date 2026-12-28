@@ -26,8 +26,8 @@
 
 import type { FileTreeStateAdapter } from '@badouwork/file-workspace';
 
-import type { RootRef } from '../../pages/conversation/explorer/explorerModel';
-import { keyToRef, peKey } from '../../pages/conversation/explorer/explorerModel';
+import type { RootRef } from '../../../pages/conversation/explorer/explorerModel';
+import { keyToRef, peKey } from '../../../pages/conversation/explorer/explorerModel';
 
 /** 桌面既有的 localStorage key 形状（`explorerStore.ts:75`）。 */
 const uiStorageKey = (projectId: string): string => `explorer-ui:${projectId}`;
