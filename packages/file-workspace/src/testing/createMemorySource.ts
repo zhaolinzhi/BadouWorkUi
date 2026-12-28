@@ -119,7 +119,9 @@ export const createObjectRefSource = (options: MemorySourceOptions): FileTreeSou
       return [];
     },
     async search(query) {
-      const hits = await (base.search?.(query, []) ?? []);
+      // `?? []` 的右值在 strictNullChecks 关闭时没有上下文类型 → 隐式 any[]。
+      // 显式标注一份，宿主（桌面）的 tsconfig 用的是宽松模式，别把类型检查带崩。
+      const hits = await (base.search?.(query, []) ?? ([] as FileSearchHit<string>[]));
       return hits.map((hit) => ({ ...hit, ref: toRef(hit.ref) }));
     },
   };
