@@ -1,0 +1,206 @@
+/**
+ * 笔记「目录」的样式 —— 窄条（收起态）+ 面板（展开态）。
+ *
+ * 几何（对齐设计稿 ima 的左侧目录抽屉）：
+ *   .rail    悬浮在编辑区左上角的一条竖排文字、不占宽度
+ *   .panel   260px 宽、右侧 1px 分隔线（挤占布局，展开时把正文往右推）
+ *   .heading 36px 高
+ *   .row     28px 高、条目 12px 字号
+ *
+ * 颜色一律走语义 token（与 NotesListPanel.module.css 同一套），不硬编码色值。
+ * Arco 的 Button 会注入运行时样式，同优先级下会盖掉这里的声明 —— 所以按钮的
+ * 关键属性都带 `!important`（与 NotesListPanel.module.css 的既有做法一致）。
+ */
+
+/* —— 窄条（收起态）—— */
+/*
+ * **悬浮**在编辑区左上角，压在正文之上 —— 不占宽度，笔记列表与正文都不被挤。
+ *
+ * 包含块是 `NotesPage.module.css` 的 `.editorContainer`（`position: relative`），
+ * 与「AI 帮写」按钮同一套做法。那个容器有 `overflow: hidden`，但窄条整条落在它
+ * 的**内部**左上角，不会被裁。
+ *
+ * 高度**不撑满** —— 撑满会在正文左侧留一条通到底的长条，把正文压得很难看；
+ * 竖排「目录」两个字只需要内容高。
+ */
+.rail {
+  position: absolute !important;
+  /*
+   * 落在**工具栏下方**、正文区左上角 —— 之前是 `top: 0`，正好压在工具栏那一行
+   * 上，竖排文字和工具栏最左边的图标糊成一团。
+   *
+   * 工具栏是 content-box：`height: var(--notes-toolbar-content-height)`(48px)
+   * 之外还有上下内边距各 8px，所以整行实际渲染 **64px** —— 这里的算式与
+   * `NotesPage.module.css` 里 `.editorContainer::after` 那条分隔线完全一致
+   * （`calc(8px + var(--notes-toolbar-content-height) + 8px)`），窄条与分隔线
+   * 对齐、正文从它下面开始。
+   *
+   * `--notes-toolbar-content-height` 定义在 `.editorContainer` 上，而窄条是它的
+   * **后代** —— 自定义属性沿 DOM 树继承，所以这里能直接用（工具栏高度改了，
+   * 窄条自动跟着走）。
+   *
+   * 末尾那个 `+ 40px` 是**设计稿要求的下移量**：落在工具栏正下方时窄条会压在
+   * 正文第一个标题上（实测「四、科学依据与监管视角」那一行正好被盖住）。
+   * 40px 是量出来的视觉余量，不属于工具栏高度 —— 工具栏高度变了它不该跟着变，
+   * 所以写成字面量，而不是塞进上面那条算式里。
+   */
+  top: calc(8px + var(--notes-toolbar-content-height) + 8px + 40px);
+  left: 0;
+  /* 盖在正文之上（`.vditor` 是 position: relative，不显式抬层级会被盖住）。 */
+  z-index: 2;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  /*
+   * 高度由内容决定 —— 见上面「高度不撑满」。
+   *
+   * **必须显式压掉 Arco 的 `height: 32px`**：竖排文字（「目录」两个字约 34px，
+   * 英文「Contents」更长）比 32px 高，不压掉的话文字会从按钮的背景里**溢出来**
+   * ——底色只盖住上半截，竖着的字悬在背景外面。
+   */
+  height: auto !important;
+  padding: 4px!important;
+  border: none !important;
+  border-radius: 0 4px 4px 0 !important;
+  background-color: #F8F8F8 !important;
+  color: var(--text-secondary) !important;
+}
+
+.rail:hover {
+  background-color: var(--bg-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+/*
+ * 竖排文字 —— `writing-mode: vertical-rl` 让中文自上而下读。
+ * `letter-spacing` 拉开字距，视觉上与工具栏的图标列对齐。
+ */
+.railLabel {
+  writing-mode: vertical-rl;
+  letter-spacing: 4px;
+  font-size: 13px;
+  line-height: 1;
+  user-select: none;
+}
+
+/* —— 面板（展开态）—— */
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 260px;
+  flex: 0 0 260px;
+  min-height: 0;
+  box-sizing: border-box;
+  background-color: var(--notes-panel-bg);
+  border-right: 1px solid var(--notes-panel-border);
+}
+
+/* 标题行：左「目录」+ 右关闭 */
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0 8px 0 16px;
+  box-sizing: border-box;
+}
+
+.headingTitle {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--notes-heading);
+}
+
+.closeButton {
+  flex: 0 0 auto !important;
+  color: var(--text-secondary) !important;
+}
+
+/* 树区可滚动 —— 正文再长也不把面板拉长 */
+.tree {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 16px;
+}
+
+/* 一行 = 折叠箭头（或等宽占位）+ 条目标题 */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  padding-right: 8px;
+  box-sizing: border-box;
+}
+
+.arrow,
+.arrowPlaceholder {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+}
+
+.arrow {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 4px !important;
+  background-color: transparent !important;
+  color: var(--text-secondary) !important;
+}
+
+.arrow:hover {
+  background-color: var(--bg-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+/* 折叠时箭头指向右侧 —— 展开是朝下 */
+.arrowIcon {
+  transition: transform 0.15s ease;
+}
+
+.arrowIconCollapsed {
+  transform: rotate(-90deg);
+}
+
+/*
+ * 条目：占满剩余宽度、单行省略。
+ * `min-width: 0` 是必须的 —— flex item 默认 `min-width: auto`，
+ * 长标题会把容器撑宽而不是省略。
+ */
+.item {
+  display: flex !important;
+  align-items: center !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 28px !important;
+  padding: 0 8px !important;
+  border: none !important;
+  border-radius: 4px !important;
+  background-color: transparent !important;
+  color: var(--text-secondary) !important;
+  font-size: 13px !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+}
+
+.item:hover {
+  background-color: var(--bg-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+/* 当前章节 —— 品牌色文字 + 浅底色 */
+.itemActive {
+  background-color: var(--bg-hover) !important;
+  color: var(--notes-brand) !important;
+}
+
+.itemText {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

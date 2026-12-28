@@ -40,6 +40,13 @@ export type VditorEditorHandle = {
   replaceRange: (range: Range, html: string) => boolean;
   /** 在 Range 之后插入 HTML；range 为 null 时插到当前光标处。 */
   insertAfterRange: (range: Range | null, html: string) => boolean;
+  /**
+   * 编辑区根节点（`.vditor-reset`）—— 目录识别、滚动定位都要挂在它上面。
+   *
+   * lute 没加载完时 Vditor 还没把编辑区 DOM 建出来，返回 `null`；消费方
+   * （`useNoteOutline`）据此不开始观察，等下一次调用再试。
+   */
+  getRoot: () => HTMLElement | null;
 };
 
 interface VditorEditorProps {
@@ -649,6 +656,17 @@ const VditorEditor = React.forwardRef<VditorEditorHandle, VditorEditorProps>((pr
           console.error('[Vditor] insertAfterRange failed:', error);
           return false;
         }
+      },
+      getRoot: () => {
+        const vditor = vditorRef.current;
+        // lute 没加载完时 `vditor.vditor` 还没有值（组件里多处都用这个判据守门）。
+        if (!vditor?.vditor || !readyRef.current) return null;
+        return (
+          (vditor.vditor.element.querySelector('.vditor-reset') as HTMLElement | null) ??
+          // 兜底：容器自己就是编辑区（Vditor 某些布局下 `.vditor-reset`
+          // 与 `vditor.vditor.element` 是同一个节点）。
+          (vditor.vditor.element.classList.contains('vditor-reset') ? (vditor.vditor.element as HTMLElement) : null)
+        );
       },
     }),
     [containerId]
