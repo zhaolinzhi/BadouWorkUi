@@ -624,4 +624,31 @@ describe('状态持久化与外部 store', () => {
         ?.map((n) => n.name)
     ).toContain('NEW.md');
   });
+
+  it('根的显示名变化时只换根的壳，不重载整棵树', async () => {
+    const source = createMemorySource({ tree });
+    const listChildren = vi.spyOn(source, 'listChildren');
+    const { rerender } = render(<FileTree source={source} roots={[{ ref: '', name: '旧名' }]} />);
+    await waitFor(() => expect(screen.getByText('旧名')).toBeTruthy());
+    expect(screen.getByText('README.md')).toBeTruthy();
+    const callsAfterInit = listChildren.mock.calls.length;
+
+    // 根的**身份集合**没变（还是同一个根），只有显示名变了 → 不该重建树。
+    rerender(<FileTree source={source} roots={[{ ref: '', name: '新名' }]} />);
+    await waitFor(() => expect(screen.getByText('新名')).toBeTruthy());
+    expect(screen.queryByText('旧名')).toBeNull();
+    // 子节点还在（树没被重载），也没有再发一次 listChildren。
+    expect(screen.getByText('README.md')).toBeTruthy();
+    expect(listChildren.mock.calls.length).toBe(callsAfterInit);
+  });
+
+  it('根的可达状态变化时更新置灰标记', async () => {
+    const source = createMemorySource({ tree });
+    const { rerender } = render(<FileTree source={source} roots={[{ ref: '', name: '根' }]} />);
+    await waitFor(() => expect(screen.getByText('根')).toBeTruthy());
+    expect(titleRow('根').getAttribute('data-unavailable')).toBeNull();
+
+    rerender(<FileTree source={source} roots={[{ ref: '', name: '根', meta: { unavailable: true } }]} />);
+    await waitFor(() => expect(titleRow('根').getAttribute('data-unavailable')).toBe('true'));
+  });
 });

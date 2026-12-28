@@ -26,7 +26,12 @@ import styles from './FileTree.module.css';
 
 export type FileTreeProps<NodeRef = unknown> = {
   source: FileTreeSource<NodeRef>;
-  /** 根节点。`name` 是显示名；`meta` 携带宿主元数据（置灰、状态图标等）。 */
+  /**
+   * 根节点。`name` 是显示名；`meta` 携带宿主元数据（置灰、状态图标等）。
+   *
+   * **只改 `name` / `meta` 不会重建树**：包只换根的「壳」，已加载的 children
+   * 与展开态原样保留（根的身份集合变了——增删了根——才会重建 store）。
+   */
   roots: FileTreeRoot<NodeRef>[];
   selected?: NodeRef | null;
   onSelect?: (ref: NodeRef, node: FileTreeNode<NodeRef>) => void;
@@ -211,6 +216,19 @@ const FileTreeInner = <NodeRef,>(
   const idOf = useCallback((ref: NodeRef) => (idOfPropRef.current ? idOfPropRef.current(ref) : String(ref)), []);
 
   /**
+   * 传给 store 的 id 函数：**宿主没给就传 `undefined`**。
+   *
+   * 不能直接传上面那个兜底的 `idOf`——store 用「有没有 id 函数」判断对象型
+   * ref 能不能进 intern 表（`String()` 对对象一律是 `'[object Object]'`，进了
+   * 表整棵树会坍缩成一条）。所以「宿主给没给」这个信息必须原样传下去。
+   *
+   * 用 `idOf`（恒定身份）而不是 `idOfProp`：后者是宿主传的引用，宿主若每次
+   * 渲染都传新的箭头函数，进了 store 的创建依赖就会让 store 反复重建
+   * （树被反复重载，看起来闪一下）。
+   */
+  const storeIdOf = idOfProp ? idOf : undefined;
+
+  /**
    * 宿主注入的持久化通道，对外**身份必须稳定**。
    *
    * 它进 store 的创建参数：宿主若每次渲染传一个新对象，store 就会反复重建
@@ -259,9 +277,11 @@ const FileTreeInner = <NodeRef,>(
         // intern 表的键来源。**原样透传**：store 只对「宿主传了 idOf 且 ref
         // 是对象」的场景归一——字符串 ref 按值相等，从不受伤；对象型 ref 没有
         // id 归一就会在持久化恢复时错位（反序列化副本对不上树上的实例）。
-        idOf: idOfProp,
+        // 传的是**恒定身份**的那份（见 `storeIdOf`），宿主换箭头函数不会让
+        // store 重建。
+        idOf: storeIdOf,
       }),
-    [externalStore, source, rootsKey, idOfProp]
+    [externalStore, source, rootsKey, storeIdOf]
   );
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
 
@@ -284,6 +304,17 @@ const FileTreeInner = <NodeRef,>(
 
   const rootRef = useRef<HTMLDivElement>(null);
 
+  /**
+   * 「哪个 store 已经 init 完了」。
+   *
+   * `init` 是异步的，它在**最后**才把根写进视图。根的元数据同步（`syncRoots`）
+   * 必须等它落盘之后才做，否则那次同步会被 `init` 的写入盖掉。
+   *
+   * 用 state 而不是 ref：init 完成要触发一次重渲，好让下面的同步 effect
+   * 再跑一遍（roots 的内容可能在 init 期间就变了）。
+   */
+  const [initializedStore, setInitializedStore] = useState<TreeStore<NodeRef> | null>(null);
+
   useEffect(() => {
     // **注入的 store 由宿主负责 init 与 dispose**：包只渲染它当前的状态。
     //
@@ -294,6 +325,8 @@ const FileTreeInner = <NodeRef,>(
     const run = async () => {
       await store.init(rootsRef.current);
       if (disposed) return;
+      // 记下「这个 store 已经 init 完了」——根的元数据同步要等这一刻之后。
+      setInitializedStore(store);
       // init 只负责把根的子节点取回来，不标记「展开」。根默认展开，否则首屏是一棵
       // 收起的空壳，用户得手动点开才看得到内容。加载失败的根不展开——它显示错误
       // 占位，等用户点「重试」。
@@ -306,6 +339,41 @@ const FileTreeInner = <NodeRef,>(
       store.dispose();
     };
   }, [store, externalStore]);
+
+  /**
+   * 根的**内容**键：身份 + 显示名 + 可达/可移除标记。
+   *
+   * 用它而不是 `roots` 数组本身当依赖：宿主每次渲染都新建数组字面量，直接进
+   * 依赖会让下面那个 effect 每渲染跑一次。
+   *
+   * **不含 `statusIcon`**：它是宿主给的 React 节点，按引用比的话每次渲染都是
+   * 「新节点」，等于永远判定为变了。它跟着 `unavailable` 一起被带过去
+   * （状态图标与不可达标记本来就是一起变的）。
+   */
+  const rootsContentKey = JSON.stringify(
+    roots.map((r) => [idOf(r.ref), r.name, r.meta?.unavailable === true, r.meta?.removable === true])
+  );
+
+  /**
+   * 根的显示名 / 状态变了 → **只换根的壳**，不重建树。
+   *
+   * **为什么需要**：宿主 attach 文件夹后，根的显示名与可达状态会变，但树里的
+   * 数据还是好的。重建 store 等于把整棵树重载一遍（看起来闪一下）。
+   *
+   * **什么时候不走这里**：
+   * - 根的**身份集合**变了（增删了根）→ `rootsKey` 变了，store 随既有逻辑
+   *   重建（旧根的 children 数据已经没有意义了）。
+   * - 宿主注入了外部 store → 宿主自己管（包不接管外部 store 的生命周期，
+   *   宿主直接调 `store.syncRoots(roots)` 即可）。
+   */
+  useEffect(() => {
+    if (externalStore) return;
+    // init 还没落盘：那时同步会被 init 的写入盖掉。等 init 完成触发的那次重渲
+    // 再来（`rootsContentKey` 不变时 effect 不重跑，但 init 完成会换掉
+    // `initializedStore`，从而让这个 effect 重跑一次）。
+    if (initializedStore !== store) return;
+    store.syncRoots(rootsRef.current);
+  }, [externalStore, initializedStore, store, rootsContentKey]);
 
   /** key → 节点，供 Arco 的事件回调反查。 */
   const keyToNode = useMemo(() => {

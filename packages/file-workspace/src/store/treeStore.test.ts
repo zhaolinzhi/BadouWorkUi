@@ -919,3 +919,29 @@ describe('对象型 ref × 持久化', () => {
     expect(aEntry?.[1]?.map((n) => n.name)).toEqual(['b']);
   });
 });
+
+describe('syncRoots', () => {
+  it('更新根的 name 与 meta，不动 children 与展开态', async () => {
+    const source = createMemorySource({ tree: { 'a.ts': { kind: 'file' } } });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '旧名' }] });
+    await store.init([{ ref: '', name: '旧名' }]);
+    await store.expand('');
+    store.syncRoots([{ ref: '', name: '新名', meta: { unavailable: true } }]);
+    const view = store.getView();
+    expect(view.snapshot.roots[0].name).toBe('新名');
+    expect(view.snapshot.roots[0].meta?.unavailable).toBe(true);
+    expect(view.snapshot.children.get('')?.length).toBe(1); // children 没丢
+    expect([...view.expanded]).toContain(''); // 展开态没丢
+  });
+
+  it('根集变化时替换根列表', async () => {
+    const source = createMemorySource({ tree: {} });
+    const store = createTreeStore(source, { roots: [{ ref: '', name: 'A' }] });
+    await store.init([{ ref: '', name: 'A' }]);
+    store.syncRoots([
+      { ref: '', name: 'A' },
+      { ref: 'x', name: 'B' },
+    ]);
+    expect(store.getView().snapshot.roots.map((r) => r.name)).toEqual(['A', 'B']);
+  });
+});

@@ -5,7 +5,7 @@
  */
 
 import type { FileTreeSource, FileTreeStateAdapter } from '../core/ports';
-import type { FileSearchHit, FileTreeNode, FileTreeDelta, FileTreeRoot } from '../core/types';
+import type { FileSearchHit, FileTreeNode, FileTreeDelta, FileTreeRoot, FileTreeRootMeta } from '../core/types';
 import {
   applyDelta,
   collectSubtreeRefs,
@@ -40,6 +40,17 @@ export type TreeStore<NodeRef> = {
    * 不是「重新展开」。
    */
   reload: (ref: NodeRef) => Promise<void>;
+  /**
+   * 同步根列表的**元数据**（显示名、meta），不动已加载的 children 与展开态。
+   *
+   * 为什么需要：根的显示名 / 可达状态会变（attach 后 display_name 更新、
+   * 后端报不可达），但树里的数据还是好的 —— 重建 store 等于把整棵树重载一遍
+   * （看起来闪一下）。这个方法只换根的「壳」。
+   *
+   * **根的身份集合变了**（增删了根）时，宿主应该换一个 store 实例，而不是
+   * 调这个 —— 旧根的 children 数据已经没有意义了。
+   */
+  syncRoots: (roots: FileTreeRoot<NodeRef>[]) => void;
   collapse(ref: NodeRef): void;
   select(ref: NodeRef | null): void;
   /** 搜索 */
@@ -48,6 +59,19 @@ export type TreeStore<NodeRef> = {
   reveal(ref: NodeRef): Promise<void>;
   /** 断开增量订阅（组件卸载时调用） */
   dispose(): void;
+};
+
+/**
+ * 两份根元数据是否等价。
+ *
+ * `statusIcon` 按**引用**比：它是宿主给的 React 节点，同一元素换了 props
+ * 就该被当成「变了」——所以不能按 `unavailable`/`removable` 那样的浅比较
+ * 把它一起放过。
+ */
+const sameMeta = (a: FileTreeRootMeta | undefined, b: FileTreeRootMeta | undefined): boolean => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.unavailable === b.unavailable && a.removable === b.removable && a.statusIcon === b.statusIcon;
 };
 
 export const createTreeStore = <NodeRef>(
@@ -485,6 +509,68 @@ export const createTreeStore = <NodeRef>(
     await loadChildren(ref);
   };
 
+  /**
+   * 宿主给过的**最新的**根元数据（按根 id 记）。
+   *
+   * **为什么要有这张表**：`init` 是异步的，它在**最后**才把根写进视图。宿主
+   * 若在 `init` 落盘前调了 `syncRoots`（新名字 / 新状态），那次同步会被
+   * `init` 的写入盖掉。`init` 写根时改从这张表取元数据，同步结果就保住了。
+   */
+  const latestRootMeta = new Map<string, { name: string; meta?: FileTreeRootMeta }>();
+
+  /**
+   * 同步根的「壳」：显示名与 meta，**不动**已加载的 children 与展开态。
+   *
+   * **为什么需要**：根的显示名 / 可达状态会变（attach 后 display_name 更新、
+   * 后端报不可达），但树里的数据还是好的。重建 store 等于把整棵树重载一遍
+   * （看起来闪一下）——这个方法只换根的壳。
+   *
+   * **身份变了就换 store**：根的**身份集合**变了（增删了根）时，旧根的
+   * children 数据已经没有意义了，宿主应该换一个 store 实例。这个方法在那种
+   * 情况下只会把新根挂成「未加载」（`childrenLoaded: false`），不会去猜它
+   * 的内容。
+   *
+   * **幂等**：没有实质变化时**不写视图**——写视图会通知订阅者、触发一次
+   * 重渲，宿主每次渲染都调一次的话就成了死循环。
+   */
+  const syncRoots = (roots: FileTreeRoot<NodeRef>[]): void => {
+    // 先记住最新的元数据：`init` 落盘时要用它，别让异步的 init 覆盖掉这次同步。
+    roots.forEach((root) => {
+      latestRootMeta.set(idOf(root.ref), { name: root.name, meta: root.meta });
+    });
+    const byId = new Map<string, FileTreeNode<NodeRef>>();
+    view.snapshot.roots.forEach((node) => byId.set(idOf(node.ref), node));
+    const nextRoots = roots.map((root) => {
+      const existing = byId.get(idOf(root.ref));
+      if (existing) {
+        // 保留既有节点的其余字段（kind / childrenLoaded / 身份实例），只换壳。
+        return { ...existing, name: root.name, meta: root.meta };
+      }
+      // 新根：没有 children 可言，按「未加载」挂上。
+      return {
+        ref: intern(root.ref),
+        name: root.name,
+        kind: 'dir' as const,
+        childrenLoaded: false,
+        meta: root.meta,
+      };
+    });
+    const prevRoots = view.snapshot.roots;
+    const unchanged =
+      prevRoots.length === nextRoots.length &&
+      nextRoots.every((node, index) => {
+        const prev = prevRoots[index];
+        return (
+          prev !== undefined &&
+          idOf(prev.ref) === idOf(node.ref) &&
+          prev.name === node.name &&
+          sameMeta(prev.meta, node.meta)
+        );
+      });
+    if (unchanged) return;
+    setView({ snapshot: { ...view.snapshot, roots: nextRoots } });
+  };
+
   return {
     getView: () => view,
     subscribe(listener) {
@@ -512,13 +598,16 @@ export const createTreeStore = <NodeRef>(
           // 局部失败：只把这个根标成错误，其余根照常挂上。
           snapshot = withError(snapshot, ref, error instanceof Error ? error.message : String(error));
         }
+        // 根的显示名与 meta 取**最新**的那份（`syncRoots` 记下的）——`init`
+        // 是异步的，落盘在最后一步，宿主在它之前同步过的结果不能被盖掉。
+        const known = latestRootMeta.get(idOf(ref));
         rootNodes.push({
           ref,
-          name: root.name,
+          name: known?.name ?? root.name,
           kind: 'dir',
           // 加载失败的那个根没有子节点可言，保持「未取回」；失败详情由 errors 表达。
           childrenLoaded: !snapshot.errors.has(ref),
-          meta: root.meta,
+          meta: known ? known.meta : root.meta,
         });
       }
       setView({ snapshot: { ...snapshot, roots: rootNodes } });
@@ -572,6 +661,7 @@ export const createTreeStore = <NodeRef>(
     },
     expand,
     reload,
+    syncRoots,
     collapse(ref) {
       // 归一：折叠时 `expanded.delete` / `watched.get` 都按引用同一性命中，
       // 反序列化副本打不中就是「永远收不起来 + 订阅泄漏」。
