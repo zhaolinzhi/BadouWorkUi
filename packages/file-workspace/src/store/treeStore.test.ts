@@ -530,6 +530,24 @@ describe('reload', () => {
     expect(watch.mock.calls.length).toBe(subscribesBefore); // 不重复订阅
     expect([...store.getView().expanded]).toContain('d'); // 展开态不变
   });
+
+  it('reload 失败时把该目录标成错误，其余树照常', async () => {
+    // 重连后重拉失败是真实场景：目录标成错误占位（与 expand 失败一致），
+    // 而不是静默保留旧内容假装成功。
+    const listChildren = vi.fn(async (ref: string) => {
+      if (ref === 'd') return [{ ref: 'd/x.ts', name: 'x.ts', kind: 'file' as const }];
+      return [];
+    });
+    const source = { listChildren, reveal: async () => [] };
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }] });
+    await store.init([{ ref: '', name: '' }]);
+    await store.expand('d');
+    expect(store.getView().snapshot.errors.has('d')).toBe(false);
+
+    listChildren.mockRejectedValue(new Error('EACCES'));
+    await store.reload('d');
+    expect(store.getView().snapshot.errors.get('d')).toContain('EACCES');
+  });
 });
 
 describe('根节点元数据', () => {
