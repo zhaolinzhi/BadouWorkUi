@@ -285,6 +285,8 @@ export const FileWorkspace = <NodeRef,>({
             idOf={idOf}
             stateAdapter={stateAdapter}
             store={store}
+            themeVars={themeVars}
+            labels={labels}
           />
         </div>
         <div

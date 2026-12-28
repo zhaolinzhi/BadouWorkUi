@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryDeltaSource, createMemorySource, createObjectRefSource } from '../../testing/createMemorySource';
 import { createTreeStore } from '../../store/treeStore';
+import { FileWorkspaceLabelsProvider } from '../../i18n/useLabels';
 import { FileTree, type FileTreeHandle } from './FileTree';
 
 const tree = {
@@ -387,6 +388,43 @@ describe('文件树', () => {
       // 断言失败时也要还原，否则 spy 会漏给后面的用例。
       warn.mockRestore();
     }
+  });
+
+  /**
+   * 宿主传的 `labels` 覆盖树上自己的文案。
+   *
+   * 词条有两层来源：外层是 `FileWorkspaceLabelsProvider`（组合件那条路），
+   * 内层是 `FileTree` 自己的 `labels` prop（宿主直接用树时那条路）。
+   * **内层优先**。
+   */
+  it('labels 覆盖后树的文案用宿主的', async () => {
+    const source = createMemoryDeltaSource({ tree });
+    render(
+      <FileWorkspaceLabelsProvider labels={{ connectionLost: 'Provider Disconnected' }}>
+        <FileTree source={source} roots={[{ ref: '', name: '' }]} labels={{ connectionLost: 'Host Disconnected' }} />
+      </FileWorkspaceLabelsProvider>
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    // 展开目录建立订阅后断线（订阅随展开建立，见上面那条用例）。
+    fireEvent.click(screen.getByText('src'));
+    await waitFor(() => expect(screen.getByText('index.ts')).toBeTruthy());
+    source.setStatus('disconnected');
+    await waitFor(() => expect(screen.getByText('Host Disconnected')).toBeTruthy());
+    // provider 那层被树自己的 prop 压住了，不该同时出现。
+    expect(screen.queryByText('Provider Disconnected')).toBeNull();
+  });
+
+  it('themeVars 以行内 style 挂在根元素上', async () => {
+    const { container } = render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={[{ ref: '', name: '' }]}
+        themeVars={{ '--fw-accent': '#7c3aed' }}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    const root = container.querySelector('[data-testid="file-tree"]');
+    expect((root as HTMLElement).style.getPropertyValue('--fw-accent')).toBe('#7c3aed');
   });
 });
 

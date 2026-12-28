@@ -16,6 +16,8 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { useLabels } from '../../i18n/useLabels';
+import type { FileWorkspaceLabels } from '../../i18n/labels';
+import { themeToStyle, type FileWorkspaceTheme } from '../../theme';
 import type { FileTreeSource, FileTreeStateAdapter } from '../../core/ports';
 import { createTreeStore, type TreeStore } from '../../store/treeStore';
 import type { FileTreeNode, FileTreeRoot, FileTreeMenuItem } from '../../core/types';
@@ -108,6 +110,21 @@ export type FileTreeProps<NodeRef = unknown> = {
    */
   store?: TreeStore<NodeRef>;
   className?: string;
+  /**
+   * 主题变量覆盖，以行内 style 挂在根元素上。
+   *
+   * 刻意**不叫 `theme`**：viewer 侧的明暗是 `colorScheme`，两个都叫 theme
+   * 迟早传错。契约同 `FileWorkspace` 的同名 prop。
+   */
+  themeVars?: FileWorkspaceTheme;
+  /**
+   * 词条覆盖。树自己的文案（「重试」「已断开，正在重连」）走这里。
+   *
+   * 与 `FileWorkspaceLabelsProvider` 是**两层**：provider 那层先兜底，这个
+   * prop 再覆盖它。所以宿主直接用 `FileTree` 时传 prop，套了 provider 的
+   * 场景（如 `FileWorkspace`）不必重复传。契约同 `FileWorkspace` 的同名 prop。
+   */
+  labels?: Partial<FileWorkspaceLabels>;
 };
 
 /**
@@ -150,10 +167,30 @@ const FileTreeInner = <NodeRef,>(
     stateAdapter,
     store: externalStore,
     className,
+    themeVars,
+    labels: labelsProp,
   }: FileTreeProps<NodeRef>,
   ref: React.ForwardedRef<FileTreeHandle<NodeRef>>
 ) => {
-  const labels = useLabels();
+  const hostLabels = useLabels();
+  /**
+   * 树用的词条 = provider 那层（组合件已经用宿主的值兜过一次）再叠上自己的
+   * `labels` prop。
+   *
+   * 过滤显式 undefined 的语义与 `FileWorkspaceLabelsProvider` 一致：
+   * `Partial<T>` 允许 `{ key: undefined }`，直接展开会用 undefined 覆盖掉
+   * 中文兜底、渲染出 undefined 而不是回落（见 `i18n/useLabels.tsx`）。
+   */
+  const labels = useMemo(
+    () => ({
+      ...hostLabels,
+      ...Object.fromEntries(Object.entries(labelsProp ?? {}).filter(([, v]) => v !== undefined)),
+    }),
+    [hostLabels, labelsProp]
+  );
+
+  /** 主题变量以行内 style 挂在根元素上，契约同 `FileWorkspace`。 */
+  const style = useMemo(() => themeToStyle(themeVars), [themeVars]);
 
   /**
    * 宿主注入的 id 函数，对外**身份必须稳定**。
@@ -495,6 +532,7 @@ const FileTreeInner = <NodeRef,>(
     <div
       ref={rootRef}
       className={[styles.root, className].filter(Boolean).join(' ')}
+      style={style as React.CSSProperties}
       data-testid='file-tree'
       onDragOver={onDropFilesAtRoot ? (e) => e.preventDefault() : undefined}
       onDrop={handleContainerDrop}
