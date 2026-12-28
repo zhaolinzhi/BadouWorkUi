@@ -142,6 +142,13 @@ export type FileTreeHandle<NodeRef = unknown> = {
   reveal: (ref: NodeRef) => Promise<void>;
   /** 展开一个目录（懒加载子节点）。 */
   expand: (ref: NodeRef) => Promise<void>;
+  /**
+   * 重新拉取一个目录的内容（整体替换），不改变展开态。
+   *
+   * 给「数据可能已过期」的场合：WS 重连后、overflow 重扫、宿主自己知道内容
+   * 旧了的时候。
+   */
+  reload: (ref: NodeRef) => Promise<void>;
   /** 折叠一个目录。 */
   collapse: (ref: NodeRef) => void;
   /** 设置选中项，不展开祖先链。传 `null` 取消选中。 */
@@ -268,6 +275,7 @@ const FileTreeInner = <NodeRef,>(
     () => ({
       reveal: (r) => store.reveal(r),
       expand: (r) => store.expand(r),
+      reload: (r) => store.reload(r),
       collapse: (r) => store.collapse(r),
       select: (r) => store.select(r),
     }),

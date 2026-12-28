@@ -491,6 +491,47 @@ describe('rename 的前缀迁移', () => {
   });
 });
 
+describe('reload', () => {
+  it('重新拉取目录内容并整体替换旧的 children', async () => {
+    const listChildren = vi.fn(async (ref: string) => {
+      if (ref === 'd') return [{ ref: 'd/x.ts', name: 'x.ts', kind: 'file' as const }];
+      return [];
+    });
+    const source = { listChildren, reveal: async () => [] };
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }] });
+    await store.init([{ ref: '', name: '' }]);
+    await store.expand('d');
+    expect(
+      store
+        .getView()
+        .snapshot.children.get('d')
+        ?.map((n) => n.name)
+    ).toEqual(['x.ts']);
+    // 第二次返回不同的内容
+    listChildren.mockResolvedValue([{ ref: 'd/y.ts', name: 'y.ts', kind: 'file' as const }]);
+    await store.reload('d');
+    expect(
+      store
+        .getView()
+        .snapshot.children.get('d')
+        ?.map((n) => n.name)
+    ).toEqual(['y.ts']);
+  });
+
+  it('reload 不改变展开态、不重复订阅', async () => {
+    const stop = vi.fn();
+    const watch = vi.fn(() => stop);
+    const source = { listChildren: async () => [], reveal: async () => [], watch };
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }] });
+    await store.init([{ ref: '', name: '' }]);
+    await store.expand('d');
+    const subscribesBefore = watch.mock.calls.length;
+    await store.reload('d');
+    expect(watch.mock.calls.length).toBe(subscribesBefore); // 不重复订阅
+    expect([...store.getView().expanded]).toContain('d'); // 展开态不变
+  });
+});
+
 describe('根节点元数据', () => {
   it('roots 的 name 与 meta 传进树节点', async () => {
     const source = createMemorySource({ tree: { 'a.ts': { kind: 'file' } } });

@@ -32,6 +32,14 @@ export type TreeStore<NodeRef> = {
   init(roots: FileTreeRoot<NodeRef>[]): Promise<void>;
   /** 展开一个目录（懒加载） */
   expand(ref: NodeRef): Promise<void>;
+  /**
+   * 重新拉取一个目录的内容，并**整体替换**该目录已有的 children。
+   *
+   * 给「数据可能已经变了」的场合用：WS 重连后重新声明订阅、overflow 重扫、
+   * 宿主自己知道内容过期时。**不改变展开态、不重复订阅** —— 它是「刷新数据」，
+   * 不是「重新展开」。
+   */
+  reload: (ref: NodeRef) => Promise<void>;
   collapse(ref: NodeRef): void;
   select(ref: NodeRef | null): void;
   /** 搜索 */
@@ -463,6 +471,20 @@ export const createTreeStore = <NodeRef>(
     await loadChildren(target);
   };
 
+  /**
+   * 重新拉取一个目录的内容。
+   *
+   * **复用 `loadChildren`**：它已经是「拉 + `withChildren` 整体替换」的语义，
+   * 失败时也走 `withError`（把该目录标成 error）——那正是「重连后重拉失败」
+   * 该有的表现。
+   *
+   * 与 `expand` 的区别：它**不碰展开态、不碰订阅**。它是「刷新数据」，不是
+   * 「重新展开」——宿主要的是「这个目录的内容可能过期了，重新取一次」。
+   */
+  const reload = async (ref: NodeRef): Promise<void> => {
+    await loadChildren(ref);
+  };
+
   return {
     getView: () => view,
     subscribe(listener) {
@@ -549,6 +571,7 @@ export const createTreeStore = <NodeRef>(
       }
     },
     expand,
+    reload,
     collapse(ref) {
       // 归一：折叠时 `expanded.delete` / `watched.get` 都按引用同一性命中，
       // 反序列化副本打不中就是「永远收不起来 + 订阅泄漏」。
