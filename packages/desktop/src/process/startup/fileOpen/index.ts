@@ -10,3 +10,4 @@ export {
   installFileOpenHandler,
   resetFileOpenStateForTest,
 } from './fileOpenHandler';
+export { registerWindowsDocumentAssociations } from './windowsRegistry';

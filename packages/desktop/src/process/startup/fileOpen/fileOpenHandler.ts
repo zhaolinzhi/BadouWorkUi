@@ -12,6 +12,7 @@ import {
   isSupportedDocumentPath,
   normalizeOpenedPath,
 } from '@/common/utils/fileAssociations';
+import { registerWindowsDocumentAssociations } from './windowsRegistry';
 
 /**
  * 还没被渲染进程领走的"打开请求"。
@@ -82,6 +83,10 @@ export const claimPendingOpenedFiles = (): string[] => {
  * ready 之前送达，监听注册晚了就收不到。
  */
 export const installFileOpenHandler = (): void => {
+  // Windows：把 BadouWork 注册成当前用户这些文档类型的默认打开方式。
+  // 内部自带平台与打包态门禁，非 Windows / 开发态直接返回。
+  registerWindowsDocumentAssociations();
+
   // macOS：双击文件 → open-file
   app.on('open-file', (event, filePath) => {
     event.preventDefault();
