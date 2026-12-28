@@ -78,6 +78,10 @@ export default defineConfig({
             'packages/desktop/src/renderer/shared/**/*.test.ts',
             'packages/desktop/src/renderer/pages/**/*.test.ts',
             'packages/desktop/src/renderer/adapters/**/*.test.ts',
+            // 带 JSX 的 adapter 用例（如 `contextMenuItems` —— 菜单项的 label 是
+            // ReactNode，测试文件跟着用 .tsx）。上面那条只匹配 .ts，这条补上 .tsx；
+            // 两者都不需要 DOM（只造纯数据 + 断言数组），所以留在 node project。
+            'packages/desktop/src/renderer/adapters/**/*.test.tsx',
             'packages/desktop/src/process/resources/**/*.test.ts',
             'packages/desktop/src/process/backend/**/*.test.ts',
             'packages/microapps/**/*.test.ts',
