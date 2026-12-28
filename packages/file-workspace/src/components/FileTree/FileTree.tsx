@@ -24,6 +24,9 @@ import type { FileTreeNode, FileTreeRoot, FileTreeMenuItem } from '../../core/ty
 import { FileTreeContextMenu } from '../FileTreeContextMenu/FileTreeContextMenu';
 import styles from './FileTree.module.css';
 
+/** Arco 的树数据形状（`treeData` 的元素类型）。 */
+type TreeData = NonNullable<TreeProps['treeData']>;
+
 export type FileTreeProps<NodeRef = unknown> = {
   source: FileTreeSource<NodeRef>;
   /**
@@ -54,8 +57,15 @@ export type FileTreeProps<NodeRef = unknown> = {
    * - 菜单项按点击的**那一项**精确分发（宿主给重复 key 也不串）。
    */
   contextMenuItems?: (node: FileTreeNode<NodeRef>) => FileTreeMenuItem[];
-  /** 文件类型图标解析器 */
-  fileIconResolver?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
+  /**
+   * 文件类型图标解析器。
+   *
+   * 第二个参数给节点的**展开态** —— 文件夹的图标通常分「合上 / 展开」两张
+   * （桌面就是 `getFolderIconName(expanded)`），没有它文件夹图标永远画成合上的。
+   *
+   * 只接第一个参数的旧写法**仍然合法**（少接参数是允许的）。
+   */
+  fileIconResolver?: (node: FileTreeNode<NodeRef>, ctx: { expanded: boolean }) => React.ReactNode;
   /**
    * 节点身份 → 字符串 id。
    *
@@ -408,12 +418,55 @@ const FileTreeInner = <NodeRef,>(
     return build(view.snapshot.roots);
   }, [view.snapshot]);
 
+  /**
+   * 展开态的 key 集合（字符串）。
+   *
+   * 展开状态由 store 持有：断线重连、增量推送后树的状态不会跑偏。
+   *
+   * 加载失败的目录不进展开列表：它显示错误占位，展开箭头留着让用户重试，
+   * 而不是留一个「展开着但空空如也」的节点。
+   *
+   * 用 **key 字符串**而不是 ref：渲染期要按 key 查（图标解析器要知道节点是不是
+   * 展开的），key 是包对外的**身份契约**（`idOf`），ref 的对象身份不做保证。
+   */
+  const expandedKeySet = useMemo(() => {
+    const set = new Set<string>();
+    view.expanded.forEach((ref) => {
+      if (view.snapshot.errors.has(ref)) return;
+      set.add(idOf(ref));
+    });
+    return set;
+  }, [view.expanded, view.snapshot]);
+
+  /** Arco 的受控展开列表。 */
+  const expandedKeys = useMemo(() => [...expandedKeySet], [expandedKeySet]);
+
+  /**
+   * 选中项滚进视口用的 ref 回调。
+   *
+   * **为什么不能只靠 effect**：Arco 的 `Tree` 是把新的 `nodeList` 写进 state
+   * 才渲染节点的，而那次 `setState` 发生在 `componentDidUpdate` 里 —— DOM 因此
+   * 比 props **晚一个提交**。`useEffect` 跑在那之前，于是「选中项这一帧才进
+   * DOM」这件事 effect **根本看不到**（它查到的是上一版的 DOM）。
+   *
+   * 选中项的标题 span 一挂载就滚一次：那一刻它确实已经在 DOM 里了。
+   *
+   * ref 回调**身份恒定**，所以 React 只在 span 挂载 / 卸载时调它；选中项换人时
+   * 旧 ref 收到 `null`、新 ref 收到元素 —— 换人也就滚一次。
+   */
+  const scrollSelectedIntoView = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    el.scrollIntoView({ block: 'nearest' });
+  }, []);
+
   const renderTitle = (node: { dataRef?: { key?: string; title?: string }; title?: string }) => {
     const key = String(node.dataRef?.key ?? node.title ?? '');
     const fileNode = keyToNode.get(key);
     const ref = fileNode?.ref;
     const error = ref !== undefined ? view.snapshot.errors.get(ref) : undefined;
     const meta = fileNode?.meta;
+    /** 这一行是不是当前选中项（选中项的标题 span 挂载时要滚进视口）。 */
+    const isSelected = activeRef !== null && key === idOf(activeRef);
 
     // `error` 是从 `fileNode.ref` 推出来的，所以 `fileNode` 一定存在——条件里写上
     // 它是为了让 TS 收窄出类型（原来的 `fileNode ? ... : {}` 是死代码）。
@@ -424,6 +477,7 @@ const FileTreeInner = <NodeRef,>(
     if (fileNode && error) {
       return (
         <span
+          ref={isSelected ? scrollSelectedIntoView : undefined}
           className={styles.error}
           data-tree-key={key}
           data-testid={`tree-error-${key}`}
@@ -448,13 +502,14 @@ const FileTreeInner = <NodeRef,>(
 
     const title = (
       <span
+        ref={isSelected ? scrollSelectedIntoView : undefined}
         className={[styles.title, meta?.unavailable ? styles.unavailable : ''].filter(Boolean).join(' ')}
         data-tree-key={key}
         data-unavailable={meta?.unavailable || undefined}
         data-drop-target={dragOverKey === key || undefined}
         {...(fileNode ? dropPropsFor(fileNode, key) : {})}
       >
-        {fileIconResolver && fileNode ? fileIconResolver(fileNode) : null}
+        {fileIconResolver && fileNode ? fileIconResolver(fileNode, { expanded: expandedKeySet.has(key) }) : null}
         <span className={styles.name}>{String(node.title ?? '')}</span>
         {meta?.statusIcon}
       </span>
@@ -561,22 +616,43 @@ const FileTreeInner = <NodeRef,>(
   };
 
   /**
-   * 展开状态由 store 持有：断线重连、增量推送后树的状态不会跑偏。
-   *
-   * 加载失败的目录不进展开列表：它显示错误占位，展开箭头留着让用户重试，
-   * 而不是留一个「展开着但空空如也」的节点。
-   */
-  const expandedKeys = useMemo(
-    () => [...view.expanded].filter((ref) => !view.snapshot.errors.has(ref)).map((ref) => idOf(ref)),
-    [view.expanded, view.snapshot]
-  );
-
-  /**
    * 当前选中项：宿主给了非空 `selected` 就以宿主为准，否则以 store 里记录的为准
    * （用户刚点过的那个）。Arco 的选中态是受控的，所以这里必须始终给出值。
    */
   const activeRef = selected ?? view.selected;
   const selectedKeys = useMemo(() => (activeRef === null ? [] : [idOf(activeRef)]), [activeRef]);
+
+  /**
+   * 「可见树内容」的版本号 —— 滚动副作用的第二个依赖。
+   *
+   * **为什么需要它**：树的内容变了，选中项可能因此**移出了视口**（比如上方插入
+   * 了一行），要再滚一次把它带回来。桌面就是靠 `[view.selected, view.treeData]`
+   * 补的这一下。
+   *
+   * **为什么不用整个 snapshot**：snapshot 每次增量推送都换新对象，直接进依赖
+   * 等于**每次增量都重滚一次**（长树上会明显卡顿）。可见节点数只在**真的
+   * 多了一行 / 少了一行**时变 —— 正好是「选中项会不会移出视口」会变的时刻。
+   *
+   * **为什么还要带上已展开目录数**：展开一个**空目录**时可见节点数不变（里面
+   * 本来就没有子节点），但展开态变了 —— 把它带上，覆盖这一种。
+   *
+   * **它管不了的那一半**：「选中项这一帧才进 DOM」（节点是新的，压根没有旧
+   * 位置可回）由 {@link scrollSelectedIntoView} 那个 ref 回调管 —— Arco 的 DOM
+   * 比 props 晚一个提交，effect 看不到那一刻。
+   */
+  const visibleTreeKey = useMemo(() => {
+    let visible = 0;
+    const walk = (nodes: TreeData | undefined, parentVisible: boolean): void => {
+      if (!nodes) return;
+      for (const node of nodes) {
+        if (!parentVisible) continue;
+        visible += 1;
+        walk(node.children, expandedKeySet.has(String(node.key)));
+      }
+    };
+    walk(treeData, true);
+    return `${visible}:${expandedKeySet.size}`;
+  }, [treeData, expandedKeySet]);
 
   // 选中项滚动进视口。树本身不滚动，是外层容器滚的。
   useEffect(() => {
@@ -587,7 +663,7 @@ const FileTreeInner = <NodeRef,>(
     const items = root.querySelectorAll<HTMLElement>('[data-tree-key]');
     const target = Array.from(items).find((el) => el.dataset.treeKey === key);
     target?.scrollIntoView({ block: 'nearest' });
-  }, [activeRef, idOf]);
+  }, [activeRef, idOf, visibleTreeKey]);
 
   /**
    * 容器级落点：拖到树的空白处（没落在任何节点标题上）时导入到根。

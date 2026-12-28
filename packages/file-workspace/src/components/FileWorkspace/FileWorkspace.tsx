@@ -73,8 +73,13 @@ export type FileWorkspaceProps<NodeRef = unknown> = {
   onDropFiles?: (target: NodeRef, paths: string[]) => void;
   /** 拖到树的空白处（没有落在任何节点标题上），透传给树。 */
   onDropFilesAtRoot?: (paths: string[]) => void;
-  /** 文件类型图标解析器，透传给树。 */
-  fileIconResolver?: (node: FileTreeNode<NodeRef>) => React.ReactNode;
+  /**
+   * 文件类型图标解析器，透传给树。
+   *
+   * 第二个参数带节点的**展开态**（文件夹图标分「合上 / 展开」两张）。契约同
+   * `FileTree` 的同名 prop。
+   */
+  fileIconResolver?: (node: FileTreeNode<NodeRef>, ctx: { expanded: boolean }) => React.ReactNode;
   /**
    * 节点身份 → 字符串 id。
    *

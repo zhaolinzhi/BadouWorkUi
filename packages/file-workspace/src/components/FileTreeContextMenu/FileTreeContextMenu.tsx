@@ -5,6 +5,7 @@
  */
 
 import { Dropdown, Menu } from '@arco-design/web-react';
+import type { DropdownProps } from '@arco-design/web-react';
 import React, { useCallback, useMemo } from 'react';
 import type { FileTreeMenuItem } from '../../core/types';
 
@@ -22,6 +23,19 @@ export type FileTreeContextMenuProps = {
   onSelect?: (item: FileTreeMenuItem, index: number) => void;
   /** 触发器（整行标题）。 */
   children: React.ReactNode;
+  /**
+   * 触发方式。
+   *
+   * - `contextMenu`（默认）：右击触发。桌面 / WebUI 通用。
+   * - `click`：点触发器触发。**浏览器里没有右击语义时**用（桌面的 WebUI 形态
+   *   是行尾的「⋯」按钮）。
+   * - `both`：两者都触发。
+   *
+   * 注意：`click` 形态下**触发器就是 `children`**。若 `children` 是整行标题，
+   * 「点标题弹菜单」会与「点标题选中 / 展开节点」冲突 —— 所以 `FileTree` **不**
+   * 给整行接点击触发，宿主要接就把它套在行尾的按钮上。
+   */
+  trigger?: 'contextMenu' | 'click' | 'both';
 };
 
 /**
@@ -65,7 +79,12 @@ export type FileTreeContextMenuProps = {
  * 3. **按点击的那一项分发**。菜单项的 key 用 `custom:<index>:<item.key>` ——
  *    索引定位，宿主给重复 key 也不会串项（只按 key 查会命中第一项）。
  */
-export const FileTreeContextMenu: React.FC<FileTreeContextMenuProps> = ({ items, onSelect, children }) => {
+export const FileTreeContextMenu: React.FC<FileTreeContextMenuProps> = ({
+  items,
+  onSelect,
+  children,
+  trigger = 'contextMenu',
+}) => {
   const handleClickMenuItem = useCallback(
     (menuKey: string, event: { stopPropagation?: () => void }) => {
       // 见上文第 1 点：菜单级 handler 里就近拦截（禁用项走不到这里）。
@@ -129,11 +148,23 @@ export const FileTreeContextMenu: React.FC<FileTreeContextMenuProps> = ({ items,
     [items, handleClickMenuItem, handleMenuRootClick]
   );
 
+  /**
+   * 触发方式 → Arco `Dropdown` 的 `trigger`。
+   *
+   * Arco 的 `trigger` 接受**数组**（`'hover' | 'click' | 'focus' | 'contextMenu'`
+   * 的联合），所以「右击 + 点击」是 `['contextMenu', 'click']` 一个值。
+   */
+  const dropdownTrigger = useMemo<DropdownProps['trigger']>(() => {
+    if (trigger === 'click') return ['click'];
+    if (trigger === 'both') return ['contextMenu', 'click'];
+    return ['contextMenu'];
+  }, [trigger]);
+
   // 没有菜单项就不套 Dropdown —— 右击不弹层，也不产生任何多余的 DOM。
   if (items.length === 0) return <>{children}</>;
 
   return (
-    <Dropdown trigger='contextMenu' position='bl' droplist={droplist}>
+    <Dropdown trigger={dropdownTrigger} position='bl' droplist={droplist}>
       {children}
     </Dropdown>
   );

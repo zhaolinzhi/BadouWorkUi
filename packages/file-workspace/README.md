@@ -326,7 +326,7 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `resolveDroppedFiles` | `(e) => string[]`                                           | 从拖拽事件解析出文件路径，透传给树（契约同 `FileTree` 同名的 prop）                                                                                                                                          |
 | `onDropFiles`         | `(target, paths) => void`                                   | 拖到某个节点上，透传给树（契约同 `FileTree` 同名的 prop）                                                                                                                                                    |
 | `onDropFilesAtRoot`   | `(paths) => void`                                           | 拖到树的空白处，透传给树（契约同 `FileTree` 同名的 prop）                                                                                                                                                    |
-| `fileIconResolver`    | `(node) => ReactNode`                                       | 文件类型图标，透传给树（契约同 `FileTree` 同名的 prop）                                                                                                                                                      |
+| `fileIconResolver`    | `(node, ctx) => ReactNode`                                  | 文件类型图标，透传给树（契约同 `FileTree` 同名的 prop）。`ctx.expanded` 是节点的展开态                                                                                                                        |
 | `idOf`                | `(ref) => string`                                           | 节点身份 → 字符串 id，透传给树 / 搜索 / 预览面板三处                                                                                                                                                         |
 | `stateAdapter`        | `FileTreeStateAdapter<NodeRef>`                             | 展开态 / 选中态的持久化通道，透传给树（见 `FileTree` 章节）                                                                                                                                                  |
 | `store`               | `TreeStore<NodeRef>`                                        | 外部注入的树 store，透传给树（见 `FileTree` 章节）                                                                                                                                                           |
@@ -359,7 +359,7 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `selected`            | `NodeRef \| null`               | 受控选中项；不给则用组件内部记录                                                                                                                                                                                                                       |
 | `onSelect`            | `(ref, node) => void`           | 选中回调                                                                                                                                                                                                                                               |
 | `contextMenuItems`    | `(node) => FileTreeMenuItem[]`  | 右键菜单项（整行右击弹出），见下                                                                                                                                                                                                                       |
-| `fileIconResolver`    | `(node) => ReactNode`           | 文件类型图标                                                                                                                                                                                                                                           |
+| `fileIconResolver`    | `(node, ctx) => ReactNode`      | 文件类型图标。第二个参数 `ctx.expanded` 是节点的**展开态** —— 文件夹图标通常分「合上 / 展开」两张，没有它文件夹图标永远画成合上的                                          |
 | `idOf`                | `(ref) => string`               | 节点身份 → 字符串 id。默认 `String(ref)`，**对象型 ref 必须自己传**（见下）                                                                                                                                                                            |
 | `stateAdapter`        | `FileTreeStateAdapter<NodeRef>` | 展开态 / 选中态的持久化通道，见下                                                                                                                                                                                                                      |
 | `store`               | `TreeStore<NodeRef>`            | 外部注入的树 store，见下                                                                                                                                                                                                                               |
@@ -580,7 +580,7 @@ setSeq((s) => s + 1);
 - `FilePreviewTabs`：`tabs`、`activeTabId`、`onSwitchTab`、`onCloseTab`、`onContextMenu`、`onClosePanel`。
 - `FilePreviewToolbar`：`contentType`、`viewMode`、`onViewModeChange`，以及 `onSplitScreenToggle` / `onDownload` / `onRefresh` / `leftExtra` / `rightExtra` 等可选插槽。
 - `FileStateMessage`：`status`（`missing` / `oversized` / `unsupported` / `error`）、`title`、`detail`、`action`。
-- `FileTreeContextMenu`：`items`、`onSelect`、`children`，类型 `FileTreeContextMenuProps`。右键菜单容器，**包内唯一碰 Arco Menu 的地方**（见下）。
+- `FileTreeContextMenu`：`items`、`onSelect`、`children`、`trigger`，类型 `FileTreeContextMenuProps`。右键菜单容器，**包内唯一碰 Arco Menu 的地方**（见下）。
 
 ### `FileTreeContextMenu`：右键菜单容器
 
@@ -592,11 +592,16 @@ setSeq((s) => s + 1);
 </FileTreeContextMenu>
 ```
 
-| prop       | 类型                    | 说明                                                        |
-| ---------- | ----------------------- | ----------------------------------------------------------- |
-| `items`    | `FileTreeMenuItem[]`    | 菜单项。**空数组 = 不渲染菜单**（也不弹层，触发器原样渲染） |
-| `onSelect` | `(item, index) => void` | 组件级回调（可选）：被点的那一项 + 它的下标                 |
-| `children` | `ReactNode`             | 触发器（整行标题）                                          |
+| prop       | 类型                                        | 说明                                                        |
+| ---------- | ------------------------------------------- | ----------------------------------------------------------- |
+| `items`    | `FileTreeMenuItem[]`                        | 菜单项。**空数组 = 不渲染菜单**（也不弹层，触发器原样渲染） |
+| `onSelect` | `(item, index) => void`                     | 组件级回调（可选）：被点的那一项 + 它的下标                 |
+| `children` | `ReactNode`                                 | 触发器（整行标题）                                          |
+| `trigger`  | `'contextMenu' \| 'click' \| 'both'`       | 触发方式，默认 `'contextMenu'`（右击）。`'click'` 是**点**触发器（浏览器里没有右击语义时用，例如桌面 WebUI 的行尾「⋯」按钮），`'both'` 两者都触发 |
+
+`trigger='click'` 时**触发器就是 `children`**：若 `children` 是整行标题，「点标题弹菜单」
+会与「点标题选中 / 展开节点」冲突 —— 所以 `FileTree` **不**给整行接点击触发，宿主要接就
+把它套在行尾的按钮上。
 
 `items` 的每一项是 `FileTreeMenuItem`：`{ key, label, disabled?, onSelect? }`（见上文「`contextMenuItems`：树的右键菜单」的字段表）。包按**点击的那一项**分发（重复 `key` 也不串项）。
 

@@ -126,6 +126,29 @@ describe('文件树', () => {
     expect(screen.getByTestId('icon-README.md').textContent).toBe('file');
   });
 
+  /**
+   * 图标解析器的第二个参数带节点的**展开态**。
+   *
+   * 文件夹的图标通常分「合上 / 展开」两张（桌面就是 `getFolderIconName(expanded)`）。
+   * 没有这个参数，文件夹图标永远画成合上的 —— 展开了一个目录却看不出它开着。
+   */
+  it('fileIconResolver 拿到节点的展开态', async () => {
+    const seen: boolean[] = [];
+    render(
+      <FileTree
+        source={createMemorySource({ tree })}
+        roots={ROOTS}
+        fileIconResolver={(_node, ctx) => {
+          seen.push(ctx.expanded);
+          return <span>icon</span>;
+        }}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    // 根默认展开 → 根的图标回调拿到 expanded=true
+    await waitFor(() => expect(seen.some((v) => v === true)).toBe(true));
+  });
+
   it('根节点用 roots 里的 name 显示，不可达时置灰并显示状态图标', async () => {
     const source = createMemorySource({ tree });
     render(
@@ -412,6 +435,73 @@ describe('文件树', () => {
     await waitFor(() => expect(screen.getByText('Host Disconnected')).toBeTruthy());
     // provider 那层被树自己的 prop 压住了，不该同时出现。
     expect(screen.queryByText('Provider Disconnected')).toBeNull();
+  });
+
+  /**
+   * 选中项**这帧才进 DOM**时，要再滚一次。
+   *
+   * 「选中项是谁」和「这一帧 DOM 里有没有它」是两件事：宿主先把选中项设成
+   * 一个还没到的节点（搜索命中 / 外部定位），节点随后才由增量推送补进来 ——
+   * 选中变更那一帧滚动落空，之后没人再补（桌面就是靠
+   * `[view.selected, view.treeData]` 补的）。滚动副作用因此不能只依赖选中项，
+   * 还要依赖「树的内容变了」。
+   *
+   * 这里**故意给节点挂了右键菜单**：有菜单时标题 span 会被 Arco 的 Dropdown
+   * clone 一遍（ref 由 Arco 转交），是更难的一条路 —— 它通了，没菜单的更简单
+   * 的那条自然也通。
+   */
+  it('选中项随后才进 DOM 时会补滚一次', async () => {
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    const source = createMemoryDeltaSource({ tree: { 'README.md': { kind: 'file' } } });
+    try {
+      render(
+        <FileTree
+          source={source}
+          roots={ROOTS}
+          selected='NEW.md'
+          contextMenuItems={() => [{ key: 'x', label: '菜单项' }]}
+        />
+      );
+      await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+      // 节点还没到：此刻没有可滚的目标
+      expect(screen.queryByText('NEW.md')).toBeNull();
+      // 节点随后由增量推送补进来
+      source.push({ type: 'add', parent: '', node: { ref: 'NEW.md', name: 'NEW.md', kind: 'file' } });
+      await waitFor(() => expect(screen.getByText('NEW.md')).toBeTruthy());
+      // 滚的必须是**目标节点自己**（不是别的行）
+      await waitFor(() => expect(scrolled.some((el) => (el as HTMLElement).dataset.treeKey === 'NEW.md')).toBe(true));
+    } finally {
+      scrollIntoView.mockRestore();
+    }
+  });
+
+  /**
+   * 树的内容变了 → 再滚一次。
+   *
+   * 内容一变，选中项可能因此**移出了视口**（比如上方插入了一行），要把它带
+   * 回来。桌面就是靠 `[view.selected, view.treeData]` 补的这一下。
+   */
+  it('树的内容变了会再滚一次', async () => {
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    const source = createMemoryDeltaSource({ tree: { 'README.md': { kind: 'file' } } });
+    try {
+      render(<FileTree source={source} roots={ROOTS} selected='README.md' />);
+      await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+      await waitFor(() => expect(scrolled.length).toBeGreaterThan(0));
+      const before = scrolled.length;
+      // 内容变了（上方多了一行）：选中项可能移出视口 → 要再滚一次
+      source.push({ type: 'add', parent: '', node: { ref: 'AAA.md', name: 'AAA.md', kind: 'file' } });
+      await waitFor(() => expect(screen.getByText('AAA.md')).toBeTruthy());
+      await waitFor(() => expect(scrolled.length).toBeGreaterThan(before));
+    } finally {
+      scrollIntoView.mockRestore();
+    }
   });
 
   it('themeVars 以行内 style 挂在根元素上', async () => {

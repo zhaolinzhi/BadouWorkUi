@@ -20,6 +20,37 @@ describe('FileTreeContextMenu', () => {
     expect(screen.getByText('项目 A')).toBeTruthy();
   });
 
+  /**
+   * `trigger='click'`：**点**触发器弹菜单（不是右击）。
+   *
+   * 浏览器里没有右击语义时用这条路径 —— 桌面的 WebUI 形态是把同一个菜单改由
+   * 行尾的「⋯」按钮触发。
+   */
+  it('trigger=click 时点触发器弹菜单', () => {
+    render(
+      <FileTreeContextMenu items={items()} trigger='click'>
+        <span data-testid='trigger'>触发器</span>
+      </FileTreeContextMenu>
+    );
+    expect(screen.queryByText('项目 A')).toBeNull();
+    fireEvent.click(screen.getByTestId('trigger'));
+    expect(screen.getByText('项目 A')).toBeTruthy();
+  });
+
+  it('trigger=both 时右击与点击都能弹菜单', () => {
+    render(
+      <FileTreeContextMenu items={items()} trigger='both'>
+        <span data-testid='trigger'>触发器</span>
+      </FileTreeContextMenu>
+    );
+    fireEvent.contextMenu(screen.getByTestId('trigger'));
+    expect(screen.getByText('项目 A')).toBeTruthy();
+    // 点一下会收起（Arco 的 click 触发是切换），再点又展开
+    fireEvent.click(screen.getByTestId('trigger'));
+    fireEvent.click(screen.getByTestId('trigger'));
+    expect(screen.getByText('项目 A')).toBeTruthy();
+  });
+
   it('点击菜单项触发该项的 onSelect，且不冒泡到触发器', () => {
     const onSelect = vi.fn();
     const onClick = vi.fn();
