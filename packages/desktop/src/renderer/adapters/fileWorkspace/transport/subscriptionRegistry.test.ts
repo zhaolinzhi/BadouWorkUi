@@ -231,6 +231,63 @@ describe('subscriptionRegistry', () => {
     expect(rels(subscribe.mock.calls[0][0]).toSorted()).toEqual(['', 'a', 'a/b']);
   });
 
+  it('isWanted 区分「祖先被折叠」与「祖先还没订过」（source 层据此决定要不要自己补请求）', async () => {
+    const { port } = makeHarness();
+    const registry = createSubscriptionRegistry(port);
+
+    // 只订了 a/b：b 不在 want 里（根与 a 都没订）——但这是「还没订」，不是「被折叠」。
+    registry.watch(peKey('peA', 'a/b'), {});
+    expect(registry.isWanted(peKey('peA', 'a/b'))).toBe(false);
+
+    // 祖先补齐 → 它进 want。
+    const stopRoot = registry.watch(peKey('peA', ''), {});
+    const stopA = registry.watch(peKey('peA', 'a'), {});
+    expect(registry.isWanted(peKey('peA', 'a/b'))).toBe(true);
+
+    // 折叠 a → 它掉出 want（这才是 source 层要补请求的那一种）。
+    stopA();
+    expect(registry.isWanted(peKey('peA', 'a/b'))).toBe(false);
+
+    stopRoot();
+  });
+
+  it('settle 等的是这次订阅的响应（未落定前 getSnapshot 还是 undefined）', async () => {
+    const entries: Entry[] = [{ name: 'x.ts', kind: 'file' }];
+    const { port } = makeHarness(async (refs) => ({
+      snapshots: refs.map((target) => ({ target, entries })),
+    }));
+    const registry = createSubscriptionRegistry(port);
+
+    registry.watch(peKey('peA', ''), {});
+    // 不等 flush：响应还没回来，缓存里没有。
+    expect(registry.getSnapshot(peKey('peA', ''))).toBeUndefined();
+    await registry.settle(peKey('peA', ''));
+    expect(registry.getSnapshot(peKey('peA', ''))).toEqual(entries);
+  });
+
+  it('fetchListing 直接取清单：不进快照缓存、退掉临时订阅、失败按空数组', async () => {
+    const entries: Entry[] = [{ name: 'x.ts', kind: 'file' }];
+    const { port, unsubscribe } = makeHarness(async (refs) => ({
+      snapshots: refs.map((target) => ({ target, entries })),
+    }));
+    const registry = createSubscriptionRegistry(port);
+
+    await expect(registry.fetchListing(peKey('peA', 'a/b'))).resolves.toEqual(entries);
+    expect(registry.getSnapshot(peKey('peA', 'a/b'))).toBeUndefined();
+    // 一次性请求：取完就退，后端不留订阅。
+    expect(rels(unsubscribe.mock.calls[0][0])).toEqual(['a/b']);
+
+    const failing = createSubscriptionRegistry({
+      subscribe: async () => {
+        throw new Error('down');
+      },
+      unsubscribe: vi.fn(),
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(failing.fetchListing(peKey('peA', 'a'))).resolves.toEqual([]);
+    warn.mockRestore();
+  });
+
   it('模块级桥把通知与重连转给当前挂载的注册器', async () => {
     const { port, subscribe } = makeHarness();
     const registry = createSubscriptionRegistry(port);
