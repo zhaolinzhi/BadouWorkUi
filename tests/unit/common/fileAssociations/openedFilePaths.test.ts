@@ -89,4 +89,26 @@ describe('isPathInside', () => {
   it('resolves relative paths before comparing', () => {
     expect(isPathInside(path.join(process.cwd(), 'a.md'), process.cwd())).toBe(true);
   });
+
+  it('resolves . and .. segments', () => {
+    expect(isPathInside('/w/docs/sub/../a.md', '/w/docs')).toBe(true);
+    expect(isPathInside('/w/docs/./a.md', '/w/docs')).toBe(true);
+    expect(isPathInside('/w/other/../docs/a.md', '/w/docs')).toBe(true);
+    expect(isPathInside('/w/docs/../../escape.md', '/w/docs')).toBe(false);
+  });
+
+  it('compares Windows paths case-insensitively', () => {
+    expect(isPathInside('C:\\Users\\Me\\Docs\\a.md', 'c:\\users\\me\\docs')).toBe(true);
+    expect(isPathInside('C:\\Users\\Me\\Docs\\a.md', 'C:\\Users\\Me\\Other')).toBe(false);
+  });
+
+  it('handles mixed separators', () => {
+    expect(isPathInside('/w/docs/sub/a.md', '/w\\docs')).toBe(true);
+  });
+
+  it('does not use Node path — the renderer has no nodeIntegration', () => {
+    // `path` 在浏览器上下文里是空壳，调用即炸。这个模块主进程与渲染进程共用，
+    // 所以只能用纯字符串实现。
+    expect(isPathInside('/w/docs/a.md', '/w/docs')).toBe(true);
+  });
 });

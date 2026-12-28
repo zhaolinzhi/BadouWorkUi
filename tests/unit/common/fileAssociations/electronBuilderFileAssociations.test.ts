@@ -34,7 +34,7 @@ const readRegisteredExtensions = (): string[] => {
 
 describe('electron-builder fileAssociations', () => {
   it('registers every extension of the runtime allowlist', () => {
-    expect(readRegisteredExtensions().sort()).toEqual([...SUPPORTED_DOCUMENT_EXTENSIONS].sort());
+    expect(readRegisteredExtensions().toSorted()).toEqual([...SUPPORTED_DOCUMENT_EXTENSIONS].toSorted());
   });
 
   it('registers the extensions the product asked for', () => {
