@@ -102,13 +102,18 @@ export const translateDelta = (target: DirRef, changes: readonly DeltaChange[]):
           warnMalformedDeltaOp(change.op, 'name');
           break;
         }
+        const isDir = change.kind === 'dir';
         const node: FileTreeNode<string> = {
           ref: childKey(change.name),
           name: change.name,
           // 桌面按 `isLeaf = !isDir` 投影 —— symlink 与文件同组，
           // 所以这里 symlink 落成 'file'。
-          kind: change.kind === 'dir' ? 'dir' : 'file',
-          childrenLoaded: true,
+          kind: isDir ? 'dir' : 'file',
+          // childrenLoaded 的语义是「**这个节点的子节点是否已取回**」，
+          // 不是「它是不是目录」：
+          // 新增的文件没有子节点可言（叶子）→ true；
+          // 新增的目录子节点**还没取回** → false。
+          childrenLoaded: !isDir,
         };
         if (change.excluded) node.excluded = true;
         out.push({ type: 'add', parent, node });

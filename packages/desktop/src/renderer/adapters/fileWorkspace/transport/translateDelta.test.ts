@@ -29,9 +29,21 @@ describe('translateDelta', () => {
       {
         type: 'add',
         parent: 'peA\0src',
-        node: { ref: 'peA\0src/sub', name: 'sub', kind: 'dir', childrenLoaded: true, excluded: true },
+        node: { ref: 'peA\0src/sub', name: 'sub', kind: 'dir', childrenLoaded: false, excluded: true },
       },
     ]);
+  });
+
+  it('childrenLoaded 的语义是「子节点是否已取回」：文件 true、目录 false', () => {
+    const dir = translateDelta(target, [{ op: 'added', name: 'sub', kind: 'dir' }]);
+    expect(dir[0]).toMatchObject({ type: 'add', node: { kind: 'dir', childrenLoaded: false } });
+
+    const file = translateDelta(target, [{ op: 'added', name: 'x.ts', kind: 'file' }]);
+    expect(file[0]).toMatchObject({ type: 'add', node: { kind: 'file', childrenLoaded: true } });
+
+    // symlink 落成 file → 同样没有子节点可言。
+    const link = translateDelta(target, [{ op: 'added', name: 'link', kind: 'symlink' }]);
+    expect(link[0]).toMatchObject({ type: 'add', node: { kind: 'file', childrenLoaded: true } });
   });
 
   it('symlink 落成 kind=file（与桌面 isLeaf = !isDir 一致）', () => {
