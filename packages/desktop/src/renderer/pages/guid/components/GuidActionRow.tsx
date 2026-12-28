@@ -111,6 +111,10 @@ type GuidActionRowProps = {
   selectedMcpServerIds: string[];
   onToggleMcpServer: (serverId: string) => void;
 
+  // Subagent capability switch (the conversation that is about to be created
+  // gets the `subagent_*` tools when it is on).
+  subagentNode?: React.ReactNode;
+
   // Send button
   loading: boolean;
   isButtonDisabled: boolean;
@@ -143,6 +147,7 @@ const GuidActionRow: React.FC<GuidActionRowProps> = ({
   mcpServers,
   selectedMcpServerIds,
   onToggleMcpServer,
+  subagentNode,
   loading,
   isButtonDisabled,
   speechInputNode,
@@ -633,9 +638,11 @@ const GuidActionRow: React.FC<GuidActionRowProps> = ({
       )}
       <div className={styles.actionSubmit}>
         {/* Desktop keeps the inline model/permission selectors; on mobile they move into the sheet. */}
-        {!isMobile && configOptionCount > 0 && (
+        {!isMobile && (configOptionCount > 0 || subagentNode) && (
           <div className={styles.actionConfigGroup} data-mobile={isMobile ? 'true' : undefined}>
             {modelSelectorNode}
+
+            {subagentNode}
 
             {showModeSwitch && (
               <AgentModeSelector

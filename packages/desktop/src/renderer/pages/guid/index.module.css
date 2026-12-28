@@ -200,6 +200,16 @@
   color: var(--text-primary) !important;
 }
 
+/* Subagent switch pill: primary blue while the capability is on
+ * (distinct from the neutral gray off state). */
+.actionSubmit :global(.sendbox-model-btn.subagent-toggle-pill--on),
+.actionSubmit :global(.sendbox-model-btn.subagent-toggle-pill--on:hover),
+.actionSubmit :global(.sendbox-model-btn.subagent-toggle-pill--on:active),
+.actionSubmit :global(.sendbox-model-btn.subagent-toggle-pill--on:focus),
+.actionSubmit :global(.sendbox-model-btn.subagent-toggle-pill--on:focus-visible) {
+  color: var(--primary, #165dff) !important;
+}
+
 /* 模型 / 授权选择器：设计稿 `.selector` —— 32px 高、8px 圆角、透明底、悬停才出色 */
 .actionConfigGroup :global(.sendbox-model-btn),
 .actionConfigGroup :global(.agent-mode-compact-pill) {

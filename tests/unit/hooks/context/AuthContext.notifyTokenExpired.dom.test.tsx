@@ -75,7 +75,7 @@ afterEach(() => {
 });
 
 describe('AuthContext.notifyTokenExpired', () => {
-  it('shows toast and logs out after 1s delay', async () => {
+  it('signs the user out without a toast', async () => {
     // Simulate a logged-in session so the post-logout transition is observable.
     localStorage.setItem('external_auth', JSON.stringify({ token: 'tok', userId: 'u1', username: 'u1' }));
 
@@ -100,13 +100,11 @@ describe('AuthContext.notifyTokenExpired', () => {
       captured!.notifyTokenExpired('task-center');
     });
 
-    expect(messageWarningMock).toHaveBeenCalledWith('common.sessionExpired');
-    expect(captured.status).toBe('authenticated');
+    // No toast: the login page the user lands on already says the session is
+    // over. The toast used to be the thing the user complained about.
+    expect(messageWarningMock).not.toHaveBeenCalled();
 
-    // Drive time forward and let any pending microtasks + state updates settle.
-    await act(async () => {
-      vi.advanceTimersByTimeAsync(1000);
-    });
+    // The sign-out is immediate — there is no toast to read anymore.
     await act(async () => {
       await Promise.resolve();
     });
@@ -138,16 +136,16 @@ describe('AuthContext.notifyTokenExpired', () => {
       captured!.notifyTokenExpired('kb-chat');
     });
 
-    expect(messageWarningMock).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      vi.advanceTimersByTimeAsync(1000);
-    });
     await act(async () => {
       await Promise.resolve();
     });
 
     expect(captured.status).toBe('unauthenticated');
+    // One sign-out: one AIPaaS logout request, not one per duplicate report.
+    const logoutCalls = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(
+      (call) => (call as unknown as [string])[0] === 'http://example.test/system/security/logout/logout'
+    );
+    expect(logoutCalls).toHaveLength(1);
   });
 
   it('resets the guard on successful login', async () => {
@@ -172,23 +170,32 @@ describe('AuthContext.notifyTokenExpired', () => {
     act(() => {
       captured!.notifyTokenExpired('task-center');
     });
-    expect(messageWarningMock).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      vi.advanceTimersByTimeAsync(1000);
-    });
     await act(async () => {
       await Promise.resolve();
     });
+
+    expect(captured.status).toBe('unauthenticated');
 
     act(() => {
       captured!.completeExternalLogin('new-tok', { id: 'u2', username: 'u2' });
     });
 
+    // The new session is live again, so a fresh expiry report has to be acted
+    // on: the guard is per session, not per app lifetime.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(captured.status).toBe('authenticated');
+
     act(() => {
       captured!.notifyTokenExpired('task-center');
     });
 
-    expect(messageWarningMock).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(captured.status).toBe('unauthenticated');
   });
 });

@@ -528,7 +528,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "در حال پردازش {{running}} / {{total}}",
+      "summary": "تکمیل شده {{completed}} / {{total}} ({{running}} در حال اجرا)",
+      "summaryDone": "تکمیل شده {{completed}} / {{total}}",
       "title": "تجزیه وظایف",
       "progress": "پیشرفت {{completed}} / {{total}} · {{percent}}%"
     },
@@ -536,7 +537,8 @@
       "pending": "در انتظار",
       "in_progress": "در حال انجام",
       "completed": "تکمیل‌شده",
-      "deleted": "لغو‌شده"
+      "deleted": "لغو‌شده",
+      "failed": "ناموفق"
     },
     "active": {
       "summary": "{{count}} فعال",
