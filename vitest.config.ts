@@ -77,6 +77,7 @@ export default defineConfig({
             'packages/desktop/src/renderer/micro-app/**/*.test.ts',
             'packages/desktop/src/renderer/shared/**/*.test.ts',
             'packages/desktop/src/renderer/pages/**/*.test.ts',
+            'packages/desktop/src/renderer/adapters/**/*.test.ts',
             'packages/desktop/src/process/resources/**/*.test.ts',
             'packages/desktop/src/process/backend/**/*.test.ts',
             'packages/microapps/**/*.test.ts',
