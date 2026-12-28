@@ -45,10 +45,30 @@
   background: var(--fw-bg-3);
 }
 
+/*
+ * 命中行的标题行：图标与名字横向排在一起。
+ *
+ * `.hit` 是纵向 flex，图标若是它的直接孩子会落在名字**上面**（另起一行）；
+ * 桌面命中行是「[图标] [名字]」横向，所以收进这个横向容器。
+ */
+.hitTitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hitIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
 .hitName {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .hitDetail {

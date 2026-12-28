@@ -83,6 +83,23 @@ describe('文件树搜索框', () => {
     expect(onPick).toHaveBeenCalledWith(hit);
   });
 
+  it('命中行渲染宿主的 icon', () => {
+    render(
+      <FileTreeSearch
+        onSearch={() => {}}
+        hits={[{ ref: 'a.ts', name: 'a.ts', icon: <span data-testid='hit-icon'>I</span> }]}
+      />
+    );
+    expect(screen.getByTestId('hit-icon')).toBeTruthy();
+  });
+
+  it('受控 value 时输入由宿主决定', () => {
+    const onValueChange = vi.fn();
+    render(<FileTreeSearch onSearch={() => {}} value='host query' onValueChange={onValueChange} />);
+    const input = screen.getByPlaceholderText('按文件名搜索') as HTMLInputElement;
+    expect(input.value).toBe('host query');
+  });
+
   it('没有 limitReached 时不显示上限提示', () => {
     render(<FileTreeSearch onSearch={() => {}} hits={[{ ref: 'a.ts', name: 'a.ts' }]} />);
     expect(screen.queryByText(/搜索结果过多/)).toBeNull();

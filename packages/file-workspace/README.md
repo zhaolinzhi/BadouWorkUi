@@ -571,7 +571,8 @@ setSeq((s) => s + 1);
 ### 其余组件
 
 - `FilePreviewPanel`：`adapter`、`fileRef`、`viewers`、`resolveAssetUrl`、`colorScheme`、`onSave`、`openSeq`、`idOf`、`className`（见上表）。
-- `FileTreeSearch`：`onSearch`、`searching`、`hits`、`onPick`、`renderHitActions`、`idOf`、`className`，类型 `FileTreeSearchProps<NodeRef>`。包内不认识 `NodeRef`，命中项由宿主喂进来。
+- `FileTreeSearch`：`onSearch`、`searching`、`hits`、`onPick`、`renderHitActions`、`idOf`、`value`、`onValueChange`、`className`，类型 `FileTreeSearchProps<NodeRef>`。包内不认识 `NodeRef`，命中项由宿主喂进来。
+  - **点中命中后要清空搜索框时，用受控 `value`**：给了 `value`，输入框的值就由宿主决定（宿主再配 `onValueChange` 收输入变化）。不给则组件自持输入值（现在的行为）。桌面点中命中后会清空输入并取消搜索——不然结果列表一直盖着已定位的树。
   - `onPick` 可以返回 promise（宿主常要先定位再打开预览）；**包不接住它**——它是 fire-and-forget，reject 会变成 unhandled rejection，宿主自己保证不抛。
   - `renderHitActions(hit)` 渲染宿主动作（如「加入聊天」）。位置在命中行**内部**、名字与路径之后——命中行是纵向布局，所以视觉上它落在**这一行的下方**，不是右侧。插槽里的点击**不会连带触发 `onPick`**——包对插槽做了 `stopPropagation`，因为「加入聊天」和「定位到树」在宿主那边是互斥语义。
   - 命中被宿主的上限截断时，给至少一条命中标上 `limitReached: true`，列表下方会显示「搜索结果过多，仅显示前 N 项」（N 取当前实际条数，词条 `searchLimitReached` 可覆盖）。
@@ -633,7 +634,7 @@ setSeq((s) => s + 1);
 | `FileTreeDelta<NodeRef>`        | `{ type: 'add', parent, node }` / `{ type: 'remove', parent, ref }` / `{ type: 'rename', parent, ref, name, newRef }` / `{ type: 'modified', parent, ref }` |
 | `FileTreeRoot<NodeRef>`         | `{ ref, name, meta? }`，根节点条目（见 `roots` prop）                                                                                                       |
 | `FileTreeRootMeta`              | 根节点元数据：`unavailable?` / `statusIcon?` / `removable?` 等                                                                                              |
-| `FileSearchHit<NodeRef>`        | `{ ref, name, detail?, limitReached? }`。`limitReached` 由**宿主**标注「结果被上限截断」，包据此提示「仅显示前 N 项」——包内不知道宿主截没截                 |
+| `FileSearchHit<NodeRef>`        | `{ ref, name, detail?, icon?, limitReached? }`。`limitReached` 由**宿主**标注「结果被上限截断」，包据此提示「仅显示前 N 项」——包内不知道宿主截没截。`icon` 是**宿主自绘的节点**，渲染在名字左边（图标集是宿主自己的，包不认识） |
 | `FileTreeMenuItem`              | 树右键菜单的菜单项：`{ key, label, disabled?, onSelect? }`（见「核心概念」的右键菜单一节）                                                                  |
 | `FileTreeHandle<NodeRef>`       | `{ reveal, expand, collapse, select }`，`FileTree` 通过 ref 暴露                                                                                            |
 | `FileTreeStateAdapter<NodeRef>` | `{ load, save }`，展开态 / 选中态的持久化通道（见 `FileTree` 章节）                                                                                         |

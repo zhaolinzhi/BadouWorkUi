@@ -42,6 +42,15 @@ export type FileTreeSearchProps<NodeRef = unknown> = {
    * `FileTree` / `FilePreviewPanel` 用的是同一个。
    */
   idOf?: (ref: NodeRef) => string;
+  /**
+   * 受控的输入值。给了它，输入框的值由宿主决定 —— 宿主可以在「点中命中后」
+   * 清空搜索框（否则结果列表一直盖着已定位的树）。
+   *
+   * 不给则组件自持输入值（现在的行为）。
+   */
+  value?: string;
+  /** 输入变化时回调（受控模式）。 */
+  onValueChange?: (value: string) => void;
   className?: string;
 };
 
@@ -61,10 +70,20 @@ export const FileTreeSearch = <NodeRef,>({
   onPick,
   renderHitActions,
   idOf,
+  value,
+  onValueChange,
   className,
 }: FileTreeSearchProps<NodeRef>) => {
   const labels = useLabels();
-  const [value, setValue] = React.useState('');
+  const [innerValue, setInnerValue] = React.useState('');
+  /**
+   * 受控优先：宿主给了 `value` 就以它为准，没给才用组件自持的值。
+   *
+   * 宿主点中命中后要清空搜索框（否则结果列表一直盖着已定位的树），唯一的
+   * 办法就是让宿主能写回输入值 —— 自持模式没有这条通路。
+   */
+  const isControlled = value !== undefined;
+  const currentValue = isControlled ? value : innerValue;
   /** 宿主没给 idOf 时退到 `String(ref)`——与 `FileTree` 的默认值一致。 */
   const nodeIdOf = idOf ?? ((ref: NodeRef) => String(ref));
   /**
@@ -80,18 +99,21 @@ export const FileTreeSearch = <NodeRef,>({
     <div className={[styles.root, className].filter(Boolean).join(' ')}>
       <Input
         className={styles.input}
-        value={value}
+        value={currentValue}
         allowClear
         size='small'
         placeholder={labels.searchPlaceholder}
         prefix={<Search theme='outline' size='14' />}
         onChange={(next) => {
-          setValue(next);
+          // 受控模式下不写内部 state —— 写也没用（渲染时以 `value` 为准），
+          // 只会让「宿主没回写」这个错误看起来像生效了。
+          if (!isControlled) setInnerValue(next);
+          onValueChange?.(next);
           onSearch(next);
         }}
       />
       {searching && <div className={styles.status}>{labels.searchSearching}</div>}
-      {!searching && value.trim() !== '' && hits.length === 0 && (
+      {!searching && currentValue.trim() !== '' && hits.length === 0 && (
         <div className={styles.status}>{labels.searchEmpty}</div>
       )}
       {hits.length > 0 && (
@@ -103,7 +125,17 @@ export const FileTreeSearch = <NodeRef,>({
               data-testid={`file-search-hit-${nodeIdOf(hit.ref)}`}
               onClick={() => onPick?.(hit)}
             >
-              <span className={styles.hitName}>{hit.name}</span>
+              {/*
+                标题行：图标 + 名字横向排在一起。
+
+                `.hit` 是纵向 flex，直接把图标当兄弟节点会落在名字**上面**
+                （另起一行）——而桌面命中行是「[图标] [名字 45%]」横向。所以
+                这里把图标与名字收进一个横向的 `.hitTitle`，路径与动作仍在下方。
+              */}
+              <span className={styles.hitTitle}>
+                {hit.icon ? <span className={styles.hitIcon}>{hit.icon}</span> : null}
+                <span className={styles.hitName}>{hit.name}</span>
+              </span>
               {hit.detail && <span className={styles.hitDetail}>{hit.detail}</span>}
               {renderHitActions && (
                 // 插槽内容包一层并截断冒泡：不截的话宿主的动作按钮会连命中行

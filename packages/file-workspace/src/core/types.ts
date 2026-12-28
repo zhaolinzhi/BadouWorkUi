@@ -98,6 +98,13 @@ export type FileSearchHit<NodeRef> = {
   name: string;
   detail?: string;
   /**
+   * 命中项的图标（宿主自绘）。命中行会把它渲染在名字前面。
+   *
+   * 为什么是节点而不是字符串：桌面命中行要显示「文件类型图标 + 名字」，
+   * 而图标集是桌面自己的（60KB 的 vscode-icons 映射表），包不认识。
+   */
+  icon?: React.ReactNode;
+  /**
    * 命中数已被宿主的上限截断。包据此在列表下方提示「仅显示前 N 项」
    * （N 取当前 `hits` 的长度）——否则用户会把截断后的列表当成全部结果。
    *
