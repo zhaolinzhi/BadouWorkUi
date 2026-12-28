@@ -213,7 +213,7 @@ type FileTreeSource<NodeRef = unknown> = {
   - **根的列表项不会被清**——根由宿主的 `roots` prop 管理，宿主自己移除它。根**下面的数据**仍会被级联清掉（那些是普通的子树记录）。
   - **级联只沿已加载的路径走**——中间某个目录自己没加载过时，从它出发遍历不到更深处已加载的数据，那些记录会残留。**宿主可实现 `subtreeRefsOf` 覆盖该边界**（见下）。
 - `rename` 增量**必须带 `newRef`**（改名后的新身份，由宿主按「旧 ref + 新名」算出）：包内无法从 `name` 反推新 ref。带了 `newRef` 且实现了 `renameRef` 时，包会把子树的旧身份整体迁到新身份（`children` 键与节点对象上的 `ref`、展开态、选中态、`modified` 标记），表现为「子目录仍然展开着」；不实现 `renameRef` 就只换节点名，子目录看起来像收起了。
-  - **对象型 ref 下改名只迁身份、不改显示名**（已知缺陷，见「已知限制」第 13 条）：包把增量里的 ref 归一后才去父节点的 `children` 列表里找那个节点，而列表里存的是**另一个实例**——找不到，改名这一步静默落空；随后身份迁移照常进行。结果是 `ref` 变了、`name` 还是旧的。字符串型 ref 按值相等，不受影响。
+  - **对象型 ref 同样改名生效**：包在父节点的 `children` 列表里按 **id**（`idOf`）找那个节点、并把它自己的实例喂给改名与身份迁移两步——增量里推来的 ref 是宿主新建的副本，按引用比会落空。宿主用对象型身份（如 `{ pe_id, relative_path }`）时**必须**传 `idOf`，否则包只能按引用比、改名会静默落空。
 - **目录订阅会真正切到新身份**：改名子树里每个**已订阅**的目录，包会退订旧目标、并按新 ref 重新调 `watch`。按路径订阅的后端（桌面就是 `fs/subscribe { targets }`）在目录改名后旧路径的订阅已失效，不重新订阅的话改名后的子树收不到增量、树会陈旧。折叠着的目录本来就没订阅，不会因为改名被订上。
 
 **`renameRef` 的契约**：返回的函数作用在**该目录子树内**的 ref 上时返回改名后的新身份，作用在子树外的 ref 上时**必须原样返回**。「哪些 ref 属于子树」由宿主判定——包内不认识 `NodeRef` 的结构，用字符串前缀去猜对对象型 ref 会误伤整棵树。照契约实现的宿主函数可以很朴素：
@@ -286,10 +286,9 @@ type FilePreviewAdapter<NodeRef = unknown> = {
 
 viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`language`、`readOnly`、`onChange`、`nodeRef`、`metadata`、`resolveAssetUrl`、`colorScheme`。
 
-> **组合件不透传 `resolveAssetUrl`**：`FilePreviewPanel` 有这个 prop，`FileWorkspace` **没有**——
-> 它内部渲染面板时不接这一路。宿主用组合件时，markdown 里的相对图片地址**不会**被解析（原样
-> 使用）。要让 markdown 图片能加载，要么宿主自己在 `preview.read` 里把相对地址换成绝对地址，
-> 要么自己注入一个 markdown viewer，要么不用组合件、直接用 `FilePreviewPanel`。
+> **markdown 里的相对图片地址要靠宿主解析**：`resolveAssetUrl` 在 `FilePreviewPanel` 与
+> `FileWorkspace`（组合件）上都有，透传给内置的 `MarkdownViewer`。不传时相对地址**原样使用**，
+> 多半加载不出来。
 
 ### `contextMenuItems`：树的右键菜单
 
@@ -340,6 +339,7 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `preview`             | `FilePreviewAdapter<NodeRef>`                               | 预览的读写来源（必选）                                                                                                                                                                                       |
 | `roots`               | `FileTreeRoot<NodeRef>[]`                                   | 根节点（必选）。`name` 必填——包不再拿 `idOf(ref)` 兜底，漏了 `name` 就是一行空白标题。`meta.unavailable` 时该根置灰并显示 `meta.statusIcon`；`meta.removable` 只是「可被移除」的资格标记，包不生成任何菜单项 |
 | `viewers`             | `FileViewerRegistry<NodeRef>`                               | 宿主注入的 viewer                                                                                                                                                                                            |
+| `resolveAssetUrl`     | `(src) => string \| undefined`                              | markdown 相对图片地址的解析，透传给预览面板（契约同 `FilePreviewPanel` 同名的 prop）                                                                                                                            |
 | `onSave`              | `(id, content, ref) => Promise<SaveOutcome> \| SaveOutcome` | 宿主接管保存（见下）                                                                                                                                                                                         |
 | `themeVars`           | `FileWorkspaceTheme`                                        | 主题变量覆盖，以行内 style 挂在根元素上                                                                                                                                                                      |
 | `colorScheme`         | `'light' \| 'dark'`                                         | 告知宿主当前配色，供 viewer 切换代码高亮主题                                                                                                                                                                 |
@@ -821,7 +821,5 @@ import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace
 10. **右键菜单不支持图标字段与分组**。菜单项的 `label` 是 `ReactNode`，宿主要图标就自己在 `label` 里给节点；分隔线 / 二级菜单暂不支持（Arco 的 `Menu.ItemGroup` 能做，需要时再加）。
 11. **加载失败的目录右击不弹菜单**。加载失败的目录会渲染成错误占位（错误文案 + 「重试」按钮），包在这个分支里**先于菜单项求值就返回了**，所以它没有右键菜单。这与拖拽不一致——**加载失败的目录仍然可以作为拖拽落点**（能拖进去）。宿主若希望失败目录也能出菜单（例如「复制路径」「重试」），当前包给不了；这不是 bug，是「错误占位保持不变」的设计选择。
 12. **删除的级联清理只沿已加载的路径走**。中间某个目录自己没加载过时，包从它出发遍历不到更深处已加载的记录，那些残留（展开标记、订阅、`children` 记录）清不掉——层级关系只有宿主知道，包内不猜（`NodeRef` 对包内是不透明的）。**宿主可实现 `source.subtreeRefsOf` 覆盖该边界**（见上文契约）；不实现时残留的范围就停在这里。
-13. **对象型 ref 的 `rename` 增量不改显示名**（**实现缺陷，尚未修**）。包在处理 rename 时把增量里的 ref **归一**（`canonical`）后才去父节点的 `children` 列表里找那个节点，而列表里存的仍是**未归一的另一个实例**——`applyDelta` 按 `===` 匹配，找不到就静默跳过改名；随后的身份迁移照常执行。净结果：`ref` 迁到了新身份、`name` 还是旧的。字符串型 ref 按值相等，永远命中，不受影响。
-14. **组件层的「根内容键」不含 `statusIcon`，只换图标不会刷新**（**实测确认**）。组件用「身份 + 显示名 + `unavailable` + `removable`」当内容键来决定要不要调 `syncRoots`，`statusIcon` 刻意不进键——宿主给的 React 节点每次渲染都是新引用，按引用比等于永远判定为「变了」，会引发无意义的重渲。后果：**只换 `statusIcon`、其余字段原样时，树上的状态图标不更新**（哪怕是「无 → 有」）。实践里 `statusIcon` 总与 `unavailable` 同进同出（见 `FileTreeRootMeta`），所以只有「可达状态下换图标」才碰得到；注入外部 store 时不受此影响（`store.syncRoots` 由宿主直接调，`sameMeta` 那条路径是按引用比 `statusIcon` 的，换了就生效）。
-15. **`fileIconResolver` 的签名是 `(node, ctx) => ReactNode`，`ctx` 带展开态**。这是相对「只有一个参数」的旧写法的**签名变更**：只接第一个参数的旧写法仍然合法（JS 少接参数不报错），但**读 `ctx.expanded` 的代码必须先确认版本**。包内保证第二个参数恒有值（`{ expanded: boolean }`），`expanded` 是「这个目录当前是否展开着」——加载失败的目录不算展开（它显示错误占位，展开箭头留着让用户重试）。
-16. **组合件 `FileWorkspace` 不透传 `resolveAssetUrl`**。`FilePreviewPanel` 有这个 prop（markdown 的相对图片地址交给宿主解析），组合件内部渲染面板时**不接这一路**——用组合件时 markdown 图片会原样使用相对地址，多半加载不出来。出路见「`viewers`：渲染不了的格式怎么办」一节末尾的提示。
+13. **组件层的「根内容键」不含 `statusIcon`，只换图标不会刷新**（**实测确认**）。组件用「身份 + 显示名 + `unavailable` + `removable`」当内容键来决定要不要调 `syncRoots`，`statusIcon` 刻意不进键——宿主给的 React 节点每次渲染都是新引用，按引用比等于永远判定为「变了」，会引发无意义的重渲。后果：**只换 `statusIcon`、其余字段原样时，树上的状态图标不更新**（哪怕是「无 → 有」）。实践里 `statusIcon` 总与 `unavailable` 同进同出（见 `FileTreeRootMeta`），所以只有「可达状态下换图标」才碰得到；注入外部 store 时不受此影响（`store.syncRoots` 由宿主直接调，`sameMeta` 那条路径是按引用比 `statusIcon` 的，换了就生效）。
+14. **`fileIconResolver` 的签名是 `(node, ctx) => ReactNode`，`ctx` 带展开态**。这是相对「只有一个参数」的旧写法的**签名变更**：只接第一个参数的旧写法仍然合法（JS 少接参数不报错），但**读 `ctx.expanded` 的代码必须先确认版本**。包内保证第二个参数恒有值（`{ expanded: boolean }`），`expanded` 是「这个目录当前是否展开着」——加载失败的目录不算展开（它显示错误占位，展开箭头留着让用户重试）。

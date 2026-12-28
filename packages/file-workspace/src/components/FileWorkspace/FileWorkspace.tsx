@@ -27,6 +27,13 @@ export type FileWorkspaceProps<NodeRef = unknown> = {
   /** 宿主注入的 viewer */
   viewers?: FileViewerRegistry<NodeRef>;
   /**
+   * markdown 里的相对图片/链接地址 → 可加载的 URL，透传给预览面板。
+   *
+   * 宿主知道资源该从哪儿取（桌面对 `ChatFileRef` 做解析）。不传则 markdown 里的
+   * 相对地址原样使用，多半加载不出来。契约同 `FilePreviewPanelProps.resolveAssetUrl`。
+   */
+  resolveAssetUrl?: (src: string) => string | undefined;
+  /**
    * 主题变量（覆盖包内默认值），以行内 style 挂在工作区根元素上。
    *
    * 刻意**不叫 `theme`**：viewer 那侧的 `colorScheme` 才是明暗，命名混了
@@ -127,6 +134,7 @@ export const FileWorkspace = <NodeRef,>({
   preview,
   roots,
   viewers,
+  resolveAssetUrl,
   themeVars,
   colorScheme,
   labels,
@@ -307,6 +315,7 @@ export const FileWorkspace = <NodeRef,>({
             fileRef={previewRef}
             openSeq={openSeq}
             viewers={viewers}
+            resolveAssetUrl={resolveAssetUrl}
             colorScheme={colorScheme}
             onSave={onSave}
             idOf={idOf}

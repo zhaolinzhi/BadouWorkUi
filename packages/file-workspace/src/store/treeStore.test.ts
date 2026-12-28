@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMemoryDeltaSource, createMemorySource, createObjectRefSource } from '../testing/createMemorySource';
+import type { FileTreeSource } from '../core/ports';
+import type { FileTreeDelta } from '../core/types';
+import {
+  createMemoryDeltaSource,
+  createMemorySource,
+  createObjectRefSource,
+  type MemoryTree,
+} from '../testing/createMemorySource';
 import { collectRefs } from './treeModel';
 import { createTreeStore } from './treeStore';
 
@@ -39,6 +46,17 @@ const objectTree = {
 
 /** 宿主给对象型 ref 的 id 函数（不传的话 intern 表不启用，见 canIntern）。 */
 const objIdOf = (ref: { path: string }): string => ref.path;
+
+/**
+ * 对象型 ref 版的 {@link hostRename}：只换该子树内的 ref，子树外原样返回。
+ *
+ * 与字符串版同一条契约（「哪些 ref 属于子树」由宿主判定），只是身份是 `{ path }`。
+ */
+const objectHostRename: NonNullable<FileTreeSource<{ path: string }>['renameRef']> = (oldRef, newRef) => (ref) => {
+  if (ref === oldRef) return newRef;
+  if (!ref.path.startsWith(`${oldRef.path}/`)) return ref;
+  return { path: `${newRef.path}${ref.path.slice(oldRef.path.length)}` };
+};
 
 /** JSON 往返的持久化通道：save 深拷、load 再深拷 —— 每次 load 都是新实例。 */
 const jsonAdapter = (initial?: { expanded: { path: string }[]; selected: null }) => {
@@ -628,6 +646,172 @@ describe('rename 的前缀迁移', () => {
     // 却仍做身份迁移就会留下一条没人引用的孤儿记录。
     expect(view.snapshot.children.has('mid')).toBe(true);
     expect(view.snapshot.children.has('renamed')).toBe(false);
+  });
+});
+
+describe('rename × 对象型 ref', () => {
+  // 桌面的 `ChatFileRef` 就是对象型 `{ pe_id, relative_path }`。增量里的 ref 是
+  // 宿主推来的**新实例**，与父节点 children 列表里那个不是同一个对象——包里所有
+  // 按 `===` 的匹配都会落空。钉住「名字与身份都改得掉」。
+  type ObjRef = { path: string };
+
+  /** 按 id 取某个目录下已加载的 children（children 的键是树里的实例，不能按引用查）。 */
+  const kidsOf = (store: ReturnType<typeof createTreeStore<ObjRef>>, path: string) =>
+    [...store.getView().snapshot.children.entries()]
+      .find(([key]) => key.path === path)?.[1]
+      ?.map((n) => ({ name: n.name, refPath: n.ref.path }));
+
+  /**
+   * 对象型数据源 + 增量推送。`listChildren` 每次都造**新** ref 实例（同桌面）。
+   *
+   * `withRename` 决定宿主是否提供 `renameRef`（改名后的身份迁移规则）。不提供时
+   * 包退化为「只改名、不迁子树」——那条降级路径在对象型 ref 下同样要生效。
+   */
+  const objectDeltaSource = (spec: Record<string, { kind: 'dir' | 'file' }>, withRename = false) => {
+    const base = createMemorySource({ tree: spec as MemoryTree });
+    const watchers = new Set<(delta: FileTreeDelta<ObjRef>) => void>();
+    return {
+      async listChildren(ref: ObjRef) {
+        const nodes = await base.listChildren(ref.path);
+        // 每次造新实例：这正是对象型 ref 在真实宿主下的形状（增量推来的 ref
+        // 与树里那个不是同一个对象）。
+        return nodes.map((node) => Object.assign({}, node, { ref: { path: node.ref } }));
+      },
+      async reveal() {
+        return [];
+      },
+      watch(_ref: ObjRef, handlers: { onDelta: (delta: FileTreeDelta<ObjRef>) => void }) {
+        watchers.add(handlers.onDelta);
+        return () => {
+          watchers.delete(handlers.onDelta);
+        };
+      },
+      ...(withRename ? { renameRef: objectHostRename } : {}),
+      push(delta: FileTreeDelta<ObjRef>) {
+        watchers.forEach((w) => w(delta));
+      },
+    };
+  };
+
+  it('对象型 ref：改名同时改显示名与身份（不是只迁身份）', async () => {
+    // 内存数据源的根是 ''：根的 children 就是 'old' 这一层。
+    const source = objectDeltaSource({ old: { kind: 'dir' }, 'old/sub': { kind: 'dir' } }, true);
+    const store = createTreeStore<ObjRef>(source, { roots: [{ ref: { path: '' }, name: '' }], idOf: objIdOf });
+    await store.init([{ ref: { path: '' }, name: '' }]);
+    // 订阅随「展开」建立（init 不订阅），先展开根才收得到增量。
+    await store.expand({ path: '' });
+    expect(kidsOf(store, '')?.map((n) => n.name)).toEqual(['old']);
+
+    // 增量推来的是**全新实例**（宿主每次算身份都会新建对象）。
+    source.push({
+      type: 'rename',
+      parent: { path: '' },
+      ref: { path: 'old' },
+      name: 'renamed',
+      newRef: { path: 'renamed' },
+    });
+
+    // 显示名必须改掉：只迁身份不改名会留下「ref 是新的、名字还是旧的」的半迁移。
+    expect(kidsOf(store, '')).toEqual([{ name: 'renamed', refPath: 'renamed' }]);
+  });
+
+  it('对象型 ref：子树身份跟着迁移（展开态不丢）', async () => {
+    const source = objectDeltaSource(
+      { old: { kind: 'dir' }, 'old/sub': { kind: 'dir' }, 'old/sub/x.ts': { kind: 'file' } },
+      true
+    );
+    const store = createTreeStore<ObjRef>(source, { roots: [{ ref: { path: '' }, name: '' }], idOf: objIdOf });
+    await store.init([{ ref: { path: '' }, name: '' }]);
+    await store.expand({ path: '' });
+    await store.expand({ path: 'old' });
+    await store.expand({ path: 'old/sub' });
+    expect([...store.getView().expanded].map(objIdOf)).toContain('old/sub');
+
+    // 改的是 'old' 这个名字，它的子树（'old/sub' 及更深）整体迁到新前缀。
+    source.push({
+      type: 'rename',
+      parent: { path: '' },
+      ref: { path: 'old' },
+      name: 'renamed',
+      newRef: { path: 'renamed' },
+    });
+
+    const view = store.getView();
+    const expandedIds = [...view.expanded].map(objIdOf);
+    expect(expandedIds).toContain('renamed/sub');
+    expect(expandedIds).not.toContain('old/sub');
+    // 子目录的 children 记录也迁到了新键下，且子节点内容还在。
+    const childKeys = [...view.snapshot.children.keys()].map(objIdOf);
+    expect(childKeys).toContain('renamed/sub');
+    expect(childKeys).not.toContain('old/sub');
+    expect(kidsOf(store, 'renamed/sub')?.map((n) => n.name)).toEqual(['x.ts']);
+  });
+
+  it('对象型 ref：宿主没给 renameRef 时仍改得掉名字', async () => {
+    const source = objectDeltaSource({ old: { kind: 'dir' }, 'old/sub': { kind: 'dir' } });
+    const store = createTreeStore<ObjRef>(source, { roots: [{ ref: { path: '' }, name: '' }], idOf: objIdOf });
+    await store.init([{ ref: { path: '' }, name: '' }]);
+    await store.expand({ path: '' });
+
+    source.push({
+      type: 'rename',
+      parent: { path: '' },
+      ref: { path: 'old' },
+      name: 'renamed',
+      newRef: { path: 'renamed' },
+    });
+
+    // 降级路径（只改名、不迁子树）在对象型 ref 下同样要改得掉名字。
+    expect(kidsOf(store, '')?.map((n) => n.name)).toEqual(['renamed']);
+  });
+
+  it('对象型 ref：列表里没有该节点时整条增量仍被忽略', async () => {
+    // 根的 children 只有 'other'；'mid' 不是根的直接子节点（它的 children 可以被
+    // 单独加载，但不在根的列表里）—— 改名无处可落。
+    const source = objectDeltaSource({ other: { kind: 'file' }, 'deep/mid/x.ts': { kind: 'file' } }, true);
+    const store = createTreeStore<ObjRef>(source, { roots: [{ ref: { path: '' }, name: '' }], idOf: objIdOf });
+    await store.init([{ ref: { path: '' }, name: '' }]);
+    expect(
+      kidsOf(store, '')
+        ?.map((n) => n.name)
+        .toSorted()
+    ).toEqual(['deep', 'other']);
+    // 'deep/mid' 不在根的列表里，但它自己的 children 被加载过。
+    await store.expand({ path: 'deep/mid' });
+    expect([...store.getView().snapshot.children.keys()].map(objIdOf)).toContain('deep/mid');
+
+    source.push({
+      type: 'rename',
+      parent: { path: '' },
+      ref: { path: 'deep/mid' },
+      name: 'renamed',
+      newRef: { path: 'deep/renamed' },
+    });
+
+    const childKeys = [...store.getView().snapshot.children.keys()].map(objIdOf);
+    expect(childKeys).toContain('deep/mid');
+    expect(childKeys).not.toContain('deep/renamed');
+  });
+
+  it('对象型 ref：宿主没传 idOf 时按引用比，不会把整棵树认成同一个节点', async () => {
+    // `idOf` 缺省是 `String()`，对对象型 ref 恒为 '[object Object]'。若实现先
+    // canonical 再按 id 比，整棵树的节点会坍缩成同一个——这条钉住「没 idOf 也不误伤」。
+    const source = objectDeltaSource({ a: { kind: 'dir' }, b: { kind: 'dir' } }, true);
+    const store = createTreeStore<ObjRef>(source, { roots: [{ ref: { path: '' }, name: '' }] });
+    await store.init([{ ref: { path: '' }, name: '' }]);
+    expect(kidsOf(store, '')?.map((n) => n.name)).toEqual(['a', 'b']);
+
+    source.push({
+      type: 'rename',
+      parent: { path: '' },
+      ref: { path: 'a' },
+      name: 'renamed',
+      newRef: { path: 'renamed' },
+    });
+
+    // 增量里的 ref 是全新实例，与列表里的不是同一个对象 → 按引用比找不到，
+    // 整条增量被忽略。b 的名字绝不能被顺带改掉。
+    expect(kidsOf(store, '')?.map((n) => n.name)).toEqual(['a', 'b']);
   });
 });
 

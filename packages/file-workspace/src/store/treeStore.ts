@@ -419,26 +419,47 @@ export const createTreeStore = <NodeRef>(
       // 会留下「名字没改、身份变了」的半迁移状态。
       const siblings = view.snapshot.children.get(canonical(delta.parent));
       if (!siblings) return;
-      // 父目录已加载 ≠ 节点在父的列表里。列表里没有该节点时改名无处可落，
-      // 却仍做身份迁移就会留下一条没人引用的孤儿记录（旧键的数据在视图里
-      // 消失、新键下没有任何节点指向它）。
-      const oldRef = canonical(delta.ref);
-      if (!siblings.some((node) => node.ref === oldRef)) return;
-      // 改名的两件事要分两步：先改**名字**（节点在父目录的 children 列表里，
-      // 改完要按新名字重排），再改**身份**（ref 与子树的前缀）。
+      // 在父的列表里按 **id** 找这个节点，拿到它自己那个实例（`matchRef`）——
+      // 后面改名与身份迁移都以它为准。
       //
-      // 顺序不能反：applyDelta 是按旧 ref 在父的列表里找节点并改名的，
-      // 身份先迁走的话它就找不到那个节点了。
-      const renamed = applyDelta(view.snapshot, delta);
+      // 为什么按 id 而不是 `===`：增量里的 ref 是宿主推来的实例，对象型 ref 下
+      // 它几乎必然与列表里那个不是同一个对象（数据源每次 `listChildren` 都造新的），
+      // 按引用比会落空 —— 改名这一步静默失败，随后的身份迁移却照常进行，结果是
+      // 「ref 迁了、名字还是旧的」。`applyDelta` 与 `migrateSubtreeRefs` 比的都是
+      // 列表里的实例，所以传副本会在**两边同时**落空。字符串 ref 按值相等，
+      // 两种比法等价。
+      //
+      // 为什么不先 `canonical` 归一：归一只在「宿主给了能区分节点的 `idOf`」时才
+      // 可靠，而那种情况下直接按 `idOf` 比就够了；宿主没给 `idOf` 时它退化成
+      // `String()`，对对象型 ref 恒是 `'[object Object]'`——先归一会把整棵树的
+      // 节点都当成同一个，比按引用还糟。
+      //
+      // 找不到 = 父目录已加载但列表里没有该节点，改名无处可落 → **整条忽略**：
+      // 只迁身份不改名会留下一条没人引用的孤儿记录（旧键的数据在视图里消失、
+      // 新键下没有任何节点指向它）。
+      const oldId = idOf(delta.ref);
+      const matchRef = siblings.find((node) => idOf(node.ref) === oldId)?.ref;
+      if (!matchRef) return;
+      // 改名的两件事要分两步：先改**名字**（节点在父目录的 children 列表里，
+      // 改完要按新名字重排），再改**身份**（ref 与子树的前缀）。顺序不能反：
+      // `applyDelta` 是按旧 ref 在父的列表里找节点并改名的，身份先迁走的话
+      // 它就找不到那个节点了。
+      //
+      // **`ref` 与 `parent` 都要换成树里的实例**：`applyDelta` 先按 `delta.parent`
+      // 在 `children` 里取父的列表、再按 `delta.ref` 在列表里找节点，两处都是
+      // `===`。只换 `ref` 不换 `parent` 的话，`children.get(delta.parent)` 拿增量
+      // 里的副本去查、查不到，整条增量直接落空——名字照样改不掉。字符串 ref
+      // 按值相等，两种写法等价。
+      const renamed = applyDelta(view.snapshot, { ...delta, parent: canonical(delta.parent), ref: matchRef });
       // 身份迁移需要宿主的规则：包内无法从 `name` 反推新 ref，也无法判断
       // 哪些 ref 属于该子树（与 `reveal` 同一个约束）。
-      const rename = source.renameRef?.(delta.ref, delta.newRef);
+      const rename = source.renameRef?.(matchRef, delta.newRef);
       if (!rename) {
         // 宿主没给迁移规则：只改名，子树保持旧前缀（已知降级，见 FileTreeSource.renameRef）。
         setView({ snapshot: renamed });
         return;
       }
-      const migrated = migrateSubtreeRefs(renamed, view.expanded, oldRef, delta.newRef, rename);
+      const migrated = migrateSubtreeRefs(renamed, view.expanded, matchRef, delta.newRef, rename);
       // intern 表跟着迁移：子树里每条记录的规范实例都要换到新身份上。不迁的话
       // 后续任何按 id 的归一都还指向已经不存在的旧身份，改名后的子树在
       // 「按 id 记账」的簿记里会全部错位。

@@ -129,6 +129,31 @@ describe('组合件', () => {
     await waitFor(() => expect(screen.getByText('文档')).toBeTruthy());
   });
 
+  it('resolveAssetUrl 透传到预览面板：markdown 相对图片被解析', async () => {
+    // 桌面的 markdown 里有相对图片地址（`![](img/x.png)`），要宿主解析成可加载的
+    // URL。组合件必须把这一路透传给 FilePreviewPanel——不透传的话图片全部加载不出来。
+    const mdAdapter: FilePreviewAdapter<string> = {
+      read: vi.fn(async () => ({
+        content: '![图](img/x.png)',
+        contentType: 'markdown' as const,
+        metadata: { title: 'doc.md' },
+      })),
+      save: vi.fn(async () => ({ kind: 'ok' as const })),
+    };
+    const { container } = render(
+      <FileWorkspace
+        source={source}
+        preview={mdAdapter}
+        roots={ROOTS}
+        resolveAssetUrl={(src) => `https://cdn/${src}`}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy());
+    fireEvent.click(screen.getByText('README.md'));
+    await waitFor(() => expect(container.querySelector('img')).toBeTruthy());
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://cdn/img/x.png');
+  });
+
   it('onSave 回传 conflict 时显示冲突提示', async () => {
     const onSave = vi.fn(async () => ({ kind: 'conflict' as const }));
     const readAdapter: FilePreviewAdapter<string> = {
