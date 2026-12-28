@@ -317,6 +317,146 @@ describe('remove 的级联清理', () => {
   });
 });
 
+describe('宿主提供的子树谓词', () => {
+  /**
+   * 一棵「中间目录加载失败、更深处却加载了」的树。
+   *
+   * 包内沿**已加载的路径**走：`d` 加载了、`d/mid` 没加载成功，从 `d` 出发就
+   * 走不到 `d/mid/deep` —— 那一段的残留（展开标记、订阅、children 记录）
+   * 正是这个能力要解决的。宿主知道层级关系，能把它列出来。
+   */
+  const brokenMiddleTree = {
+    tree: { 'd/mid/deep/x.ts': { kind: 'file' as const } },
+    failPaths: ['d/mid'],
+  };
+
+  /** 恢复出来的展开态：三个目录都在记录里（孤儿过滤因此放行）。 */
+  const restoredExpanded = ['d', 'd/mid', 'd/mid/deep'];
+
+  it('宿主给出子树谓词时，remove 会清掉它列出的后代', async () => {
+    const stopped: string[] = [];
+    const base = createMemoryDeltaSource(brokenMiddleTree);
+    const source = {
+      ...base,
+      watch: (ref: string, handlers: Parameters<typeof base.watch>[1]) => {
+        const stop = base.watch(ref, handlers);
+        return () => {
+          stopped.push(ref);
+          stop();
+        };
+      },
+      // 宿主知道完整的层级：`d/mid/deep` 是 `d` 的后代，哪怕它自己没加载过。
+      subtreeRefsOf: (ref: string) => (ref === 'd' ? ['d', 'd/mid', 'd/mid/deep'] : []),
+    };
+    const store = createTreeStore(source, {
+      roots: [{ ref: '', name: '' }],
+      stateAdapter: { load: () => ({ expanded: restoredExpanded, selected: null }), save: () => {} },
+    });
+    await store.init([{ ref: '', name: '' }]);
+    // 前提：中间目录没加载成功，更深处却加载了。
+    expect(store.getView().snapshot.children.has('d/mid')).toBe(false);
+    expect(store.getView().snapshot.children.has('d/mid/deep')).toBe(true);
+    expect(store.getView().expanded.has('d/mid/deep')).toBe(true);
+
+    source.push({ type: 'remove', parent: '', ref: 'd' });
+
+    const view = store.getView();
+    // 谓词列出的后代：展开态清掉、订阅退掉、children 记录清掉。
+    expect(view.expanded.has('d/mid/deep')).toBe(false);
+    expect(view.snapshot.children.has('d/mid/deep')).toBe(false);
+    expect(stopped).toContain('d/mid/deep');
+  });
+
+  it('与 renameRef 不冲突：改名管身份迁移，删除管状态清理', async () => {
+    // 两个宿主回调方向相反：renameRef 把子树迁到新身份，subtreeRefsOf 把
+    // 子树清干净。它们互不干扰——改名后谓词照样按新身份工作。
+    const base = createMemoryDeltaSource({
+      tree: {
+        'old/mid': { kind: 'dir' },
+        'old/mid/deep': { kind: 'dir' },
+        'old/mid/deep/x.ts': { kind: 'file' },
+      },
+      // 中间目录加载失败：包内沿已加载路径从 'old/mid' 走不到 'old/mid/deep'。
+      failPaths: ['old/mid'],
+    });
+    const source = {
+      ...base,
+      renameRef: hostRename,
+      // 谓词按「自己那套身份规则」给子树：改名后旧名字不再匹配，新名字才匹配。
+      subtreeRefsOf: (ref: string) => {
+        if (ref === 'old/mid') return ['old/mid', 'old/mid/deep', 'old/mid/deep/x.ts'];
+        if (ref === 'old/renamed') return ['old/renamed', 'old/renamed/deep', 'old/renamed/deep/x.ts'];
+        return [];
+      },
+    };
+    const store = createTreeStore(source, { roots: [{ ref: 'old', name: '' }] });
+    await store.init([{ ref: 'old', name: '' }]);
+    // 直接展开更深处：中间目录没加载过，包内沿已加载路径走不到它。
+    await store.expand('old/mid/deep');
+    expect(store.getView().expanded.has('old/mid/deep')).toBe(true);
+
+    // 改名：子树迁到新身份，展开态跟着迁。
+    source.push({ type: 'rename', parent: 'old', ref: 'old/mid', name: 'renamed', newRef: 'old/renamed' });
+    expect(store.getView().expanded.has('old/renamed/deep')).toBe(true);
+    expect(store.getView().expanded.has('old/mid/deep')).toBe(false);
+
+    // 删除：谓词按**新身份**给出子树，残留一样清得掉。
+    source.push({ type: 'remove', parent: 'old', ref: 'old/renamed' });
+    expect(store.getView().expanded.has('old/renamed/deep')).toBe(false);
+    expect(store.getView().snapshot.children.has('old/renamed/deep')).toBe(false);
+  });
+
+  it('宿主不给子树谓词时，级联只沿已加载的路径走（已知边界）', async () => {
+    const base = createMemoryDeltaSource(brokenMiddleTree);
+    const store = createTreeStore(base, {
+      roots: [{ ref: '', name: '' }],
+      stateAdapter: { load: () => ({ expanded: restoredExpanded, selected: null }), save: () => {} },
+    });
+    await store.init([{ ref: '', name: '' }]);
+
+    base.push({ type: 'remove', parent: '', ref: 'd' });
+
+    const view = store.getView();
+    // 没有谓词时，包里走不到的那一段会残留 —— 这正是 `subtreeRefsOf` 的用武之地。
+    expect(view.expanded.has('d/mid/deep')).toBe(true);
+    expect(view.snapshot.children.has('d/mid/deep')).toBe(true);
+  });
+
+  it('对象型 ref：增量的 ref 先归一再级联，children 记录清得掉', async () => {
+    // 增量里的 ref 是宿主推来的实例，未必与树里那个是同一个对象（对象型 ref
+    // 尤其如此）。不归一的话 `applyDelta` 按 ref 查 `children` 一律查不到 ——
+    // 级联清理对对象型 ref 完全失效（children 记录残留）。
+    const watchers: ((delta: unknown) => void)[] = [];
+    const source = {
+      listChildren: async (ref: { path: string }) => {
+        if (ref.path === '') return [{ ref: { path: 'a' }, name: 'a', kind: 'dir' as const }];
+        if (ref.path === 'a') return [{ ref: { path: 'a/b' }, name: 'b', kind: 'dir' as const }];
+        return [];
+      },
+      reveal: async () => [],
+      watch: (_ref: { path: string }, handlers: { onDelta: (delta: unknown) => void }) => {
+        watchers.push(handlers.onDelta);
+        return () => {};
+      },
+    };
+    const store = createTreeStore(source, {
+      roots: [{ ref: { path: '' }, name: '' }],
+      idOf: objIdOf,
+    });
+    await store.init([{ ref: { path: '' }, name: '' }]);
+    await store.expand({ path: 'a' });
+    await store.expand({ path: 'a/b' });
+
+    // 宿主推来的是**全新的实例**（模拟序列化往返后的 ref）。
+    watchers.forEach((onDelta) => onDelta({ type: 'remove', parent: { path: '' }, ref: { path: 'a' } }));
+
+    const view = store.getView();
+    const childrenKeys = [...view.snapshot.children.keys()].map(objIdOf);
+    expect(childrenKeys).not.toContain('a');
+    expect(childrenKeys).not.toContain('a/b');
+  });
+});
+
 describe('rename 的前缀迁移', () => {
   it('目录改名后，子树 children 键与展开态迁到新前缀', async () => {
     const base = createMemoryDeltaSource({

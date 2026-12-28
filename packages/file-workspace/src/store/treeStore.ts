@@ -340,6 +340,32 @@ export const createTreeStore = <NodeRef>(
     watched.delete(ref);
   };
 
+  /**
+   * 宿主给的子树集合（`source.subtreeRefsOf`）。
+   *
+   * **为什么需要**：包内沿「已加载的 children」遍历 —— 中间某个目录自己没加载
+   * 过的，从它出发走不到更深处已加载的记录，那些残留（展开标记、订阅、
+   * children 记录）就清不掉。而层级关系只有宿主知道（`NodeRef` 对包内不透明），
+   * 与 `renameRef` 同一个约束。
+   *
+   * **归一**：宿主返回的 ref 未必与树里那个是同一个实例（对象型 ref 尤其如
+   * 此），按 id 归一后才与树里的簿记（`expanded` / 订阅表 / `children` 的键）
+   * 对得上。
+   *
+   * 宿主回调抛错只记一条 warn：级联清理是「尽力而为」的兜底，宿主这一侧出错
+   * 不该让整棵树不可用——退化成「沿已加载路径级联」（与不实现该方法同效果）。
+   */
+  const collectHostSubtree = (ref: NodeRef): Set<NodeRef> => {
+    const predicate = source.subtreeRefsOf;
+    if (!predicate) return new Set();
+    try {
+      return new Set((predicate(ref) ?? []).map((r) => canonical(r)));
+    } catch (error) {
+      console.warn('[file-workspace] 宿主取子树失败，按已加载路径级联', error);
+      return new Set();
+    }
+  };
+
   const handleDelta = (delta: FileTreeDelta<NodeRef>): void => {
     // 增量里的 ref 是宿主推来的实例，**不一定与树里那个是同一个对象**（数据源
     // 每次 listChildren 都可能造新的）。所有按引用同一性做的比较（`===`、
@@ -356,14 +382,30 @@ export const createTreeStore = <NodeRef>(
       // `collectSubtreeRefs` 沿**已加载的**路径走：中间某个目录自己没加载过时，
       // 遍历到不了更深处已加载的数据，那些记录会残留。级联的边界是「已加载的
       // 那部分子树」。
-      const doomed = collectSubtreeRefs(view.snapshot, canonical(delta.ref));
+      //
+      // 宿主实现了 `subtreeRefsOf` 时，它知道完整层级：把「包内走不到的那部分」
+      // 补进来，两边**取并集**。于是级联范围不再受「加载与否」限制。
+      const target = canonical(delta.ref);
+      const parent = canonical(delta.parent);
+      const doomed = collectSubtreeRefs(view.snapshot, target);
+      // 谓词入参用**增量里的原始 ref**：那是宿主刚推来的实例，宿主自己的
+      // 查找（按实例或按它自己的身份规则）一定认得（与 `renameRef` 同一条
+      // 理由：入参原样交给宿主，不替它改身份）。
+      const hostSubtree = collectHostSubtree(delta.ref);
+      hostSubtree.forEach((ref) => doomed.add(ref));
       const expanded = new Set(view.expanded);
       doomed.forEach((ref) => {
         expanded.delete(ref);
         unsubscribe(ref);
       });
       setView({
-        snapshot: applyDelta(view.snapshot, delta),
+        // children 记录也按同一个并集清：宿主列出的后代在包内没被加载过，
+        // `applyDelta` 自己算不出它们，得把集合传进去。
+        //
+        // **增量里的 ref 要先归一**：`children` 的键是树里的规范实例，增量推来
+        // 的可能是另一个实例（对象型 ref 尤其如此）。不归一的话 `applyDelta`
+        // 按 ref 查 `children` 一律查不到 —— 级联清理对对象型 ref 完全失效。
+        snapshot: applyDelta(view.snapshot, { ...delta, ref: target, parent }, hostSubtree),
         expanded,
         // 选中项若在被删的子树里，它已经不存在了：选中态指向悬空 ref 会让
         // 预览面板去读一个已删的文件。

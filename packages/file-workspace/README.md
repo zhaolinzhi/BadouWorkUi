@@ -178,11 +178,13 @@ type FileTreeSource<NodeRef = unknown> = {
   search?(query: string, roots: NodeRef[]): Promise<FileSearchHit<NodeRef>[]>;
   /** 目录改名后的后代身份迁移规则。不实现时改名只换节点名、不迁移子树身份。 */
   renameRef?(oldRef: NodeRef, newRef: NodeRef): (ref: NodeRef) => NodeRef;
+  /** 某个 ref 的子树（含自身）里有哪些 ref。不实现时删除只沿已加载路径级联。 */
+  subtreeRefsOf?(ref: NodeRef): NodeRef[];
 };
 ```
 
 - `listChildren` **必选**。
-- `watch` / `search` / `renameRef` **可选**：不实现 `watch` 时树不再接收增量推送；不实现 `search` 时树上方**不渲染搜索框**（`FileWorkspace` 会据此决定是否渲染 `FileTreeSearch`）；不实现 `renameRef` 时目录改名不会迁移子树的已加载数据与展开态。
+- `watch` / `search` / `renameRef` / `subtreeRefsOf` **可选**：不实现 `watch` 时树不再接收增量推送；不实现 `search` 时树上方**不渲染搜索框**（`FileWorkspace` 会据此决定是否渲染 `FileTreeSearch`）；不实现 `renameRef` 时目录改名不会迁移子树的已加载数据与展开态；不实现 `subtreeRefsOf` 时删除只沿已加载路径级联。
 - `reveal` **必选**：包内不认识 `NodeRef`，无法自己推断层级，必须由宿主给出祖先链。
 - `NodeRef` 对包内是不透明的身份标识，包只透传、不解释其结构。
 
@@ -209,7 +211,7 @@ type FileTreeSource<NodeRef = unknown> = {
 
 - `remove` 会**级联清理子树**：子树里已加载的 `children` 记录、展开态、选中态、以及那个目录的订阅一起清掉。两处边界要说清：
   - **根的列表项不会被清**——根由宿主的 `roots` prop 管理，宿主自己移除它。根**下面的数据**仍会被级联清掉（那些是普通的子树记录）。
-  - **级联只沿已加载的路径走**——中间某个目录自己没加载过时，从它出发遍历不到更深处已加载的数据，那些记录会残留。
+  - **级联只沿已加载的路径走**——中间某个目录自己没加载过时，从它出发遍历不到更深处已加载的数据，那些记录会残留。**宿主可实现 `subtreeRefsOf` 覆盖该边界**（见下）。
 - `rename` 增量**必须带 `newRef`**（改名后的新身份，由宿主按「旧 ref + 新名」算出）：包内无法从 `name` 反推新 ref。带了 `newRef` 且实现了 `renameRef` 时，包会把子树的旧身份整体迁到新身份（`children` 键与节点对象上的 `ref`、展开态、选中态、`modified` 标记），表现为「子目录仍然展开着」；不实现 `renameRef` 就只换节点名，子目录看起来像收起了。
 - **目录订阅会真正切到新身份**：改名子树里每个**已订阅**的目录，包会退订旧目标、并按新 ref 重新调 `watch`。按路径订阅的后端（桌面就是 `fs/subscribe { targets }`）在目录改名后旧路径的订阅已失效，不重新订阅的话改名后的子树收不到增量、树会陈旧。折叠着的目录本来就没订阅，不会因为改名被订上。
 
@@ -223,6 +225,20 @@ renameRef: (oldRef, newRef) => (ref) => {
   return `${newRef}${ref.slice(oldRef.length)}`;
 };
 ```
+
+**`subtreeRefsOf` 的契约**：给定一个 ref，返回**它整棵子树**（含自身）里有哪些 ref。包在收到 `remove` 增量时用它**扩大**级联清理的范围——包内沿已加载路径算出的子树与宿主给的集合**取并集**，两边清掉的东西一样多。
+
+- **为什么需要它**：包内只能沿「已加载的 `children`」遍历 —— 中间某个目录自己没加载过时，从它出发走不到更深处已加载的记录，那些残留（展开标记、订阅、`children` 记录）就清不掉。而层级关系只有宿主知道（`NodeRef` 对包内是不透明的），与 `renameRef` 同一个约束。
+- **典型实现**与 `renameRef` 一样朴素（路径型 ref）：
+
+```ts
+// 路径型 ref 的典型实现：列出该目录下的全部后代
+subtreeRefsOf: (ref) => allPaths.filter((p) => p === ref || p.startsWith(`${ref}/`));
+```
+
+- **入参原样传入**：包把增量里的 ref 直接交给宿主，不替它改身份（宿主自己的查找一定认得）。返回的 ref 会被包按 id 归一后再用于清理，因此宿主不必返回与树里同一个实例。
+- **不影响 `rename`**：`renameRef` 管的是「改名后子树迁到新身份」，`subtreeRefsOf` 管的是「删除时子树清干净」——方向相反、互不冲突。
+- **不实现也能用**：只是删除时残留的范围更大（见上面「级联只沿已加载的路径走」那条边界）。
 
 ### `FilePreviewAdapter`：文件怎么读怎么存
 
@@ -739,3 +755,4 @@ import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace
 9. **搜索有两条互不相通的轨道**。组合件（`FileWorkspace`）的搜索走组件自己的 state（`FileTreeSearch` + `source.search`）；`TreeStore` 上另有一套 `search` / `hits` / `searching`——**它没有被任何组件消费**（`FileTree` 不读它），单独用 `FileTree` + 自建 store 时也不会自动接上。两套搜索源不会互相同步：树上没有「搜索高亮」这类依赖 store 搜索态的渲染。要用 store 那条轨道，得自己订阅 `view.hits` 渲染结果列表。
 10. **右键菜单不支持图标字段与分组**。菜单项的 `label` 是 `ReactNode`，宿主要图标就自己在 `label` 里给节点；分隔线 / 二级菜单暂不支持（Arco 的 `Menu.ItemGroup` 能做，需要时再加）。
 11. **加载失败的目录右击不弹菜单**。加载失败的目录会渲染成错误占位（错误文案 + 「重试」按钮），包在这个分支里**先于菜单项求值就返回了**，所以它没有右键菜单。这与拖拽不一致——**加载失败的目录仍然可以作为拖拽落点**（能拖进去）。宿主若希望失败目录也能出菜单（例如「复制路径」「重试」），当前包给不了；这不是 bug，是「错误占位保持不变」的设计选择。
+12. **删除的级联清理只沿已加载的路径走**。中间某个目录自己没加载过时，包从它出发遍历不到更深处已加载的记录，那些残留（展开标记、订阅、`children` 记录）清不掉——层级关系只有宿主知道，包内不猜（`NodeRef` 对包内是不透明的）。**宿主可实现 `source.subtreeRefsOf` 覆盖该边界**（见上文契约）；不实现时残留的范围就停在这里。

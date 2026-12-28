@@ -65,6 +65,21 @@ export type FileTreeSource<NodeRef = unknown> = {
    */
   renameRef?(oldRef: NodeRef, newRef: NodeRef): (ref: NodeRef) => NodeRef;
   /**
+   * 某个 ref 的子树（含自身）里有哪些 ref。
+   *
+   * **为什么需要宿主给**：包内只能沿「已加载的 children」遍历 —— 中间某个目录
+   * 没加载过时，从它出发走不到更深处已加载的记录，那些残留（展开标记、订阅）
+   * 就清不掉。而层级关系只有宿主知道（`NodeRef` 对包内不透明），与
+   * {@link FileTreeSource.renameRef} 同一个约束。
+   *
+   * 契约：
+   * - 返回该 ref **整棵子树**的 ref（含 `ref` 自身），不只是直接子节点；
+   * - 只在 `remove` 增量的级联清理里用到，宿主不必为其它场景实现。
+   *
+   * 不实现时，包沿已加载路径级联（边界写在 README）。
+   */
+  subtreeRefsOf?(ref: NodeRef): NodeRef[];
+  /**
    * 把树定位到某个节点：返回该节点的**祖先链**（根在前，不含节点自身）。
    *
    * 包内据此展开这些目录并选中目标节点。祖先链必须由宿主给出——`NodeRef`

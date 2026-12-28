@@ -91,7 +91,15 @@ export const withError = <NodeRef>(
  */
 export const applyDelta = <NodeRef>(
   snapshot: TreeSnapshot<NodeRef>,
-  delta: FileTreeDelta<NodeRef>
+  delta: FileTreeDelta<NodeRef>,
+  /**
+   * `remove` 时**额外**要级联清掉的 ref（宿主给的子树集合）。
+   *
+   * 包内沿**已加载的**路径算不出完整子树（中间某目录没加载过时，从它出发
+   * 走不到更深处已加载的记录），宿主知道层级关系，把那些 ref 列在这里，与
+   * 包内算出的集合**取并集**。只影响 `remove` 分支。
+   */
+  extraDoomed?: ReadonlySet<NodeRef>
 ): TreeSnapshot<NodeRef> => {
   if (delta.type === 'modified') {
     const modified = new Set(snapshot.modified);
@@ -106,6 +114,9 @@ export const applyDelta = <NodeRef>(
     // 父节点没加载只说明「这个节点当前不在可见的树里」，不代表那些记录该留着。
     // 父节点没加载时无从删父的 children 列表 —— 那部分本来也没有。
     const doomed = collectSubtreeRefs(snapshot, delta.ref);
+    // 宿主给的子树集合与包内算出的**取并集**：宿主知道完整层级，能把「包内
+    // 沿已加载路径走不到」的那部分后代也列进来。
+    extraDoomed?.forEach((ref) => doomed.add(ref));
     const children = new Map(snapshot.children);
     const errors = new Map(snapshot.errors);
     doomed.forEach((ref) => {
