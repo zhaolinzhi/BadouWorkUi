@@ -171,7 +171,7 @@ const NoteTocPanel: React.FC<NoteTocPanelProps> = ({ open, onOpen, onClose, getR
                   className={styles.arrow}
                   icon={
                     <AppIcon
-                      name='chevron-down'
+                      name='triangle-down'
                       size={14}
                       className={cx(styles.arrowIcon, collapsed && styles.arrowIconCollapsed)}
                     />
