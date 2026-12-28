@@ -8,6 +8,82 @@ protocols:
     schemes:
       - badouwork
 
+# 系统文件关联：安装后双击这些文档由 BadouWork 接管打开。
+# macOS → Info.plist 的 CFBundleDocumentTypes；role→CFBundleTypeRole，rank→LSHandlerRank
+# Linux → desktop entry 的 MimeType
+# ⚠️ 这里只覆盖 macOS 与 Linux —— Windows 的文件关联只在 nsis.perMachine: true 下生效，
+# 那会改变安装范围，所以 Windows 改由运行时写 HKCU\Software\Classes 完成
+# （见 packages/desktop/src/process/startup/fileOpen/windowsRegistry.ts）。
+# 扩展名清单必须与 packages/desktop/src/common/utils/fileAssociations/documentExtensions.ts
+# 一致 —— 由 tests/unit/common/fileAssociations/electronBuilderFileAssociations.test.ts 断言。
+# role / rank 是 macOS-only 字段（electron-builder 源码 out/electron/electronMac.js）；
+# rank 默认 Default（只是候选应用），显式 Owner 才能成为默认打开方式。
+fileAssociations:
+  - ext: md
+    name: Markdown Document
+    role: Editor
+    rank: Owner
+  - ext: markdown
+    name: Markdown Document
+    role: Editor
+    rank: Owner
+  - ext: mdown
+    name: Markdown Document
+    role: Editor
+    rank: Owner
+  - ext: txt
+    name: Text Document
+    role: Editor
+    rank: Owner
+  - ext: log
+    name: Log File
+    role: Editor
+    rank: Owner
+  - ext: csv
+    name: CSV Document
+    role: Editor
+    rank: Owner
+  - ext: json
+    name: JSON Document
+    role: Editor
+    rank: Owner
+  - ext: yaml
+    name: YAML Document
+    role: Editor
+    rank: Owner
+  - ext: yml
+    name: YAML Document
+    role: Editor
+    rank: Owner
+  - ext: docx
+    name: Word Document
+    role: Viewer
+    rank: Owner
+  - ext: xlsx
+    name: Excel Workbook
+    role: Viewer
+    rank: Owner
+  - ext: pptx
+    name: PowerPoint Presentation
+    role: Viewer
+    rank: Owner
+  - ext: doc
+    name: Word Document (Legacy)
+    role: Viewer
+    rank: Owner
+  - ext: xls
+    name: Excel Workbook (Legacy)
+    role: Viewer
+    rank: Owner
+  - ext: ppt
+    name: PowerPoint Presentation (Legacy)
+    role: Viewer
+    rank: Owner
+  - ext: pdf
+    name: PDF Document
+    role: Viewer
+    rank: Owner
+
 asar:
   smartUnpack: true
 
