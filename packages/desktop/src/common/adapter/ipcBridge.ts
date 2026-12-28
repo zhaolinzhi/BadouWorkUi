@@ -1673,6 +1673,22 @@ export const deepLink = {
 };
 
 // ---------------------------------------------------------------------------
+// File Open — the OS asked us to open a document
+// ---------------------------------------------------------------------------
+
+export const fileOpen = {
+  /** main → renderer: 一个文档被打开了。 */
+  received: bridge.buildEmitter<{ path: string }>('file-open.received'),
+  /**
+   * renderer → main: 取走"渲染进程还没挂载时收到的打开请求"。
+   *
+   * 与 `auth.claimPending` 同款：主进程只保留一份，领取后清空，避免同一个文件
+   * 被打开两次。
+   */
+  claimPending: bridge.buildProvider<string[], void>('file-open.claim-pending'),
+};
+
+// ---------------------------------------------------------------------------
 // Window Controls — stays IPC (Electron-native)
 // ---------------------------------------------------------------------------
 
