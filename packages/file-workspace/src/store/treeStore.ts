@@ -350,7 +350,10 @@ export const createTreeStore = <NodeRef>(
    *
    * **归一**：宿主返回的 ref 未必与树里那个是同一个实例（对象型 ref 尤其如
    * 此），按 id 归一后才与树里的簿记（`expanded` / 订阅表 / `children` 的键）
-   * 对得上。
+   * 对得上。归一**只在进过表时生效**：`canonical` 换不回从未见过面的 id（它没
+   * 有规范实例可换），那种 ref 原样进入清理集合，多半落空。
+   *
+   * **包不校验宿主给的集合**：谓词列什么就清什么（见 README 的信任边界一节）。
    *
    * 宿主回调抛错只记一条 warn：级联清理是「尽力而为」的兜底，宿主这一侧出错
    * 不该让整棵树不可用——退化成「沿已加载路径级联」（与不实现该方法同效果）。
@@ -385,6 +388,11 @@ export const createTreeStore = <NodeRef>(
       //
       // 宿主实现了 `subtreeRefsOf` 时，它知道完整层级：把「包内走不到的那部分」
       // 补进来，两边**取并集**。于是级联范围不再受「加载与否」限制。
+      //
+      // **宿主给的集合不被校验**：谓词多列一个 ref，那个 ref 的 children 记录、
+      // 展开态与订阅会一起被清掉（实测：谓词把兄弟 `keep` 算进 `d` 的子树时，
+      // 删 `d` 会让 `keep` 从树上消失）。包内**不猜** `NodeRef` 的结构，也就无从
+      // 判断哪些 ref 真的是后代——信任边界由宿主负责（README 有专门一节）。
       const target = canonical(delta.ref);
       const parent = canonical(delta.parent);
       const doomed = collectSubtreeRefs(view.snapshot, target);

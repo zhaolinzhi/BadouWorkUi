@@ -88,6 +88,37 @@ export type FileWorkspaceProps<NodeRef = unknown> = {
    */
   fileIconResolver?: (node: FileTreeNode<NodeRef>, ctx: { expanded: boolean }) => React.ReactNode;
   /**
+   * 搜索框的**受控值**，透传给 `FileTreeSearch` 的 `value`。
+   *
+   * 给了它，搜索框里的文字由宿主决定；不给则搜索框自持输入值（现状）。
+   *
+   * **用途**：点中搜索命中后要清空搜索框（否则结果列表一直盖着已定位的树）。
+   * 自持模式没有这条通路——组合件路径下宿主若没有这个 prop，就**没有任何办法**
+   * 清空搜索框。
+   *
+   * 给了它就得配上 `onSearchValueChange`：受控模式下搜索框不自己改值，宿主
+   * 得靠这个回调把用户输入写回来。
+   */
+  searchValue?: string;
+  /**
+   * 搜索框的输入变化回调（受控模式），透传给 `FileTreeSearch` 的
+   * `onValueChange`。
+   *
+   * 典型用法：宿主在这里 `setSearchValue(next)`，并在命中被点中后把它清成
+   * `''`。
+   */
+  onSearchValueChange?: (value: string) => void;
+  /**
+   * 搜索命中被点中时的回调（可选）。
+   *
+   * 组合件自己已经做了「定位到树上 + 打开预览」，这个回调是**追加**的：宿主在
+   * 这里清空搜索框（把 `searchValue` 置成 `''`）或做别的收尾。
+   *
+   * 契约同 `FileTreeSearch` 的 `onPick`：可以返回 promise，**包不接住它**
+   * ——它是 fire-and-forget，reject 会变成 unhandled rejection。
+   */
+  onPick?: (hit: FileSearchHit<NodeRef>) => void | Promise<void>;
+  /**
    * 节点身份 → 字符串 id。
    *
    * 默认 `String(ref)`，**对对象型身份是错的**（`[object Object]`）——树的
@@ -145,6 +176,9 @@ export const FileWorkspace = <NodeRef,>({
   onDropFiles,
   onDropFilesAtRoot,
   fileIconResolver,
+  searchValue,
+  onSearchValueChange,
+  onPick,
   idOf,
   stateAdapter,
   store,
@@ -229,17 +263,23 @@ export const FileWorkspace = <NodeRef,>({
    * `reveal` 更慢就会让预览状态后落地（last-write-wins 被顺序颠倒）。不做取消：
    * `reveal` 通常很快，为此引入请求序号会让这条简单路径复杂化。
    */
-  const handlePick = useCallback(async (hit: FileSearchHit<NodeRef>) => {
-    try {
-      await treeRef.current?.reveal(hit.ref);
-    } catch (error) {
-      // 定位失败不阻断打开：预览照样打开，树停在原处。
-      console.warn('[file-workspace] 定位搜索命中失败，树未展开到该节点', error);
-    }
-    setSelected(hit.ref);
-    setPreviewRef(hit.ref);
-    setOpenSeq((seq) => seq + 1);
-  }, []);
+  const handlePick = useCallback(
+    async (hit: FileSearchHit<NodeRef>) => {
+      try {
+        await treeRef.current?.reveal(hit.ref);
+      } catch (error) {
+        // 定位失败不阻断打开：预览照样打开，树停在原处。
+        console.warn('[file-workspace] 定位搜索命中失败，树未展开到该节点', error);
+      }
+      setSelected(hit.ref);
+      setPreviewRef(hit.ref);
+      setOpenSeq((seq) => seq + 1);
+      // 宿主的收尾（如清空搜索框）：**不 await**——契约同 `FileTreeSearch` 的
+      // `onPick`，包不接住宿主返回的 promise（宿主自己保证不抛）。
+      void onPick?.(hit);
+    },
+    [onPick]
+  );
 
   const onPointerMove = useCallback((e: PointerEvent) => {
     if (!dragging.current) return;
@@ -282,7 +322,17 @@ export const FileWorkspace = <NodeRef,>({
       >
         <div className={styles.tree} style={{ width: `${treeWidth}%` }}>
           {source.search && (
-            <FileTreeSearch onSearch={handleSearch} searching={searching} hits={hits} onPick={handlePick} idOf={idOf} />
+            <FileTreeSearch
+              onSearch={handleSearch}
+              searching={searching}
+              hits={hits}
+              onPick={handlePick}
+              idOf={idOf}
+              // 受控的搜索值：宿主给了 `searchValue` 就能在点中命中后清空搜索框
+              // （自持模式没有这条通路）。契约同 `FileTreeSearch` 的同名 prop。
+              value={searchValue}
+              onValueChange={onSearchValueChange}
+            />
           )}
           <FileTree
             ref={treeRef}

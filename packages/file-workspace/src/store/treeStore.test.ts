@@ -440,6 +440,57 @@ describe('宿主提供的子树谓词', () => {
     expect(view.snapshot.children.has('d/mid/deep')).toBe(true);
   });
 
+  it('【守卫】谓词多列一个兄弟目录时，那个兄弟会被一起清掉（包不校验）', async () => {
+    // 这条测试钉的是**当前的真实行为**，不是期望值。
+    //
+    // 包的信任边界：宿主给的子树集合**不被校验**——多列一个 ref，那个 ref 的
+    // children 记录、展开态与订阅会一起被清掉。包里没有交集校验、没有前缀校验
+    // （包内不认识 `NodeRef` 的结构，无从判断哪些 ref 真的是后代）。
+    //
+    // 宿主若改成「只接受包内已知的 ref ∪ 以 delta.ref 为前缀的 ref」，这条测试
+    // 会**红**——那时请先更新 README 的「信任边界」一节，并同步更新这条测试。
+    // 反过来，若将来有人给包加上了校验，这条测试会提醒他「这是文档过的行为」。
+    const stopped: string[] = [];
+    const base = createMemoryDeltaSource({
+      tree: {
+        d: { kind: 'dir' },
+        'd/inner.ts': { kind: 'file' },
+        keep: { kind: 'dir' },
+        'keep/y.ts': { kind: 'file' },
+      },
+    });
+    const source = {
+      ...base,
+      watch: (ref: string, handlers: Parameters<typeof base.watch>[1]) => {
+        const stop = base.watch(ref, handlers);
+        return () => {
+          stopped.push(ref);
+          stop();
+        };
+      },
+      // 谓词**多列了兄弟 `keep`**：它不是 `d` 的后代，但被算进了 `d` 的子树。
+      subtreeRefsOf: (ref: string) => (ref === 'd' ? ['d', 'd/inner.ts', 'keep'] : []),
+    };
+    const store = createTreeStore(source, { roots: [{ ref: '', name: '' }] });
+    await store.init([{ ref: '', name: '' }]);
+    await store.expand('d');
+    await store.expand('keep');
+    // 前提：兄弟目录健康地挂在树上、展开着、订着。
+    expect(store.getView().expanded.has('keep')).toBe(true);
+    expect(store.getView().snapshot.children.get('')).toHaveLength(2);
+
+    source.push({ type: 'remove', parent: '', ref: 'd' });
+
+    const view = store.getView();
+    // 兄弟 `keep` 被一起清掉了：children 记录没了、展开态没了、订阅退了、
+    // 它自己从根的 children 列表里被摘掉（**从树上消失**）。
+    expect(view.snapshot.children.has('keep')).toBe(false);
+    expect(view.expanded.has('keep')).toBe(false);
+    expect(stopped).toContain('keep');
+    // 根的 children 列表里 `keep` 也没了（`d` 本身当然也没了）。
+    expect(view.snapshot.children.get('')).toHaveLength(0);
+  });
+
   it('对象型 ref：增量的 ref 先归一再级联，children 记录清得掉', async () => {
     // 增量里的 ref 是宿主推来的实例，未必与树里那个是同一个对象（对象型 ref
     // 尤其如此）。不归一的话 `applyDelta` 按 ref 查 `children` 一律查不到 ——

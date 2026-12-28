@@ -21,6 +21,26 @@ const adapter: FilePreviewAdapter<string> = {
 };
 
 /**
+ * 受控搜索值的宿主夹具。
+ *
+ * 模拟真实用法：宿主自己持有 `searchValue`，输入变化时写回；点中命中后
+ * （`onPick`）把它清成 `''`——这是组合件路径下清空搜索框的唯一通路。
+ */
+const ControlledSearchHost = () => {
+  const [searchValue, setSearchValue] = React.useState('');
+  return (
+    <FileWorkspace
+      source={source}
+      preview={adapter}
+      roots={ROOTS}
+      searchValue={searchValue}
+      onSearchValueChange={setSearchValue}
+      onPick={() => setSearchValue('')}
+    />
+  );
+};
+
+/**
  * 宿主注入的可编辑 viewer。内置 CodeViewer 在 jsdom 里不好驱动，
  * 用 textarea 触发 onChange 即可制造脏内容。
  */
@@ -349,6 +369,20 @@ describe('组合件', () => {
     // 恢复出来的目录必须**能折叠**（反序列化副本打不中展开记录就是永远收不起来）。
     fireEvent.click(screen.getByText('a'));
     await waitFor(() => expect(screen.queryByText('b.ts')).toBeNull());
+  });
+
+  it('受控的搜索值：点中命中后宿主把它清空，搜索框跟着空', async () => {
+    // I2：组合件此前没把受控 `value` 透传给搜索框——宿主在组合件路径上
+    // **没有任何办法**清空搜索框（结果列表会一直盖着已定位的树）。
+    render(<ControlledSearchHost />);
+    // 受控模式下输入框的值由宿主给：宿主写回什么，它就显示什么。
+    fireEvent.change(screen.getByPlaceholderText('按文件名搜索'), { target: { value: 'read' } });
+    await waitFor(() => expect(screen.getByTestId('file-search-hits')).toBeTruthy());
+    expect((screen.getByPlaceholderText('按文件名搜索') as HTMLInputElement).value).toBe('read');
+
+    // 点中命中 → 宿主的 onPick 把 searchValue 清成 '' → 搜索框空了。
+    fireEvent.click(screen.getByTestId('file-search-hit-README.md'));
+    await waitFor(() => expect((screen.getByPlaceholderText('按文件名搜索') as HTMLInputElement).value).toBe(''));
   });
 
   it('透传右键菜单项给树', async () => {

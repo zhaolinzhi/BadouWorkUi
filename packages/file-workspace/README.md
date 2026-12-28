@@ -239,6 +239,29 @@ subtreeRefsOf: (ref) => allPaths.filter((p) => p === ref || p.startsWith(`${ref}
 
 - **入参原样传入**：包把增量里的 ref 直接交给宿主，不替它改身份（宿主自己的查找一定认得）。返回的 ref 会被包按 id 归一后再用于清理，因此宿主不必返回与树里同一个实例。
 - **不影响 `rename`**：`renameRef` 管的是「改名后子树迁到新身份」，`subtreeRefsOf` 管的是「删除时子树清干净」——方向相反、互不冲突。
+
+#### 信任边界：包**不校验**宿主给的集合
+
+**你列什么，包就清什么。** 返回的集合被**原样**当成「必须清掉」，包内没有交集校验、
+没有前缀校验、也没有任何「这个 ref 真的是后代吗」的判断——包内不认识 `NodeRef` 的
+结构，无从判断（用字符串前缀去猜对对象型 ref 会误伤整棵树）。
+
+**实测后果**：宿主谓词把兄弟目录 `keep` 也算进 `d` 的子树时，推一条
+`{ type: 'remove', ref: 'd' }` 之后——
+
+| 现象                    | 结果                                               |
+| ----------------------- | -------------------------------------------------- |
+| `keep` 的 children 记录 | 被删（`snapshot.children` 里那条没了）             |
+| `keep` 的展开态         | 被删（且顺带退订）                                 |
+| `keep` 本身             | **从根的 children 列表里被摘掉**（它从树上消失了） |
+
+也就是说：**删一个目录，可能顺手把一个健康的兄弟目录从树上抹掉**，展开态与订阅一起没。
+包内自己算的那一半（沿已加载路径遍历）**永远不会碰到兄弟**——这个风险完全来自
+`subtreeRefsOf`。
+
+前缀匹配是这里最容易多算的地方（桌面就是按 `peKey` 前缀匹配，`pe_id\0relative_path`、
+NUL 分隔）：**分隔符必须带上**。`startsWith(peKey)` 会把 `a\0abc` 算成 `a\0ab` 的子树，
+正确的写法是 `startsWith(`${peKey}\0`)`。
 - **不实现也能用**：只是删除时残留的范围更大（见上面「级联只沿已加载的路径走」那条边界）。
 - **抛错时按「不实现」处理**：包内 catch 住并留一条 `console.warn`，级联退化成「沿已加载路径走」——不会因此丢掉整棵树。
 
@@ -339,7 +362,7 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `preview`             | `FilePreviewAdapter<NodeRef>`                               | 预览的读写来源（必选）                                                                                                                                                                                       |
 | `roots`               | `FileTreeRoot<NodeRef>[]`                                   | 根节点（必选）。`name` 必填——包不再拿 `idOf(ref)` 兜底，漏了 `name` 就是一行空白标题。`meta.unavailable` 时该根置灰并显示 `meta.statusIcon`；`meta.removable` 只是「可被移除」的资格标记，包不生成任何菜单项 |
 | `viewers`             | `FileViewerRegistry<NodeRef>`                               | 宿主注入的 viewer                                                                                                                                                                                            |
-| `resolveAssetUrl`     | `(src) => string \| undefined`                              | markdown 相对图片地址的解析，透传给预览面板（契约同 `FilePreviewPanel` 同名的 prop）                                                                                                                            |
+| `resolveAssetUrl`     | `(src) => string \| undefined`                              | markdown 相对图片地址的解析，透传给预览面板（契约同 `FilePreviewPanel` 同名的 prop）                                                                                                                         |
 | `onSave`              | `(id, content, ref) => Promise<SaveOutcome> \| SaveOutcome` | 宿主接管保存（见下）                                                                                                                                                                                         |
 | `themeVars`           | `FileWorkspaceTheme`                                        | 主题变量覆盖，以行内 style 挂在根元素上                                                                                                                                                                      |
 | `colorScheme`         | `'light' \| 'dark'`                                         | 告知宿主当前配色，供 viewer 切换代码高亮主题                                                                                                                                                                 |
@@ -349,7 +372,10 @@ viewer 组件收到的 props 见 `FileViewerProps`：`content`、`fileName`、`l
 | `resolveDroppedFiles` | `(e) => string[]`                                           | 从拖拽事件解析出文件路径，透传给树（契约同 `FileTree` 同名的 prop）                                                                                                                                          |
 | `onDropFiles`         | `(target, paths) => void`                                   | 拖到某个节点上，透传给树（契约同 `FileTree` 同名的 prop）                                                                                                                                                    |
 | `onDropFilesAtRoot`   | `(paths) => void`                                           | 拖到树的空白处，透传给树（契约同 `FileTree` 同名的 prop）                                                                                                                                                    |
-| `fileIconResolver`    | `(node, ctx) => ReactNode`                                  | 文件类型图标，透传给树（契约同 `FileTree` 同名的 prop）。`ctx.expanded` 是节点的展开态                                                                                                                        |
+| `fileIconResolver`    | `(node, ctx) => ReactNode`                                  | 文件类型图标，透传给树（契约同 `FileTree` 同名的 prop）。`ctx.expanded` 是节点的展开态                                                                                                                       |
+| `searchValue`         | `string`                                                    | 搜索框的**受控值**，透传给 `FileTreeSearch` 的 `value`。点中命中后想清空搜索框，在 `onPick` 里把它清掉                                                                                                       |
+| `onSearchValueChange` | `(value) => void`                                           | 搜索框的输入变化回调，透传给 `FileTreeSearch` 的 `onValueChange`。给了 `searchValue` 就得配它（受控模式下搜索框不自己改值）                                                                                  |
+| `onPick`              | `(hit) => void \| Promise<void>`                            | 搜索命中被点中时的回调（可选）。组合件自己已经做了「定位到树上 + 打开预览」，这个回调是**追加**的：宿主在这里清空搜索框或做别的收尾                                                                          |
 | `idOf`                | `(ref) => string`                                           | 节点身份 → 字符串 id，透传给树 / 搜索 / 预览面板三处                                                                                                                                                         |
 | `stateAdapter`        | `FileTreeStateAdapter<NodeRef>`                             | 展开态 / 选中态的持久化通道，透传给树（见 `FileTree` 章节）                                                                                                                                                  |
 | `store`               | `TreeStore<NodeRef>`                                        | 外部注入的树 store，透传给树（见 `FileTree` 章节）                                                                                                                                                           |
@@ -437,6 +463,10 @@ children，而**不改变展开态、不重复订阅**。典型场景是 WS 重�
 直到用户手动折叠再展开某个目录。宿主在重连回调里调 `reload` 即可刷新。拉取失败时该目录
 标成错误占位（与 `expand` 一致），其余树照常。
 
+> **`reload` 只刷已在树上的目录**：给一个**树上看不见**的深层 ref 调 `reload`，数据会进
+> store 的 `children`（那儿多一条**没人引用**的记录），但树上什么都不会变——契约就是
+> 「不改展开态」，它不会顺带把这个目录显示出来。
+
 **根的显示名 / 状态变化**：直接改 `roots` 里的 `name` 或 `meta` 即可，**不必重建树**。包
 内部会比对根的「内容键」（身份 + 显示名 + 可达/可移除标记），变了就**只换根的壳**
 （`name` 与 `meta`），已加载的 children 与展开态原样保留——树不会闪一下。
@@ -445,6 +475,10 @@ children，而**不改变展开态、不重复订阅**。典型场景是 WS 重�
 > （组件层不认为根变了）。`statusIcon` 请与 `unavailable` 一起变（两者语义上本来就同进
 > 同出），或者注入外部 store、自己调 `store.syncRoots(roots)`（那条路径按引用比图标，
 > 换了就生效）。详见「已知限制」。
+>
+> **给宿主的硬约束**：桌面这类**「图标与 `unavailable` 不总是同进同出」**的宿主，
+> **必须让两者同时给**——哪怕 `unavailable` 没变，也要让它变一下（图标才会跟着刷新）。
+> 只给图标、不动 `unavailable`，就只会「换图标不刷新」。
 
 > **根的身份集合变了**（增删了根）时走的是另一条路：包的既有逻辑是**重建 store**（旧根
 > 的 children 数据已经没有意义了）。宿主注入了外部 store 时，同理由宿主自己调
@@ -498,7 +532,9 @@ const stateAdapter = useMemo<FileTreeStateAdapter<string>>(
 - **两个方法抛错时包内 catch 住**（只留一条 `console.warn`）：持久化坏掉不该让整棵树不可用。
 - **只在第一次 `init` 时恢复**：同一个 store 再次 `init` 时不会重读，活着的状态压过磁盘上的旧快照。
   副作用是「同一个 store 换到另一个作用域」时**不会**恢复新作用域的状态、旧作用域的 `expanded`
-  还留在视图里——**换作用域请换 store 实例**。
+  还留在视图里——**换作用域请换 store 实例**。`latestRootMeta`（记着「最新的根元数据」的那张表）
+  **也随 store 一起换**：它只在 `syncRoots` 时更新、**从不清理**，同一个 store 第二次 `init` 时
+  旧作用域的根元数据不会被回退掉。
 - 恢复出来的展开目录，包会**把子节点取回来**（否则它在树上是个「展开着却空着」的目录）。
   这一步是**强制的、没有开关**：不取回就得渲染一个「展开着却空着」的目录，比慢一点更糟。
   取回是**串行**的（订 a → 加载 a → 订 a/b），与用户手动逐个点开目录的顺序一致。
@@ -653,7 +689,12 @@ setSeq((s) => s + 1);
 > **宿主把触发器套在行尾按钮上时，那个按钮必须自己 `stopPropagation`。**
 > 包的守卫只管**菜单项**的点击（往菜单方向），不管**触发器**的点击（往行方向）——
 > 按钮的 click 会照常冒泡进树行的 `onSelect`，于是「点 ⋯ 弹菜单」同时把这一行选中了。
-> 桌面那侧就是这么写的（`e.stopPropagation()` 之后再开菜单）。
+> 桌面那侧就是这么写的（`e.stopPropagation()` 之后再开菜单），可参照
+> `packages/desktop/src/renderer/pages/conversation/explorer/ExplorerPanel.tsx:338`
+> （行号仅供参照，不随包改动）。
+>
+> **包内兜不住这个**：`children` 是 `ReactNode`，要拦冒泡就得 `clone` 它并改写它的
+> `onClick`——不可靠（宿主给的是任意节点，甚至可能是 Fragment）。所以这条由宿主自己兜。
 
 `items` 的每一项是 `FileTreeMenuItem`：`{ key, label, disabled?, onSelect? }`（见上文「`contextMenuItems`：树的右键菜单」的字段表）。包按**点击的那一项**分发（重复 `key` 也不串项）。
 
@@ -714,7 +755,7 @@ setSeq((s) => s + 1);
 | **文案桥**        | `labels`（`Partial<FileWorkspaceLabels>`）或 `FileWorkspaceLabelsProvider`。树自己的「重试」「已断开，正在重连」等文案走这条通道 —— 包不读宿主的 i18n                              | 树与面板显示包自带的中文默认值，与宿主的语言/语气不一致                                          |
 | **重连后重新取数** | 连接恢复的回调里对受影响的目录调 `FileTreeHandle.reload(ref)`（或外部 store 的 `store.reload(ref)`）                                                                           | 树停在断线前的内容上，直到用户手动折叠再展开某个目录                                              |
 | **重连后重声明订阅** | **宿主在自己的 `source.watch` 实现里承担**。包只在目录**展开**时调一次 `watch`，之后不再重调；`watched` 的键按**引用同一性**命中，包认不出「这条订阅已经失效了」                    | 连接恢复后包不再发任何订阅请求，宿主后端不会自动重推 —— 增量永久断流，且**没有任何报错**          |
-| **`subtreeRefsOf`** | 可选。给「这个 ref 的整棵子树有哪些 ref」。不实现时删除的级联清理只沿**已加载的路径**走                                                                                        | 中间目录没加载过时，更深处已加载的记录（展开标记、订阅、`children`）清不掉，留在树上              |
+| **`subtreeRefsOf`** | 可选。给「这个 ref 的整棵子树有哪些 ref」。不实现时删除的级联清理只沿**已加载的路径**走。**返回值不被校验**——你列什么包就清什么                                                                 | 中间目录没加载过时，更深处已加载的记录（展开标记、订阅、`children`）清不掉，留在树上；反过来，多列一个 ref 会把它一起清掉 |
 | **`source.search` 的 Promise 必须 settle** | 无论后端怎么回，这个 Promise 都要 resolve 或 reject                                                                                                                          | 后端的「supersede 旧请求、不发终态」语义会让 Promise 永不 settle，搜索框**永久卡在加载态**（`searching` 只在这个 Promise 落定后才置回 false） |
 | **树的 `idOf`**   | **对象型 ref 必传**，且 `FileTree` / `FileTreeSearch` / `FilePreviewPanel` 三处用同一个                                                                                        | 默认的 `String(ref)` 对 `{ path }` 一律是 `'[object Object]'`：树的 React key 全撞、预览 tab 坍缩成一个；持久化恢复时展开态归一也失效 |
 
@@ -821,5 +862,6 @@ import { FileWorkspaceLabelsProvider, enLabels } from '@badouwork/file-workspace
 10. **右键菜单不支持图标字段与分组**。菜单项的 `label` 是 `ReactNode`，宿主要图标就自己在 `label` 里给节点；分隔线 / 二级菜单暂不支持（Arco 的 `Menu.ItemGroup` 能做，需要时再加）。
 11. **加载失败的目录右击不弹菜单**。加载失败的目录会渲染成错误占位（错误文案 + 「重试」按钮），包在这个分支里**先于菜单项求值就返回了**，所以它没有右键菜单。这与拖拽不一致——**加载失败的目录仍然可以作为拖拽落点**（能拖进去）。宿主若希望失败目录也能出菜单（例如「复制路径」「重试」），当前包给不了；这不是 bug，是「错误占位保持不变」的设计选择。
 12. **删除的级联清理只沿已加载的路径走**。中间某个目录自己没加载过时，包从它出发遍历不到更深处已加载的记录，那些残留（展开标记、订阅、`children` 记录）清不掉——层级关系只有宿主知道，包内不猜（`NodeRef` 对包内是不透明的）。**宿主可实现 `source.subtreeRefsOf` 覆盖该边界**（见上文契约）；不实现时残留的范围就停在这里。
-13. **组件层的「根内容键」不含 `statusIcon`，只换图标不会刷新**（**实测确认**）。组件用「身份 + 显示名 + `unavailable` + `removable`」当内容键来决定要不要调 `syncRoots`，`statusIcon` 刻意不进键——宿主给的 React 节点每次渲染都是新引用，按引用比等于永远判定为「变了」，会引发无意义的重渲。后果：**只换 `statusIcon`、其余字段原样时，树上的状态图标不更新**（哪怕是「无 → 有」）。实践里 `statusIcon` 总与 `unavailable` 同进同出（见 `FileTreeRootMeta`），所以只有「可达状态下换图标」才碰得到；注入外部 store 时不受此影响（`store.syncRoots` 由宿主直接调，`sameMeta` 那条路径是按引用比 `statusIcon` 的，换了就生效）。
-14. **`fileIconResolver` 的签名是 `(node, ctx) => ReactNode`，`ctx` 带展开态**。这是相对「只有一个参数」的旧写法的**签名变更**：只接第一个参数的旧写法仍然合法（JS 少接参数不报错），但**读 `ctx.expanded` 的代码必须先确认版本**。包内保证第二个参数恒有值（`{ expanded: boolean }`），`expanded` 是「这个目录当前是否展开着」——加载失败的目录不算展开（它显示错误占位，展开箭头留着让用户重试）。
+13. **`source.subtreeRefsOf` 的返回值不被校验——你列什么，包就清什么**。宿主谓词多列一个 ref，那个 ref 的 `children` 记录、展开态与订阅会一起被清掉；多列一个**兄弟目录**，它就会从树上消失。包内**不做交集校验、不做前缀校验**（不认识 `NodeRef` 的结构，无从判断哪些 ref 真的是后代）。这是**有意的信任边界**：宁可信任宿主，也不猜结构误伤整棵树。实现谓词时前缀匹配要带上分隔符（`pe_id\0relative_path` 那种，NUL 分隔）。
+14. **组件层的「根内容键」不含 `statusIcon`，只换图标不会刷新**（**实测确认**）。组件用「身份 + 显示名 + `unavailable` + `removable`」当内容键来决定要不要调 `syncRoots`，`statusIcon` 刻意不进键——宿主给的 React 节点每次渲染都是新引用，按引用比等于永远判定为「变了」，会引发无意义的重渲。后果：**只换 `statusIcon`、其余字段原样时，树上的状态图标不更新**（哪怕是「无 → 有」）。实践里 `statusIcon` 总与 `unavailable` 同进同出（见 `FileTreeRootMeta`），所以只有「可达状态下换图标」才碰得到；注入外部 store 时不受此影响（`store.syncRoots` 由宿主直接调，`sameMeta` 那条路径是按引用比 `statusIcon` 的，换了就生效）。
+15. **`fileIconResolver` 的签名是 `(node, ctx) => ReactNode`，`ctx` 带展开态**。这是相对「只有一个参数」的旧写法的**签名变更**：只接第一个参数的旧写法仍然合法（JS 少接参数不报错），但**读 `ctx.expanded` 的代码必须先确认版本**。包内保证第二个参数恒有值（`{ expanded: boolean }`），`expanded` 是「这个目录当前是否展开着」——加载失败的目录不算展开（它显示错误占位，展开箭头留着让用户重试）。
