@@ -25,6 +25,11 @@ vi.mock('@/renderer/pages/conversation/explorer/monitorTransport', () => ({
 const emit = vi.fn();
 vi.mock('@/renderer/utils/emitter', () => ({ emitter: { emit: (...a: unknown[]) => emit(...a) } }));
 
+// 「添加到笔记」读正文时会查一次预览的大小上限设置；测试里不发真实请求。
+vi.mock('@/renderer/services/clientBusinessSettings', () => ({
+  getClientBusinessSetting: async () => undefined,
+}));
+
 const copyText = vi.fn();
 vi.mock('@/renderer/utils/ui/clipboard', () => ({ copyText: (t: string) => copyText(t) }));
 
@@ -132,6 +137,15 @@ vi.mock('@/renderer/pages/conversation/explorer/AionExplorerPanel', async () => 
             }}
           >
             context-menu-add
+          </button>
+          <button
+            data-testid='do-context-menu-add-image'
+            onClick={() => onAddToNote?.('peA', 'img/logo.png', 'logo.png', true)}
+          >
+            context-menu-add-image
+          </button>
+          <button data-testid='do-context-menu-add-folder' onClick={() => onAddToNote?.('peA', 'src', 'src', false)}>
+            context-menu-add-folder
           </button>
           <button
             data-testid='do-context-menu-root'
@@ -463,7 +477,7 @@ describe('ExplorerContainer context-menu placeholder (add to note)', () => {
       fireEvent.click(screen.getByTestId('do-context-menu-add'));
 
       await waitFor(() =>
-        expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-1', title: 'main.ts', content: '' })
+        expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-1', title: 'main.ts', content: 'hello' })
       );
       expect(notebooksCreate).not.toHaveBeenCalled();
       expect(received).toEqual([{ noteId: 'note-9' }]);
@@ -482,9 +496,30 @@ describe('ExplorerContainer context-menu placeholder (add to note)', () => {
     fireEvent.click(screen.getByTestId('do-context-menu-add'));
 
     await waitFor(() =>
-      expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-new', title: 'main.ts', content: '' })
+      expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-new', title: 'main.ts', content: 'hello' })
     );
     expect(notebooksCreate).toHaveBeenCalledWith({ name: 'settings.notesDefaultNotebook' });
+  });
+
+  it('二进制类型（图片）不读内容：笔记正文留空', async () => {
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-add-image'));
+
+    await waitFor(() =>
+      expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-1', title: 'logo.png', content: '' })
+    );
+    // 图片转成文本没有意义 —— 不该为它发读取请求。
+    expect(readContent).not.toHaveBeenCalled();
+  });
+
+  it('目录没有正文：笔记只带标题', async () => {
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-add-folder'));
+
+    await waitFor(() => expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-1', title: 'src', content: '' }));
+    expect(readContent).not.toHaveBeenCalled();
   });
 
   it('surfaces an error and does not navigate when note creation fails', async () => {

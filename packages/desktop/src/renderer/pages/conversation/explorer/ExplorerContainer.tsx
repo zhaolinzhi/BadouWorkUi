@@ -53,6 +53,33 @@ import { ScmPanel } from '../SourceControl/ScmPanel';
 const NOTES_OPEN_NOTE_EVENT = 'notes:open-note';
 const NOTES_OPEN_NOTE_KEY = 'aionui_notes_open_note';
 
+/**
+ * 能当正文带进笔记的类型 —— 只有纯文本类（markdown / 代码 / html / diff / csv）。
+ *
+ * 图片、PDF、Office 这些是二进制或由服务端渲染的，转成文本没有意义（图片转出来
+ * 是一坨 base64），正文留空，笔记只留标题。
+ */
+const TEXT_NOTE_CONTENT_TYPES = new Set<PreviewContentType>(['markdown', 'code', 'html', 'diff', 'csv']);
+
+/**
+ * 读一个文件的内容，给「添加到笔记」当正文。
+ *
+ * 走预览同一条读取通道（`resolvePreviewPayload`）：它已经处理了大小上限
+ * （超限的文件不读）、编码与读超时。超限、读失败或类型不是纯文本时返回空串
+ * —— 笔记照样建，只是正文为空，不因为读不到内容就让整个动作失败。
+ */
+const readTextForNote = async (peId: string, rel: string, name: string): Promise<string> => {
+  const { contentType } = getFileTypeInfo(name);
+  if (!TEXT_NOTE_CONTENT_TYPES.has(contentType)) return '';
+  try {
+    const payload = await resolvePreviewPayload(projectFileRef(peId, rel), contentType);
+    return payload.oversized ? '' : payload.content;
+  } catch (error) {
+    console.warn('[explorer] 读取文件内容失败，笔记正文留空', error);
+    return '';
+  }
+};
+
 export type ExplorerContainerProps = {
   /** Owning project id — scopes the store's fact cache + localStorage UI state. */
   projectId: string;
@@ -335,8 +362,9 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
   // 一个都没有时先建默认笔记本，与笔记页的「新建笔记」同一套逻辑），成功后
   // 跳转笔记页并让微应用打开刚建的这篇笔记。pe 根是项目绑定，adapter 不会给
   // 它们这一项。
-  const handleAddToNote = async (_peId: string, _rel: string, name: string, _isFile: boolean): Promise<void> => {
+  const handleAddToNote = async (peId: string, rel: string, name: string, isFile: boolean): Promise<void> => {
     try {
+      const content = isFile ? await readTextForNote(peId, rel, name) : '';
       const notebooks = await ipcBridge.notebooks.list.invoke();
       let notebookId = notebooks[0]?.id;
       if (!notebookId) {
@@ -345,7 +373,7 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
         });
         notebookId = notebook.id;
       }
-      const created = await ipcBridge.notes.create.invoke({ notebook_id: notebookId, title: name, content: '' });
+      const created = await ipcBridge.notes.create.invoke({ notebook_id: notebookId, title: name, content });
       // 先投递「要打开哪篇」（笔记微应用可能还没挂载 → localStorage 兜底），
       // 再发事件（已挂载时立刻生效），最后跳转。
       try {
