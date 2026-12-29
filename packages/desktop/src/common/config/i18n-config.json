@@ -22,6 +22,7 @@
     "update",
     "login",
     "fileSelection",
+    "fileOpen",
     "preview",
     "conversation",
     "settings",
