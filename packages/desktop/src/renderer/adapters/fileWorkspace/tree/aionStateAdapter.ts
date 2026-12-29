@@ -134,7 +134,11 @@ export const createAionStateAdapter = (
       const selected =
         typeof parsed.selected === 'string' && belongsToRoots(parsed.selected, rootPeIds) ? parsed.selected : null;
 
-      // 过滤后为空 → 退回默认展开所有根（与桌面 `openProject` 的判据一致）。
+      // 过滤后为空 → 退回默认展开所有根。
+      // 与桌面 `openProject`（`explorerStore.ts:318-320`）**有意不同**：桌面先判空
+      // 再过滤，存的全是孤儿 pe 时结果是「全部收起」；这里先过滤再判空，结果是
+      // 「默认展开所有根」。孤儿是根被移除/换掉留下的脏记录，按「没存过」处理更
+      // 符合用户预期（否则一次换根就把展开态抹成全收起）。
       const restored = expanded.length > 0 ? expanded : defaultExpanded;
 
       return { expanded: restored, selected };

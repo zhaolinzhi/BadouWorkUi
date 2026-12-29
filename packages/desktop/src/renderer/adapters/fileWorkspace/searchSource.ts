@@ -258,10 +258,12 @@ export const createAionSearchSource = (options: AionSearchSourceOptions = {}): A
   const cancel = (): void => {
     if (!pending) return;
     const state = pending;
-    // 先落定（包那边不能一直等），再把这一轮从后端撤掉。`cancelSearch` 是
-    // owner 守卫的 —— 轮到别人（@-mention）时它不会去动别人的流。
+    const started = state.started;
+    // 先落定（包那边不能一直等）。
     settle(state, () => state.resolve([]));
-    cancelSearch(PANEL_SEARCH_OWNER);
+    // 只在真的向后端发起过时才撤流：防抖窗口里还没 `startSearch`，此刻 owner
+    // 名下的流可能属于别人（旧 SearchPanel / 另一棵树），不能替它取消。
+    if (started) cancelSearch(PANEL_SEARCH_OWNER);
   };
 
   return { search, cancel };

@@ -61,6 +61,8 @@ export type SubscriptionPort = {
 export type SubscriptionHandlers = {
   onDelta?: (target: DirRef, changes: Change[]) => void;
   onSnapshot?: (target: DirRef, entries: Entry[]) => void;
+  /** 连接级信号（与订阅的是哪个目录无关）：断线 / 恢复。 */
+  onStatus?: (status: 'connected' | 'disconnected') => void;
 };
 
 export type SubscriptionRegistry = {
@@ -75,8 +77,10 @@ export type SubscriptionRegistry = {
   applyDelta: (target: DirRef, changes: Change[]) => void;
   /** 桌面侧入口：路由一条 `fs/snapshot`。 */
   applySnapshot: (target: DirRef, entries: Entry[]) => void;
-  /** 桌面侧入口：重连 —— 清空已声明集合并全量重声明。 */
+  /** 桌面侧入口：重连 —— 清空已声明集合与快照缓存，全量重声明。 */
   onReconnect: () => void;
+  /** 桌面侧入口：连接状态变化（断线 / 恢复），转发给所有现役订阅方。 */
+  notifyConnectionStatus: (status: 'connected' | 'disconnected') => void;
   /** 该目录最近一次拿到的清单（订阅响应或 `fs/snapshot` 通知）；没有则 undefined。 */
   getSnapshot: (ref: PeKey) => Entry[] | undefined;
   /**
@@ -122,6 +126,53 @@ export type SubscriptionRegistryOptions = {
 };
 
 /**
+ * 把桌面的增量应用到一份清单上 —— 口径与 `explorerModel.applyDelta` 保持一致
+ * （added / removed / renamed / modified；未知 op 跳过，报警由 `translateDelta` 负责）。
+ *
+ * 为什么必须维护快照缓存：宿主（包）会在 `reveal` / 重新展开时再调 `listChildren`，
+ * 快路径若返回的还是订阅那一刻的旧清单，就会把已经通过 delta 加进来的节点抹掉、
+ * 把已删除的节点复活。
+ */
+const applyChangesToEntries = (entries: readonly Entry[], changes: readonly Change[]): Entry[] => {
+  let next = entries.slice();
+  for (const change of changes) {
+    switch (change.op) {
+      case 'added': {
+        const entry: Entry = { name: change.name, kind: change.kind };
+        if (change.excluded) entry.excluded = true;
+        next = next.filter((e) => e.name !== change.name);
+        next.push(entry);
+        break;
+      }
+      case 'removed':
+        next = next.filter((e) => e.name !== change.name);
+        break;
+      case 'renamed': {
+        const hasFrom = next.some((e) => e.name === change.from);
+        if (hasFrom) {
+          const renamed: Entry[] = [];
+          for (const entry of next) {
+            if (entry.name === change.from) {
+              renamed.push({ ...entry, name: change.to });
+            } else if (entry.name !== change.to) {
+              renamed.push(entry);
+            }
+          }
+          next = renamed;
+        }
+        break;
+      }
+      case 'modified':
+        break;
+      default:
+        // 未知 op：translateDelta 已经报过警，这里只是不改清单。
+        break;
+    }
+  }
+  return next;
+};
+
+/**
  * 造一个订阅聚合器。
  *
  * `port` 是桌面的传输端口（`subscribe` / `unsubscribe`），与 `explorerStore` 的
@@ -141,6 +192,15 @@ export const createSubscriptionRegistry = (
   /** 目录 → 覆盖它的在途订阅请求（`settle` 的依据；响应落定后移除）。 */
   const inFlight = new Map<PeKey, Promise<void>>();
   let reconcileScheduled = false;
+  /** 请求代次：重连时递增，旧连接上发出的请求结果/失败回滚一律作废。 */
+  let generation = 0;
+  let connectionStatus: 'connected' | 'disconnected' = 'connected';
+
+  const notifyWatchersStatus = (status: 'connected' | 'disconnected'): void => {
+    for (const subs of watchers.values()) {
+      for (const handlers of subs) handlers.onStatus?.(status);
+    }
+  };
 
   /**
    * 想订阅的集合：自己展开 **且** 全部祖先也展开。
@@ -157,25 +217,39 @@ export const createSubscriptionRegistry = (
     const { toAdd, toRemove } = reconcileDiff(desired, current);
     current = desired;
     if (toRemove.length > 0) {
+      // 退订的目录不再收到推送 —— 它的清单缓存立刻失效。折叠期间的变更不会补推，
+      // 重新展开时必须等新订阅的响应，而不是命中折叠前的旧快照。
+      for (const key of toRemove) snapshots.delete(key);
       port.unsubscribe(toRemove.map(keyToRef));
     }
     if (toAdd.length > 0) {
       // 这次请求覆盖到的目录 → 同一个 promise。`settle` 靠它知道「这个目录的
       // 清单什么时候落定」（失败也落定 —— 不能挂住宿主的取数）。
+      const gen = generation;
+      let request: Promise<SubscribeResult>;
+      try {
+        request = port.subscribe(toAdd.map(keyToRef));
+      } catch (error) {
+        request = Promise.reject(error);
+      }
       const settled = new Promise<void>((resolve) => {
-        port
-          .subscribe(toAdd.map(keyToRef))
+        request
           .then((result) => {
+            // 旧连接上发出的请求，回来时连接已经换过一条 —— 结果作废。
+            if (gen !== generation) return;
             // 守卫 ①：在途残留 —— 请求在飞的时候树可能已经收起了，回来时它已不是
             // want，这份快照要丢掉（照 `explorerStore.ts:166-176`）。
             const stillWant = want();
             for (const snap of result.snapshots ?? []) {
               const key = refToKey(snap.target);
               if (!stillWant.has(key)) continue;
+              // 这次请求已经被同一目录的更新请求取代（快速折叠再展开）→ 旧响应不写缓存。
+              if (inFlight.get(key) !== settled) continue;
               snapshots.set(key, snap.entries);
             }
           })
           .catch((error: unknown) => {
+            if (gen !== generation) return;
             // 守卫 ②：订阅失败 —— 把刚声明的目录回滚出已声明集合。不回滚会造成
             // 永久假声明：下次的 diff 认为它已经订过了，于是再也不重订，那个目录
             // 永远收不到增量（看起来跟「展开了但内容是旧的」一模一样）。
@@ -185,7 +259,11 @@ export const createSubscriptionRegistry = (
             for (const key of toAdd) current.delete(key);
           })
           .then(() => {
-            for (const key of toAdd) inFlight.delete(key);
+            // 只删自己这一次的条目：快速折叠再展开时，新请求的条目会覆盖进
+            // `inFlight`，旧请求落定时不能把新请求的条目顺手删掉。
+            for (const key of toAdd) {
+              if (inFlight.get(key) === settled) inFlight.delete(key);
+            }
             resolve();
           });
       });
@@ -210,6 +288,7 @@ export const createSubscriptionRegistry = (
       watchers.set(ref, set);
     }
     set.add(handlers);
+    if (connectionStatus === 'disconnected') handlers.onStatus?.('disconnected');
     scheduleReconcile();
     let stopped = false;
     return () => {
@@ -228,6 +307,10 @@ export const createSubscriptionRegistry = (
     const key = refToKey(target);
     // 守卫 ③：通知侧再过滤一次 —— 退订在途时后端可能还会推最后一条，落掉。
     if (!want().has(key)) return;
+    // 先更新快照缓存再通知：订阅方在回调里同步触发重新取数时，快路径拿到的
+    // 必须是已经包含这条增量之后的清单。
+    const cached = snapshots.get(key);
+    if (cached) snapshots.set(key, applyChangesToEntries(cached, changes));
     const subs = watchers.get(key);
     if (!subs) return;
     for (const handlers of subs) handlers.onDelta?.(target, changes);
@@ -259,9 +342,25 @@ export const createSubscriptionRegistry = (
   const onReconnect = (): void => {
     // 桌面的语义：连接换了一条，之前声明过的订阅全没了 —— 清空已声明集合，
     // 让下一次 reconcile 把「当前想订阅的」全量重新声明一遍。
+    generation += 1;
     current = new Set<PeKey>();
-    options.onReconnect?.();
+    // 旧连接上的订阅全失效，缓存里的清单也可能已经过时 —— 清空缓存，让重新
+    // 声明后的响应把新清单写回来（宿主 reload 的取数会等它）。
+    snapshots.clear();
+    // 顺序要紧：先排 reconcile，再通知宿主。宿主可能在回调里调 `reload` →
+    // `listChildren` → `settle`；`settle` 只等一拍微任务，若 reconcile 排在它
+    // 后面，`inFlight` 里还没有这次请求，取数会落空。
     scheduleReconcile();
+    options.onReconnect?.();
+    if (connectionStatus !== 'connected') {
+      connectionStatus = 'connected';
+      notifyWatchersStatus('connected');
+    }
+  };
+
+  const notifyConnectionStatus = (status: 'connected' | 'disconnected'): void => {
+    connectionStatus = status;
+    notifyWatchersStatus(status);
   };
 
   return {
@@ -270,6 +369,7 @@ export const createSubscriptionRegistry = (
     applyDelta,
     applySnapshot,
     onReconnect,
+    notifyConnectionStatus,
     getSnapshot: (ref: PeKey) => snapshots.get(ref),
     isWanted: (ref: PeKey) => want().has(ref),
     settle: async (ref: PeKey) => {
@@ -277,8 +377,15 @@ export const createSubscriptionRegistry = (
       if (snapshots.has(ref)) return;
       // 在途的请求可能还要等一次 reconcile 才发出，所以先等一拍微任务再看。
       await Promise.resolve();
-      const pending = inFlight.get(ref);
-      if (pending) await pending;
+      // 等的是「这个目录最新的那次请求」：若在等的时候被新请求取代（快速折叠
+      // 再展开），继续等新的那个；请求落定（成功写入 / 失败回滚）后退出。
+      while (!snapshots.has(ref)) {
+        const pending = inFlight.get(ref);
+        if (!pending) break;
+        // 必须串行等：先等旧请求落定，再看有没有被新请求取代。
+        // eslint-disable-next-line no-await-in-loop
+        await pending;
+      }
     },
     getSubscribedForTest: () => [...current],
     fetchListing: async (ref: PeKey) => {
@@ -337,4 +444,14 @@ export const applyActiveSubscriptionNotification = (method: string, params: unkn
 /** 重连时通知当前注册器清空已声明集合并全量重声明。 */
 export const notifyActiveSubscriptionReconnect = (): void => {
   active?.onReconnect();
+};
+
+/**
+ * 摘掉当前注册器（切项目 / 登出 / 重置运行时）。
+ *
+ * 3c 接线时与 `resetExplorerRuntime` 在同一处调用：否则旧注册器留在通知线上，
+ * 后续的 `fs/delta` 会继续被转给一个已经没人管的实例。
+ */
+export const resetActiveSubscriptionRegistry = (): void => {
+  active = null;
 };

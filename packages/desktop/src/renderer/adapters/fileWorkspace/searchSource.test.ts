@@ -22,6 +22,7 @@ import {
   applySearchMatch,
   configureSearchStore,
   MENTION_SEARCH_OWNER,
+  PANEL_SEARCH_OWNER,
   resetSearchStore,
   type SearchParams,
   type SearchPort,
@@ -38,6 +39,8 @@ type Call = { id: number; params: SearchParams; resolve: (r: SearchResult) => vo
 function makePort() {
   const calls: Call[] = [];
   let nextId = 1;
+  const cancel = vi.fn();
+  const abandon = vi.fn();
   const port: SearchPort = {
     search: (params) => {
       const id = nextId++;
@@ -50,10 +53,10 @@ function makePort() {
       calls.push({ id, params, resolve, reject });
       return { id, result };
     },
-    cancel: () => {},
-    abandon: () => {},
+    cancel,
+    abandon,
   };
-  return { port, calls };
+  return { port, calls, cancel, abandon };
 }
 
 const ROOTS = [peKey('pe1', '')];
@@ -205,7 +208,7 @@ describe('searchSource', () => {
   });
 
   it('cancel 掉当前这一轮：Promise 落定且后端收到取消', async () => {
-    const { port } = makePort();
+    const { port, cancel } = makePort();
     configureSearchStore(port);
     const source = createAionSearchSource();
 
@@ -214,17 +217,37 @@ describe('searchSource', () => {
     source.cancel();
 
     await expect(promise).resolves.toEqual([]);
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
-  it('被自己下一轮搜索顶掉：上一轮的 Promise 也落定（不挂住）', async () => {
+  it('防抖期内 cancel 不碰别人的流（还没发起时不能替它取消）', async () => {
+    const { port, calls, cancel } = makePort();
+    configureSearchStore(port);
+    const source = createAionSearchSource();
+    // 站上先有一条属于面板 owner 的流（模拟旧路径 / 另一轮）。
+    startSearch(PANEL_SEARCH_OWNER, [{ pe_id: 'pe1', relative_path: '' }], 'other');
+    expect(calls).toHaveLength(1);
+
+    const promise = source.search('btn', ROOTS);
+    // 防抖窗口内，自己的 search 还没发起。
+    await flush(50);
+    source.cancel();
+    await expect(promise).resolves.toEqual([]);
+
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('被自己下一轮搜索顶掉：上一轮的 Promise 也落定且值为空数组（不挂住、不串旧命中）', async () => {
     const { port, calls } = makePort();
     configureSearchStore(port);
     const source = createAionSearchSource();
 
     let firstSettled: 'pending' | 'resolved' | 'rejected' = 'pending';
+    let firstValue: unknown;
     void source.search('bt', ROOTS).then(
-      () => {
+      (hits) => {
         firstSettled = 'resolved';
+        firstValue = hits;
       },
       () => {
         firstSettled = 'rejected';
@@ -241,6 +264,7 @@ describe('searchSource', () => {
 
     // 关键：上一轮的 Promise 也落定了（否则包里的搜索框永久卡住）。
     expect(firstSettled).not.toBe('pending');
+    expect(firstValue).toEqual([]);
 
     await flush(200);
     calls[1].resolve({ limit_reached: false, total: 0 });

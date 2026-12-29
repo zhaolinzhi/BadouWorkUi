@@ -87,7 +87,7 @@ describe('createAionStateAdapter', () => {
       expect(state?.selected).toBeNull();
     });
 
-    it('记录里展开集为空 → 退回默认展开所有根（与桌面 openProject 的判据一致）', () => {
+    it('记录里展开集为空 → 退回默认展开所有根', () => {
       writeRecord({ expanded: [] });
 
       const state = createAionStateAdapter('proj-1', { roots: [root('peA'), root('peB')] }).load();
@@ -108,7 +108,7 @@ describe('createAionStateAdapter', () => {
       expect(state?.selected).toBeNull();
     });
 
-    it('展开集全被滤成孤儿 → 退回默认展开（不把已消失的 pe 原样还回去）', () => {
+    it('展开集全被滤成孤儿 → 退回默认展开（与桌面 openProject 的有意差异：桌面会是全收起）', () => {
       writeRecord({ expanded: [peKey('gone', 'src')] });
 
       const state = createAionStateAdapter('proj-1', { roots: [root('peA')] }).load();

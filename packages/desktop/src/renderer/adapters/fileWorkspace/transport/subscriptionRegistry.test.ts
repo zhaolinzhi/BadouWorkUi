@@ -212,6 +212,143 @@ describe('subscriptionRegistry', () => {
     expect(registry.getSnapshot(peKey('peA', 'a'))).toEqual([dir('child')]);
   });
 
+  it('fs/delta 同步更新快照缓存（后续 getSnapshot / settle 拿到的是最新清单）', async () => {
+    const { port } = makeHarness(async (refs) => ({
+      snapshots: refs.map((target) => ({ target, entries: [dir('a'), { name: 'old.ts', kind: 'file' as const }] })),
+    }));
+    const registry = createSubscriptionRegistry(port);
+
+    registry.watch(peKey('peA', ''), {});
+    await flush();
+
+    registry.applyDelta({ pe_id: 'peA', relative_path: '' }, [
+      { op: 'added', name: 'new.ts', kind: 'file' },
+      { op: 'removed', name: 'old.ts' },
+      { op: 'renamed', from: 'a', to: 'a2' },
+    ]);
+
+    expect(registry.getSnapshot(peKey('peA', ''))).toEqual([dir('a2'), { name: 'new.ts', kind: 'file' }]);
+  });
+
+  it('退订后快照缓存失效：折叠再展开等新订阅响应，不命中旧快照', async () => {
+    let round = 0;
+    const { port, subscribe } = makeHarness(async (refs) => {
+      round += 1;
+      const entries = [dir(round === 1 ? 'old' : 'new')];
+      return { snapshots: refs.map((target) => ({ target, entries })) };
+    });
+    const registry = createSubscriptionRegistry(port);
+
+    const stop1 = registry.watch(peKey('peA', ''), {});
+    await flush();
+    expect(registry.getSnapshot(peKey('peA', ''))).toEqual([dir('old')]);
+
+    stop1();
+    await flush();
+    expect(registry.getSnapshot(peKey('peA', ''))).toBeUndefined();
+
+    registry.watch(peKey('peA', ''), {});
+    expect(registry.getSnapshot(peKey('peA', ''))).toBeUndefined();
+    await registry.settle(peKey('peA', ''));
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(registry.getSnapshot(peKey('peA', ''))).toEqual([dir('new')]);
+  });
+
+  it('重连清空快照缓存；在 onReconnect 回调里立刻 settle 能等到重声明后的响应', async () => {
+    let round = 0;
+    const { port, subscribe } = makeHarness(async (refs) => {
+      round += 1;
+      const entries = [dir(round === 1 ? 'old' : 'fresh')];
+      return { snapshots: refs.map((target) => ({ target, entries })) };
+    });
+    let registry!: ReturnType<typeof createSubscriptionRegistry>;
+    let settleInside: Promise<void> | null = null;
+    registry = createSubscriptionRegistry(port, {
+      onReconnect: () => {
+        settleInside = registry.settle(peKey('peA', ''));
+      },
+    });
+
+    registry.watch(peKey('peA', ''), {});
+    await flush();
+    expect(registry.getSnapshot(peKey('peA', ''))).toEqual([dir('old')]);
+
+    registry.onReconnect();
+    expect(registry.getSnapshot(peKey('peA', ''))).toBeUndefined();
+    await settleInside;
+
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(registry.getSnapshot(peKey('peA', ''))).toEqual([dir('fresh')]);
+  });
+
+  it('旧在途请求落定时不删新请求的 inFlight，且旧响应不覆盖新快照', async () => {
+    let resolveFirst!: (result: SubscribeResult) => void;
+    let resolveSecond!: (result: SubscribeResult) => void;
+    let call = 0;
+    const subscribe = vi.fn(
+      () =>
+        new Promise<SubscribeResult>((resolve) => {
+          call += 1;
+          if (call === 1) resolveFirst = resolve;
+          else resolveSecond = resolve;
+        })
+    );
+    const registry = createSubscriptionRegistry({ subscribe, unsubscribe: vi.fn() });
+    const root = { pe_id: 'peA', relative_path: '' };
+
+    registry.watch(peKey('peA', ''), {});
+    await flush();
+    registry.watch(peKey('peA', ''), {}); // 同一目录多路订阅不会重复请求
+    await flush();
+    expect(subscribe).toHaveBeenCalledTimes(1);
+
+    // 快速折叠再展开 / 重连：第二路请求在飞。
+    registry.onReconnect();
+    await flush();
+    expect(subscribe).toHaveBeenCalledTimes(2);
+
+    // 旧请求先落定：它的清单不应覆盖缓存，也不应删掉新请求的 inFlight。
+    resolveFirst({ snapshots: [{ target: root, entries: [dir('stale')] }] });
+    await flush();
+    expect(registry.getSnapshot(peKey('peA', ''))).toBeUndefined();
+
+    let settled = false;
+    const waiting = registry.settle(peKey('peA', '')).then(() => {
+      settled = true;
+    });
+    await flush();
+    expect(settled).toBe(false);
+
+    resolveSecond({ snapshots: [{ target: root, entries: [dir('fresh')] }] });
+    await waiting;
+    expect(registry.getSnapshot(peKey('peA', ''))).toEqual([dir('fresh')]);
+  });
+
+  it('fs/snapshot 更新缓存并通知 onSnapshot；连接状态转发给所有订阅方（含断线时新加的）', async () => {
+    const { port } = makeHarness();
+    const registry = createSubscriptionRegistry(port);
+    const onSnapshot = vi.fn();
+    const onStatusBefore = vi.fn();
+    registry.watch(peKey('peA', ''), { onSnapshot, onStatus: onStatusBefore });
+    await flush();
+
+    registry.notifyConnectionStatus('disconnected');
+    expect(onStatusBefore).toHaveBeenCalledWith('disconnected');
+
+    // 断线期间新挂的订阅方立刻收到当前状态。
+    const onStatusAfter = vi.fn();
+    registry.watch(peKey('peA', 'a'), { onStatus: onStatusAfter });
+    expect(onStatusAfter).toHaveBeenCalledWith('disconnected');
+
+    registry.applySnapshot({ pe_id: 'peA', relative_path: '' }, [dir('fresh')]);
+    expect(onSnapshot).toHaveBeenCalledWith({ pe_id: 'peA', relative_path: '' }, [dir('fresh')]);
+    expect(registry.getSnapshot(peKey('peA', ''))).toEqual([dir('fresh')]);
+
+    registry.onReconnect();
+    expect(onStatusBefore).toHaveBeenLastCalledWith('connected');
+    expect(onStatusAfter).toHaveBeenLastCalledWith('connected');
+  });
+
   it('祖先没展开的目录不订阅（want 语义要求整条祖先链都在）', async () => {
     const { port, subscribe } = makeHarness();
     const registry = createSubscriptionRegistry(port);

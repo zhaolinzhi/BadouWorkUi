@@ -25,6 +25,14 @@ import { peKey } from '../peRef';
  * `listChildren` 返回空数组而不是抛错**，否则包会渲染成红色错误占位，
  * 置灰与状态图标全丢（`FileTreeRootMeta.unavailable` 的契约）。
  */
+/**
+ * 不可达根的图标——模块级常量，每次 `toAionRoots` 复用同一个元素实例。
+ *
+ * 包的 `syncRoots` 按引用比较 `statusIcon`：每次新建 `<Caution/>` 会让
+ * `sameMeta` 恒为 false，宿主每次 render 调 `syncRoots` 都会触发一次视图写入。
+ */
+const UNAVAILABLE_STATUS_ICON = <Caution theme='outline' size='14' className='flex-shrink-0' />;
+
 export const toAionRoots = (
   entries: ProjectEntryDto[],
   opts: { workspacePeId?: string } = {}
@@ -36,7 +44,7 @@ export const toAionRoots = (
       name: root.title,
       meta: {
         unavailable,
-        statusIcon: unavailable ? <Caution theme='outline' size='14' className='flex-shrink-0' /> : undefined,
+        statusIcon: unavailable ? UNAVAILABLE_STATUS_ICON : undefined,
         removable: canRemoveRoot(root.role, root.pe_id, opts.workspacePeId),
       },
     };

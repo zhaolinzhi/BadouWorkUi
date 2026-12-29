@@ -28,6 +28,7 @@ export {
   applyActiveSubscriptionNotification,
   createSubscriptionRegistry,
   notifyActiveSubscriptionReconnect,
+  resetActiveSubscriptionRegistry,
   setActiveSubscriptionRegistry,
 } from './transport/subscriptionRegistry';
 export type {

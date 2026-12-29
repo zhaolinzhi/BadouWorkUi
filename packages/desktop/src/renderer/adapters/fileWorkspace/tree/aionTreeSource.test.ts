@@ -188,6 +188,48 @@ describe('aionTreeSource — listChildren', () => {
     expect(relsOf(h.subscribe, 0)).toEqual(['']);
   });
 
+  it('桌面的增量更新快照缓存：delta 之后 listChildren 拿到的是含增量的最新清单', async () => {
+    const h = makeHarness({ '': [dir('a')] });
+    const source = createAionTreeSource({ registry: createSubscriptionRegistry(h.port) });
+
+    const stop = source.watch(key('peA', ''), { onDelta: () => {} });
+    await flush();
+
+    source.applyNotification('fs/delta', {
+      target: { pe_id: 'peA', relative_path: '' },
+      changes: [{ op: 'added', name: 'b', kind: 'dir' }],
+    });
+
+    // 宿主在 reveal / 重新展开时会再调 listChildren —— 不能返回订阅那一刻的旧清单。
+    const children = await source.listChildren(key('peA', ''));
+    expect(children.map((c) => c.name)).toEqual(['a', 'b']);
+    expect(h.subscribe).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('runtimeStatus 不是 available 的根（没显式给 unavailable）也按不可达处理：返回 [] 不发请求', async () => {
+    const h = makeHarness();
+    const source = createAionTreeSource({
+      registry: createSubscriptionRegistry(h.port),
+      roots: [{ pe_id: 'peA', runtimeStatus: 'missing' }],
+    });
+
+    await expect(source.listChildren(key('peA', ''))).resolves.toEqual([]);
+    expect(h.subscribe).not.toHaveBeenCalled();
+  });
+
+  it('setRoots 更新状态后按新集合判定可达', async () => {
+    const h = makeHarness();
+    const source = createAionTreeSource({
+      registry: createSubscriptionRegistry(h.port),
+      roots: [{ pe_id: 'peA', runtimeStatus: 'available' }],
+    });
+
+    await expect(source.listChildren(key('peA', ''))).resolves.toHaveLength(1);
+    source.setRoots([{ pe_id: 'peA', runtimeStatus: 'missing' }]);
+    await expect(source.listChildren(key('peA', ''))).resolves.toEqual([]);
+  });
+
   it('桌面条目投影成包节点：symlink 归入 file、excluded 透传、目录未取回标 childrenLoaded: false', async () => {
     const h = makeHarness();
     h.respondWith({
@@ -296,6 +338,88 @@ describe('aionTreeSource — watch', () => {
     expect(relsOfLatest(h.unsubscribe).toSorted()).toEqual(['a', 'a/b']);
 
     stopRoot();
+  });
+
+  it('连接状态变化转发给包的 watch 回调（onStatus）', async () => {
+    const h = makeHarness();
+    const source = createAionTreeSource({ registry: createSubscriptionRegistry(h.port) });
+    const onStatus = vi.fn();
+
+    const stop = source.watch(key('peA', ''), { onDelta: () => {}, onStatus });
+    await flush();
+
+    source.notifyConnectionStatus('disconnected');
+    expect(onStatus).toHaveBeenCalledWith('disconnected');
+    source.notifyConnectionStatus('connected');
+    expect(onStatus).toHaveBeenLastCalledWith('connected');
+    stop();
+  });
+
+  it('fs/snapshot 通知：回调宿主 onSnapshot（供其调 store.reload），缓存已更新', async () => {
+    const h = makeHarness({ '': [dir('a')] });
+    const onSnapshot = vi.fn();
+    const source = createAionTreeSource({ registry: createSubscriptionRegistry(h.port), onSnapshot });
+
+    const stop = source.watch(key('peA', ''), { onDelta: () => {} });
+    await flush();
+
+    source.applyNotification('fs/snapshot', {
+      target: { pe_id: 'peA', relative_path: '' },
+      entries: [file('fresh.ts')],
+    });
+
+    expect(onSnapshot).toHaveBeenCalledWith(key('peA', ''));
+    // 宿主 reload 走 listChildren → 快路径直接拿到重扫后的清单，不再发请求。
+    const children = await source.listChildren(key('peA', ''));
+    expect(children.map((c) => c.name)).toEqual(['fresh.ts']);
+    expect(h.subscribe).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('折叠后再展开：等待新订阅的响应，不命中折叠前的旧快照', async () => {
+    const h = makeHarness();
+    let round = 0;
+    h.subscribe.mockImplementation(async (refs: DirRef[]): Promise<SubscribeResult> => {
+      round += 1;
+      const entries = round === 1 ? [dir('old')] : [dir('new')];
+      return { snapshots: refs.map((target) => ({ target, entries })) };
+    });
+    const source = createAionTreeSource({ registry: createSubscriptionRegistry(h.port) });
+
+    const stop1 = source.watch(key('peA', ''), { onDelta: () => {} });
+    await flush();
+    expect((await source.listChildren(key('peA', ''))).map((c) => c.name)).toEqual(['old']);
+
+    stop1();
+    await flush(); // 退订 → 缓存失效
+
+    const stop2 = source.watch(key('peA', ''), { onDelta: () => {} });
+    const children = await source.listChildren(key('peA', ''));
+    expect(children.map((c) => c.name)).toEqual(['new']);
+    stop2();
+  });
+
+  it('重连后宿主在回调里 reload 能拿到重声明后的新清单（不是空、不是旧值）', async () => {
+    const h = makeHarness();
+    let round = 0;
+    h.subscribe.mockImplementation(async (refs: DirRef[]): Promise<SubscribeResult> => {
+      round += 1;
+      const entries = round === 1 ? [dir('old')] : [dir('fresh')];
+      return { snapshots: refs.map((target) => ({ target, entries })) };
+    });
+    const registry = createSubscriptionRegistry(h.port);
+    const source = createAionTreeSource({ registry });
+    const stop = source.watch(key('peA', ''), { onDelta: () => {} });
+    await flush();
+    expect((await source.listChildren(key('peA', ''))).map((c) => c.name)).toEqual(['old']);
+
+    // 3c 的接法：在 registry 的 onReconnect 回调里对展开的目录调 reload → listChildren。
+    // 用同一个 registry 的实例做回调目标 —— 这里直接模拟「重连后立刻取数」。
+    source.notifyReconnect();
+    const reloaded = await source.listChildren(key('peA', ''));
+    expect(reloaded.map((c) => c.name)).toEqual(['fresh']);
+    expect(h.subscribe).toHaveBeenCalledTimes(2);
+    stop();
   });
 
   it('重连清掉已声明集合，下一次订阅把当前想订的全量重发', async () => {
@@ -420,10 +544,11 @@ describe('aionTreeSource — search', () => {
   });
 
   it('取消入口与搜索源上的 cancel 是同一个', () => {
-    vi.mocked(createAionSearchSource).mockReturnValue({ search: vi.fn(), cancel: vi.fn() });
+    const cancel = vi.fn();
+    vi.mocked(createAionSearchSource).mockReturnValue({ search: vi.fn(), cancel });
     const created = createAionTreeSource({ registry: createSubscriptionRegistry(makeHarness().port) });
     created.cancelSearch();
-    expect(createAionSearchSource).toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });
 

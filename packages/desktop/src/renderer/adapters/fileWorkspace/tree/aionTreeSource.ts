@@ -68,13 +68,17 @@ export { peKey } from '../peRef';
 /** 一个 pe 根在数据源这一侧已知的信息。 */
 export type AionRootStatus = {
   pe_id: string;
-  /** 不可达。桌面口径是「不是 `available` 即不可达」（`ExplorerPanel.tsx:198`）。 */
+  /** 不可达。显式给则以此为准；没给时按 `runtimeStatus !== 'available'` 推导。 */
   unavailable?: boolean;
   /** 显示名（本层不用它 —— 显示名由 `aionTreeRoots` 负责）。 */
   title?: string;
-  /** 可达状态原样收着，判不可达只看 `unavailable`。 */
+  /** 可达状态；`unavailable` 没给时用它推导「不是 available 即不可达」。 */
   runtimeStatus?: RootRuntimeStatus;
 };
+
+/** 桌面口径：不是 `available` 即不可达（`ExplorerPanel.tsx:198`）。 */
+const isUnavailableRoot = (root: AionRootStatus): boolean =>
+  root.unavailable ?? (root.runtimeStatus !== undefined && root.runtimeStatus !== 'available');
 
 export type AionTreeSourceOptions = {
   /**
@@ -88,8 +92,14 @@ export type AionTreeSourceOptions = {
   port?: SubscriptionPort;
   /** 自造 registry 时的额外选项。 */
   registryOptions?: SubscriptionRegistryOptions;
-  /** 当前树的那些根（含不可达状态）。用于「不可达的根不发请求」。 */
+  /** 当前树的那些根（含不可达状态）。用于「不可达的根不发请求」。可用 `setRoots` 更新。 */
   roots?: readonly AionRootStatus[];
+  /**
+   * 收到 `fs/snapshot`（内核溢出后的重扫）时回调 —— 宿主据此对对应目录调
+   * 包 store 的 `reload(ref)`。包的 `watch` 契约里没有 snapshot 信号，这一层
+   * 只能把它转给宿主（缓存已由 registry 更新，reload 会直接读到新清单）。
+   */
+  onSnapshot?: (ref: PeKey) => void;
   /**
    * 当前已知的全部身份（peKey），供 `subtreeRefsOf` 取子树。
    *
@@ -155,7 +165,12 @@ export const createAionTreeSource = (opts: AionTreeSourceOptions = {}): AionTree
   }
   const registry = opts.registry ?? createSubscriptionRegistry(opts.port!, opts.registryOptions);
 
-  const unavailablePes = new Set((opts.roots ?? []).filter((root) => root.unavailable).map((root) => root.pe_id));
+  let unavailablePes = new Set((opts.roots ?? []).filter(isUnavailableRoot).map((root) => root.pe_id));
+
+  /** 更新根的状态（attach / detach / 后端报告可达状态变化后调用）。 */
+  const setRoots = (roots: readonly AionRootStatus[]): void => {
+    unavailablePes = new Set(roots.filter(isUnavailableRoot).map((root) => root.pe_id));
+  };
 
   /**
    * 慢路径：取一个**缓存里还没有**的目录的清单。
@@ -199,12 +214,20 @@ export const createAionTreeSource = (opts: AionTreeSourceOptions = {}): AionTree
     return [];
   };
 
-  const watch = (ref: PeKey, handlers: { onDelta: (delta: FileTreeDelta<string>) => void }) =>
+  const watch = (
+    ref: PeKey,
+    handlers: {
+      onDelta: (delta: FileTreeDelta<string>) => void;
+      onStatus?: (status: 'connected' | 'disconnected') => void;
+    }
+  ) =>
     registry.watch(ref, {
       onDelta: (target: DirRef, changes) => {
         // 接线点：registry 给的是桌面形状，包要包的形状。
         for (const delta of translateDelta(target, changes)) handlers.onDelta(delta);
       },
+      onSnapshot: () => opts.onSnapshot?.(ref),
+      onStatus: handlers.onStatus,
     });
 
   const searchSource = createAionSearchSource(opts.search);
@@ -233,22 +256,31 @@ export const createAionTreeSource = (opts: AionTreeSourceOptions = {}): AionTree
     applyNotification: (method: string, params: unknown): void => registry.applyNotification(method, params),
     /** 重连入口（`notifyActiveSubscriptionReconnect` 同款）。 */
     notifyReconnect: (): void => registry.onReconnect(),
+    /** 更新根的可达状态（attach / detach / 状态变化后调用）。 */
+    setRoots,
+    /** 连接状态变化（断线 / 恢复）→ 转发给包（`onStatus` 回调）。 */
+    notifyConnectionStatus: (status: 'connected' | 'disconnected'): void => registry.notifyConnectionStatus(status),
     /** 主动结束当前这一轮搜索（宿主清空搜索框时用）。 */
     cancelSearch: searchSource.cancel,
   };
 };
 
 /**
- * 本层的数据源 = 包契约的六件事 + 三个宿主侧入口。
+ * 本层的数据源 = 包契约的六件事 + 宿主侧入口。
  *
- * 多出来的三个是**桌面的接线需要、包不知道**的东西：通知分发与重连都是模块级
- * 单例，得有人把它们转到注册器上；搜索的取消包也没有契约（宿主自己收尾）。
+ * 多出来的入口是**桌面的接线需要、包不知道**的东西：通知分发与重连都是模块级
+ * 单例，得有人把它们转到注册器上；根的可达状态会变；连接状态没有包的原生
+ * 契约；搜索的取消包也没有契约（宿主自己收尾）。
  */
 export type AionTreeSource = FileTreeSource<string> & {
   /** 桌面通知线的入口 —— 3c 在 `dispatchMonitorNotification` 里多调一次。 */
   applyNotification: (method: string, params: unknown) => void;
   /** 重连入口 —— 3c 在 `realtime.reconnected` 上调。 */
   notifyReconnect: () => void;
+  /** 更新根的可达状态（attach / detach / 状态变化后调用）。 */
+  setRoots: (roots: readonly AionRootStatus[]) => void;
+  /** 连接状态（断线 / 恢复）→ 转发给包内订阅方的 `onStatus`。 */
+  notifyConnectionStatus: (status: 'connected' | 'disconnected') => void;
   /** 结束当前这一轮搜索（包没有取消搜索的契约，宿主自己收尾）。 */
   cancelSearch: () => void;
 };
