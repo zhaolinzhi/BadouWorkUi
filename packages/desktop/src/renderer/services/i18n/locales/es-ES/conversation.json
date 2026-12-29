@@ -671,6 +671,7 @@
     },
     "pathCopied": "Ruta copiada",
     "copyFailed": "No se pudo copiar la ruta",
-    "addToNoteComingSoon": "\"Añadir a nota\" llegará pronto."
+    "addToNoteComingSoon": "\"Añadir a nota\" llegará pronto.",
+    "addToNoteFailed": "No se pudo añadir a la nota"
   }
 }

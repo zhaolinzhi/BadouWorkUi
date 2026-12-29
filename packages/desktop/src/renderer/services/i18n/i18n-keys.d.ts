@@ -542,6 +542,7 @@ export type I18nKey =
   | 'conversation.dropdown.presetAssistants'
   | 'conversation.explorer.addFolder'
   | 'conversation.explorer.addToNoteComingSoon'
+  | 'conversation.explorer.addToNoteFailed'
   | 'conversation.explorer.addedToChat'
   | 'conversation.explorer.attachDuplicate'
   | 'conversation.explorer.attachFailed'

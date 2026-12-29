@@ -670,6 +670,7 @@
     },
     "pathCopied": "パスをコピーしました",
     "copyFailed": "パスのコピーに失敗しました",
-    "addToNoteComingSoon": "「ノートに追加」は近日公開予定です。お楽しみに。"
+    "addToNoteComingSoon": "「ノートに追加」は近日公開予定です。お楽しみに。",
+    "addToNoteFailed": "ノートへの追加に失敗しました"
   }
 }

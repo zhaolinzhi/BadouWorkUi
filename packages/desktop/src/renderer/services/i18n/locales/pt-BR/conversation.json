@@ -676,6 +676,7 @@
     },
     "pathCopied": "Caminho copiado",
     "copyFailed": "Falha ao copiar o caminho",
-    "addToNoteComingSoon": "\"Adicionar à nota\" em breve — fique ligado."
+    "addToNoteComingSoon": "\"Adicionar à nota\" em breve — fique ligado.",
+    "addToNoteFailed": "Falha ao adicionar à nota"
   }
 }

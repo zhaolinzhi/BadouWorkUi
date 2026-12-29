@@ -36,6 +36,8 @@ import type { PreviewContentType } from '@/common/types/office/preview';
 
 import { copyText } from '@/renderer/utils/ui/clipboard';
 import { emitter } from '@/renderer/utils/emitter';
+import { globalNavigate } from '@/renderer/utils/navigation';
+import { getEventBus } from '@/renderer/micro-app/services/event-bus';
 import { projectFileRef } from '@/common/types/chatFile';
 import type { ChatFileRef } from '@/common/types/chatFile';
 import type { FileOrFolderItem } from '@/renderer/utils/file/fileTypes';
@@ -46,6 +48,10 @@ import { buildRemoveRequest, buildRenameRequest, parentRel, peKey, type RenameRe
 import { initExplorerRuntime } from './monitorTransport';
 import { useCurrentConversation } from './currentConversationStore';
 import { ScmPanel } from '../SourceControl/ScmPanel';
+
+/** 「添加到笔记」后让笔记微应用打开新笔记的通道（与 notes 微应用约定一致）。 */
+const NOTES_OPEN_NOTE_EVENT = 'notes:open-note';
+const NOTES_OPEN_NOTE_KEY = 'aionui_notes_open_note';
 
 export type ExplorerContainerProps = {
   /** Owning project id — scopes the store's fact cache + localStorage UI state. */
@@ -325,12 +331,34 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
       .catch(() => Message.error(t('conversation.explorer.copyFailed')));
   };
 
-  // Host-injected context-menu item: "add to note" placeholder. The real
-  // semantics (new note / append / reference) are out of scope for this round —
-  // clicking it only surfaces a "coming soon" toast. Pe roots are project
-  // bindings, not content, so the item is hidden on them (adapter handles that).
-  const handleAddToNote = (_peId: string, _rel: string, _name: string, _isFile: boolean): void => {
-    Message.info(t('conversation.explorer.addToNoteComingSoon'));
+  // Context-menu item 「添加到笔记」：走笔记的新增笔记接口（落到第一个笔记本；
+  // 一个都没有时先建默认笔记本，与笔记页的「新建笔记」同一套逻辑），成功后
+  // 跳转笔记页并让微应用打开刚建的这篇笔记。pe 根是项目绑定，adapter 不会给
+  // 它们这一项。
+  const handleAddToNote = async (_peId: string, _rel: string, name: string, _isFile: boolean): Promise<void> => {
+    try {
+      const notebooks = await ipcBridge.notebooks.list.invoke();
+      let notebookId = notebooks[0]?.id;
+      if (!notebookId) {
+        const notebook = await ipcBridge.notebooks.create.invoke({
+          name: t('settings.notesDefaultNotebook', { defaultValue: 'My notes' }),
+        });
+        notebookId = notebook.id;
+      }
+      const created = await ipcBridge.notes.create.invoke({ notebook_id: notebookId, title: name, content: '' });
+      // 先投递「要打开哪篇」（笔记微应用可能还没挂载 → localStorage 兜底），
+      // 再发事件（已挂载时立刻生效），最后跳转。
+      try {
+        localStorage.setItem(NOTES_OPEN_NOTE_KEY, created.id);
+      } catch {
+        // 存储不可用时仍有事件通道可用。
+      }
+      getEventBus().emit(NOTES_OPEN_NOTE_EVENT, { noteId: created.id });
+      globalNavigate('/notes');
+    } catch (error) {
+      console.error('[explorer] add to note failed', error);
+      Message.error(t('conversation.explorer.addToNoteFailed'));
+    }
   };
 
   // A-paste: import OS files dropped onto a tree node into that node's dir via

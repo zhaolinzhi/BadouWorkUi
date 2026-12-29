@@ -28,7 +28,13 @@ vi.mock('@/renderer/utils/emitter', () => ({ emitter: { emit: (...a: unknown[]) 
 const copyText = vi.fn();
 vi.mock('@/renderer/utils/ui/clipboard', () => ({ copyText: (t: string) => copyText(t) }));
 
+const globalNavigate = vi.fn();
+vi.mock('@/renderer/utils/navigation', () => ({ globalNavigate: (...a: unknown[]) => globalNavigate(...a) }));
+
 const copyAbsolutePath = vi.fn<(p: { pe_id: string; relative_path: string }) => Promise<void>>();
+const notebooksList = vi.fn();
+const notebooksCreate = vi.fn();
+const notesCreate = vi.fn();
 
 // Controllable active conversation id for add-to-chat targeting.
 let activeConversationId: string | null = null;
@@ -170,11 +176,17 @@ vi.mock('@/common', () => ({
       getContentMetadata: { invoke: (p: unknown) => getContentMetadata(p) },
     },
     dialog: { showOpen: { invoke: (p: unknown) => showOpen(p) } },
+    notebooks: {
+      list: { invoke: () => notebooksList() },
+      create: { invoke: (p: unknown) => notebooksCreate(p) },
+    },
+    notes: { create: { invoke: (p: unknown) => notesCreate(p) } },
   },
 }));
 
 import { ExplorerContainer } from '@/renderer/pages/conversation/explorer/ExplorerContainer';
 import { resetExplorerStore } from '@/renderer/pages/conversation/explorer/explorerStore';
+import { getEventBus } from '@/renderer/micro-app/services/event-bus';
 
 const entry = (over: Partial<ProjectEntryDto>): ProjectEntryDto => ({
   pe_id: 'peA',
@@ -210,6 +222,10 @@ beforeEach(() => {
   emit.mockReset();
   copyText.mockReset().mockResolvedValue(undefined);
   copyAbsolutePath.mockReset().mockResolvedValue(undefined);
+  globalNavigate.mockReset();
+  notebooksList.mockReset().mockResolvedValue([{ id: 'nb-1', name: '笔记' }]);
+  notebooksCreate.mockReset();
+  notesCreate.mockReset().mockResolvedValue({ id: 'note-9', title: 'main.ts' });
   activeConversationId = null;
   fsRead.mockReset().mockResolvedValue({ content: 'hello', encoding: 'utf-8' });
   readContent.mockReset().mockResolvedValue('hello');
@@ -438,11 +454,49 @@ describe('ExplorerContainer A-paste import', () => {
 });
 
 describe('ExplorerContainer context-menu placeholder (add to note)', () => {
-  it('shows a coming-soon toast when the host-injected item is clicked', async () => {
+  it('creates a note in the first notebook, hands off the id and navigates to /notes', async () => {
+    const received: unknown[] = [];
+    const off = getEventBus().on('notes:open-note', (payload) => received.push(payload));
+    try {
+      renderIt();
+      await screen.findByTestId('roots');
+      fireEvent.click(screen.getByTestId('do-context-menu-add'));
+
+      await waitFor(() =>
+        expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-1', title: 'main.ts', content: '' })
+      );
+      expect(notebooksCreate).not.toHaveBeenCalled();
+      expect(received).toEqual([{ noteId: 'note-9' }]);
+      expect(localStorage.getItem('aionui_notes_open_note')).toBe('note-9');
+      expect(globalNavigate).toHaveBeenCalledWith('/notes');
+    } finally {
+      off();
+    }
+  });
+
+  it('creates the default notebook first when the project has no notebooks', async () => {
+    notebooksList.mockResolvedValue([]);
+    notebooksCreate.mockResolvedValue({ id: 'nb-new', name: '我的笔记' });
     renderIt();
     await screen.findByTestId('roots');
     fireEvent.click(screen.getByTestId('do-context-menu-add'));
-    await waitFor(() => expect(Message.info).toHaveBeenCalledWith('conversation.explorer.addToNoteComingSoon'));
+
+    await waitFor(() =>
+      expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-new', title: 'main.ts', content: '' })
+    );
+    expect(notebooksCreate).toHaveBeenCalledWith({ name: 'settings.notesDefaultNotebook' });
+  });
+
+  it('surfaces an error and does not navigate when note creation fails', async () => {
+    notesCreate.mockRejectedValue(new Error('boom'));
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-add'));
+
+    await waitFor(() => expect(Message.error).toHaveBeenCalledWith('conversation.explorer.addToNoteFailed'));
+    expect(globalNavigate).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('labels the item with the context-menu i18n key (a mistyped key must not pass)', async () => {

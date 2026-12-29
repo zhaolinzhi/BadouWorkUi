@@ -672,6 +672,7 @@
     },
     "pathCopied": "Yol kopyalandı",
     "copyFailed": "Yol kopyalanamadı",
-    "addToNoteComingSoon": "«Not ekle» özelliği yakında kullanılabilir olacak."
+    "addToNoteComingSoon": "«Not ekle» özelliği yakında kullanılabilir olacak.",
+    "addToNoteFailed": "Nota eklenemedi"
   }
 }

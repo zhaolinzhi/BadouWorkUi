@@ -670,6 +670,7 @@
     },
     "pathCopied": "已複製路徑",
     "copyFailed": "複製路徑失敗",
-    "addToNoteComingSoon": "「新增至筆記」功能即將上線，敬請期待"
+    "addToNoteComingSoon": "「新增至筆記」功能即將上線，敬請期待",
+    "addToNoteFailed": "新增至筆記失敗"
   }
 }

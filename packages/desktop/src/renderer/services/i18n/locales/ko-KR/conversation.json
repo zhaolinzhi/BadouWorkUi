@@ -670,6 +670,7 @@
     },
     "pathCopied": "경로가 복사되었습니다",
     "copyFailed": "경로 복사에 실패했습니다",
-    "addToNoteComingSoon": "「노트에 추가」기능은 곧 제공됩니다. 기대해 주세요."
+    "addToNoteComingSoon": "「노트에 추가」기능은 곧 제공됩니다. 기대해 주세요.",
+    "addToNoteFailed": "노트에 추가하지 못했습니다"
   }
 }

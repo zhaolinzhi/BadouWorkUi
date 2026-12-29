@@ -669,6 +669,7 @@
     },
     "pathCopied": "Chemin copié",
     "copyFailed": "Échec de la copie du chemin",
-    "addToNoteComingSoon": "« Ajouter à la note » arrive bientôt."
+    "addToNoteComingSoon": "« Ajouter à la note » arrive bientôt.",
+    "addToNoteFailed": "Échec de l'ajout à la note"
   }
 }

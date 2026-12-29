@@ -9,6 +9,7 @@ import { AppIcon, AsyncBoundary, ConfirmModal, EmptyState, cx } from '@aionui/ui
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../AppContext';
+import { subscribeOpenNote, takePendingOpenNote } from '../notesOpenHandoff';
 import { useKnowledgeBaseOptions } from '../hooks/useKnowledgeBaseOptions';
 import { useNotebookList } from '../hooks/useNotebookList';
 import { useNotesEditor } from '../hooks/useNotesEditor';
@@ -76,6 +77,9 @@ const NotesPage: React.FC = () => {
   const message = messageApi as Required<typeof messageApi>;
 
   const list = useNotebookList();
+  // shell 右键「添加到笔记」后要打开的笔记 id（挂载时从 localStorage 兜底投递里
+  // 取一次；已挂载时走跨应用事件）。列表加载完成后命中就选中打开，然后清掉。
+  const [pendingOpenNoteId, setPendingOpenNoteId] = useState<string | null>(() => takePendingOpenNote());
   // 「添加到知识库」下拉里的知识库列表:页面级状态,菜单只负责渲染。
   const knowledgeBases = useKnowledgeBaseOptions();
   const editor = useNotesEditor({
@@ -85,6 +89,19 @@ const NotesPage: React.FC = () => {
     renameNote: list.renameNote,
   });
   const { activeNote } = editor;
+
+  // shell 侧「打开某篇笔记」的事件通道（已挂载时立刻生效）。
+  useEffect(() => subscribeOpenNote(ctx, setPendingOpenNoteId), [ctx]);
+
+  // 列表就绪后：目标笔记存在就选中并打开；不存在（新建后被删 / 列表不同步）
+  // 也清掉待办，避免下次挂载再重试同一篇。
+  useEffect(() => {
+    if (!pendingOpenNoteId || list.loading) return;
+    if (list.notes.some((note) => note.id === pendingOpenNoteId)) {
+      editor.selectNote(pendingOpenNoteId);
+    }
+    setPendingOpenNoteId(null);
+  }, [pendingOpenNoteId, list.loading, list.notes, editor]);
 
   /*
    * 切笔记 —— 三件事要跟着重置:

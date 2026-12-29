@@ -674,6 +674,7 @@
     },
     "pathCopied": "Path copied",
     "copyFailed": "Failed to copy path",
-    "addToNoteComingSoon": "\"Add to note\" is coming soon — stay tuned"
+    "addToNoteComingSoon": "\"Add to note\" is coming soon — stay tuned",
+    "addToNoteFailed": "Failed to add to note"
   }
 }

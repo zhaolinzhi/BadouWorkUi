@@ -13,7 +13,7 @@
  * `handleCopyRelativePath` / `handleCopyAbsolutePath`），本文件不实现任何动作。
  *
  * 复刻 `ExplorerPanel.tsx:306-333` 的现状：
- * - **顺序**：addToChat → 添加到笔记（占位项）→ revealInFolder → copyRelativePath
+ * - **顺序**：addToChat → 添加到笔记 → revealInFolder → copyRelativePath
  *   → copyAbsolutePath → rename → delete → remove；
  * - **运行时门控**：revealInFolder / copyAbsolutePath 只在 Electron 桌面端给
  *   （WebUI 可能跑在远端，没有本地 shell；绝对路径也绝不能暴露给远端）；
@@ -21,9 +21,8 @@
  * - **节点形态**：pe 根（`relative_path` 为空）不给 rename / delete，给
  *   「从项目移除」（不可移除时置灰）；非根才给 rename / delete。
  *
- * 「添加到笔记」是 2026-12 加的占位项：桌面那份原本由 `ExplorerContainer` 用
- * `contextMenuItems` 回调自带，这里改成**同一批 items** 里的第二项，动作仍由
- * 桌面给的 `onAddToNote` 触发。与桌面现状一致：pe 根是项目绑定而不是内容，
+ * 「添加到笔记」由桌面给的 `onAddToNote` 触发（桌面实现：走笔记新增接口 →
+ * 跳转笔记页并打开新笔记）。与桌面现状一致：pe 根是项目绑定而不是内容，
  * 所以根节点不给这一项。
  */
 
@@ -69,7 +68,7 @@ export type AionContextMenuHandlers = {
   activeConversationId?: string | null;
   /** 把节点加入当前会话的输入框。 */
   onAddToChat?: (peId: string, relativePath: string, name: string, isFile: boolean) => void;
-  /** 「添加到笔记」占位项的动作（真实语义待定，桌面目前只弹一个提示）。 */
+  /** 「添加到笔记」：桌面据此新建笔记并跳转笔记页打开它。 */
   onAddToNote?: (peId: string, relativePath: string, name: string, isFile: boolean) => void;
   /** 在系统文件管理器里显示节点。 */
   onRevealInFolder?: (peId: string, relativePath: string) => void;

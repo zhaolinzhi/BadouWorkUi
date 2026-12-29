@@ -671,6 +671,7 @@
     },
     "pathCopied": "Pfad kopiert",
     "copyFailed": "Pfad konnte nicht kopiert werden",
-    "addToNoteComingSoon": "\"Zu Notiz hinzufügen\" ist in Kürze verfügbar."
+    "addToNoteComingSoon": "\"Zu Notiz hinzufügen\" ist in Kürze verfügbar.",
+    "addToNoteFailed": "Notiz konnte nicht erstellt werden"
   }
 }
