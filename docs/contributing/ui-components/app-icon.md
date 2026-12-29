@@ -72,7 +72,7 @@ import { IconApps } from '@icon-park/react';
 | `right`               | `Right`                 | 笔记「笔记分组」区折叠时的箭头                                                                                                    |
 | `robot`               | `Robot`                 |                                                                                                                                   |
 | `search`              | `Search`                | 笔记列表面板的搜索框                                                                                                              |
-| `setting`             | `Setting`               | 录音页录音按钮旁的「录音设置」齿轮                                                                                                 |
+| `setting`             | `Setting`               | 录音页录音按钮旁的「录音设置」齿轮                                                                                                |
 | `star`                | `Star`                  | 笔记的「收藏」标记                                                                                                                |
 | `tips`                | `Tips`                  |                                                                                                                                   |
 | `upload`              | `Upload`                | 录音空态的「导入已有音频」入口                                                                                                    |
