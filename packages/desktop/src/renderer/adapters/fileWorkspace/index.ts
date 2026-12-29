@@ -27,6 +27,7 @@ export type { AionContextMenuHandlers } from './contextMenuItems';
 export {
   applyActiveSubscriptionNotification,
   createSubscriptionRegistry,
+  getActiveSubscriptionRegistry,
   notifyActiveSubscriptionReconnect,
   resetActiveSubscriptionRegistry,
   setActiveSubscriptionRegistry,

@@ -18,7 +18,7 @@
 
 import { Button, Input, Message, Modal, Spin, Tooltip } from '@arco-design/web-react';
 import { FolderPlus } from '@icon-park/react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 
@@ -41,14 +41,10 @@ import type { ChatFileRef } from '@/common/types/chatFile';
 import type { FileOrFolderItem } from '@/renderer/utils/file/fileTypes';
 import { resolvePreviewPayload } from '@/renderer/utils/file/previewPayload';
 
-import { ExplorerPanel, type ExplorerContextMenuItem, type ExplorerMenuNode } from './ExplorerPanel';
+import { AionExplorerPanel, type AionExplorerPanelHandle } from './AionExplorerPanel';
 import { buildRemoveRequest, buildRenameRequest, parentRel, peKey, type RenameRequest } from './explorerModel';
 import { initExplorerRuntime } from './monitorTransport';
-import { toRootRefs } from './projectRoots';
-import { reveal, select } from './explorerStore';
 import { useCurrentConversation } from './currentConversationStore';
-import { SearchPanel } from './search/SearchPanel';
-import type { SearchHit } from './search/searchModel';
 import { ScmPanel } from '../SourceControl/ScmPanel';
 
 export type ExplorerContainerProps = {
@@ -136,6 +132,7 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
   const { t } = useTranslation();
   const { openPreview } = usePreviewContext();
   const activeConversationId = useCurrentConversation();
+  const explorerRef = useRef<AionExplorerPanelHandle>(null);
   const { data, isLoading, mutate } = useSWR(
     projectId ? `explorer-project/${projectId}` : null,
     (key: string) => {
@@ -194,7 +191,7 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
       const entry = await ipcBridge.project.attachFolder.invoke({ project_id: projectId, uri: pathToFileUri(path) });
       await mutate();
       // Focus the attached (or, for a subdir, the existing focused) root.
-      select(peKey(entry.pe_id, ''));
+      explorerRef.current?.select(peKey(entry.pe_id, ''));
     } catch (e) {
       if (isBackendHttpError(e) && e.code === PROJECT_ERROR_DUPLICATE) {
         Message.info(t('conversation.explorer.attachDuplicate'));
@@ -331,46 +328,10 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
   // Host-injected context-menu item: "add to note" placeholder. The real
   // semantics (new note / append / reference) are out of scope for this round —
   // clicking it only surfaces a "coming soon" toast. Pe roots are project
-  // bindings, not content, so the item is hidden on them.
-  //
-  // Every OTHER node gets the item — folders included, not just files. That is
-  // deliberate for this round (the placeholder is inert), but the real
-  // semantics may well need to split on `node.isFile`: a folder has no
-  // `relativePath` to append to a note.
-  //
-  // Wrapped in useCallback: the panel's renderTitle is itself a useCallback, so
-  // an unstable array here would rebuild every tree title on every render.
-  const contextMenuItems = useCallback(
-    (node: ExplorerMenuNode): ExplorerContextMenuItem[] => {
-      if (node.isRoot) return [];
-      return [
-        {
-          key: 'addToNote',
-          label: t('conversation.explorer.contextMenu.addToNote'),
-          // The node IS the input the real semantics need: the pe id and the
-          // relative path identify what a note would reference. The parameter
-          // is kept (prefixed `_` only because this placeholder ignores it) so
-          // the next round wires it up instead of rewriting the handler.
-          onSelect: (_node) => Message.info(t('conversation.explorer.addToNoteComingSoon')),
-        },
-      ];
-    },
-    [t]
-  );
-
-  // Search result default action: locate the hit in the tree — switch to the
-  // files tab, expand its ancestor chain (reveal subscribes the parent dir), and
-  // select it. Reuses the store's existing reveal path; does NOT open preview
-  // (product decision Y — the click is "find the file", not "preview it").
-  const handleRevealHit = (hit: SearchHit): void => {
-    setActiveTab('files');
-    reveal({ pe_id: hit.pe_id, relative_path: parentRel(hit.relative_path) });
-    select(peKey(hit.pe_id, hit.relative_path));
+  // bindings, not content, so the item is hidden on them (adapter handles that).
+  const handleAddToNote = (_peId: string, _rel: string, _name: string, _isFile: boolean): void => {
+    Message.info(t('conversation.explorer.addToNoteComingSoon'));
   };
-
-  // Search result explicit add-to-chat: a hit is always a file; route through the
-  // same emitter lane as the tree's context-menu action.
-  const handleAddHit = (hit: SearchHit): void => handleAddToChat(hit.pe_id, hit.relative_path, hit.name, true);
 
   // A-paste: import OS files dropped onto a tree node into that node's dir via
   // the pe-targeted /api/fs/copy. The copied files arrive on the target dir's WS
@@ -404,12 +365,6 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
   // another project's tree.
   if (!detail && isLoading) return <Spin loading />;
 
-  const roots = detail ? toRootRefs(detail) : [];
-  // Search roots = the project's pe roots (each folder root, rel=''). fs/search
-  // spans all bound folders; the front-end ranks the merged hit stream.
-  const searchRoots = roots.map((root) => ({ pe_id: root.pe_id, relative_path: '' }));
-  // pe_id → folder name for the search result's `PE · REL` secondary label.
-  const searchPeNames = Object.fromEntries(roots.map((root) => [root.pe_id, root.title]));
   const workspacePeId = detail?.explorer.workspace_pe_id;
   // Absolute path of the workspace root (derived display_path) for the
   // open-externally button.
@@ -486,28 +441,23 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
           via the .workspace-tree rules in arco-override.css). Adding a layer here
           would push both off that baseline. */}
       <div className='flex-1 min-h-0' style={activeTab === 'files' ? undefined : { display: 'none' }}>
-        <SearchPanel
-          roots={searchRoots}
-          peNames={searchPeNames}
-          onRevealHit={handleRevealHit}
-          onAddHit={activeConversationId ? handleAddHit : undefined}
-        >
-          <ExplorerPanel
-            projectId={projectId}
-            roots={roots}
-            workspacePeId={workspacePeId}
-            onRemoveRoot={handleRemoveFolder}
-            onOpenFile={handleOpenFile}
-            onRename={handleRename}
-            onDelete={handleDelete}
-            onAddToChat={activeConversationId ? handleAddToChat : undefined}
-            onRevealInFolder={handleRevealInFolder}
-            onCopyRelativePath={handleCopyRelativePath}
-            onCopyAbsolutePath={handleCopyAbsolutePath}
-            onImportFiles={handleImportFiles}
-            contextMenuItems={contextMenuItems}
-          />
-        </SearchPanel>
+        <AionExplorerPanel
+          ref={explorerRef}
+          projectId={projectId}
+          entries={detail?.explorer.entries ?? []}
+          workspacePeId={workspacePeId}
+          activeConversationId={activeConversationId}
+          onRemoveRoot={handleRemoveFolder}
+          onOpenFile={handleOpenFile}
+          onRename={handleRename}
+          onDelete={handleDelete}
+          onAddToChat={activeConversationId ? handleAddToChat : undefined}
+          onAddToNote={handleAddToNote}
+          onRevealInFolder={handleRevealInFolder}
+          onCopyRelativePath={handleCopyRelativePath}
+          onCopyAbsolutePath={handleCopyAbsolutePath}
+          onImportFiles={handleImportFiles}
+        />
       </div>
       {activeTab === 'changes' && (
         <div className='flex-1 min-h-0'>

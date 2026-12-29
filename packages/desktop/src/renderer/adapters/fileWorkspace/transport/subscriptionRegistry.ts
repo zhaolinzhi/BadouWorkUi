@@ -432,6 +432,9 @@ export const setActiveSubscriptionRegistry = (registry: SubscriptionRegistry | n
   active = registry;
 };
 
+/** 当前挂载的注册器（宿主卸载时据此判断要不要摘掉）。 */
+export const getActiveSubscriptionRegistry = (): SubscriptionRegistry | null => active;
+
 /**
  * 把一条 `fs` 通知转给当前注册器 —— 通知线（模块级单例）用这个入口。
  *
