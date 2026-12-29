@@ -84,6 +84,12 @@ import type {
   TeamAssistant,
 } from '../types/team/teamTypes';
 import type {
+  ISubagentEnableResponse,
+  ISubagentListResponse,
+  ISubagentSpawnedEvent,
+  ISubagentStatusChangedEvent,
+} from '../types/subagent/subagentTypes';
+import type {
   AutoUpdateReadyResult,
   AutoUpdateStatus,
   InstallerLastFailureMarker,
@@ -1678,6 +1684,22 @@ export const deepLink = {
 };
 
 // ---------------------------------------------------------------------------
+// File Open — the OS asked us to open a document
+// ---------------------------------------------------------------------------
+
+export const fileOpen = {
+  /** main → renderer: 一个文档被打开了。 */
+  received: bridge.buildEmitter<{ path: string }>('file-open.received'),
+  /**
+   * renderer → main: 取走"渲染进程还没挂载时收到的打开请求"。
+   *
+   * 与 `auth.claimPending` 同款：主进程只保留一份，领取后清空，避免同一个文件
+   * 被打开两次。
+   */
+  claimPending: bridge.buildProvider<string[], void>('file-open.claim-pending'),
+};
+
+// ---------------------------------------------------------------------------
 // Window Controls — stays IPC (Electron-native)
 // ---------------------------------------------------------------------------
 
@@ -2747,4 +2769,33 @@ export const team = {
   childTurnCompleted: wsEmitter<ITeamChildTurnEvent>('team.childTurnCompleted'),
   childTurnCancelled: wsEmitter<ITeamChildTurnEvent>('team.childTurnCancelled'),
   slotWorkChanged: wsEmitter<ITeamSlotWorkChangedEvent>('team.slotWorkChanged'),
+};
+
+/**
+ * Conversation-level subagents: a parent conversation's agent can delegate
+ * tasks to background subagents through the `subagent_*` MCP tools.
+ */
+export const subagent = {
+  /** Roster of a conversation's subagents. */
+  list: httpGet<ISubagentListResponse, { id: string }>((p) => `/api/conversations/${p.id}/subagents`),
+  /** Give the conversation's agent the `subagent_*` tools. */
+  enable: httpPost<ISubagentEnableResponse, { id: string }>((p) => `/api/conversations/${p.id}/subagent/enable`),
+  /** Take the `subagent_*` tools away again. */
+  disable: httpPost<ISubagentEnableResponse, { id: string }>((p) => `/api/conversations/${p.id}/subagent/disable`),
+  /**
+   * Make sure the backend-side MCP server for this conversation is running
+   * and the persisted bridge config points at it.
+   *
+   * The per-parent MCP server lives in the backend's memory only, while the
+   * agent CLI's bridge dials the persisted port/token. After a backend
+   * restart the persisted config is stale and every tool call would fail —
+   * so an enabled conversation calls this when it is opened.
+   */
+  ensure: httpPost<ISubagentEnableResponse, { id: string }>((p) => `/api/conversations/${p.id}/subagent/ensure`),
+  /** Cancel a running subagent. */
+  cancel: httpPost<void, { id: string; subagent_id: string }>(
+    (p) => `/api/conversations/${p.id}/subagents/${p.subagent_id}/cancel`
+  ),
+  spawned: wsEmitter<ISubagentSpawnedEvent>('subagent.spawned'),
+  statusChanged: wsEmitter<ISubagentStatusChangedEvent>('subagent.statusChanged'),
 };

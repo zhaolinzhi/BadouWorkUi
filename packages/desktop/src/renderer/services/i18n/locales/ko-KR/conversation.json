@@ -528,7 +528,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "처리 중 {{running}} / {{total}}",
+      "summary": "완료 {{completed}} / {{total}} (진행 중 {{running}})",
+      "summaryDone": "완료 {{completed}} / {{total}}",
       "title": "작업 분해",
       "progress": "진행 {{completed}} / {{total}} · {{percent}}%"
     },
@@ -536,7 +537,8 @@
       "pending": "대기 중",
       "in_progress": "진행 중",
       "completed": "완료",
-      "deleted": "취소됨"
+      "deleted": "취소됨",
+      "failed": "실패"
     },
     "active": {
       "summary": "활성 {{count}}",

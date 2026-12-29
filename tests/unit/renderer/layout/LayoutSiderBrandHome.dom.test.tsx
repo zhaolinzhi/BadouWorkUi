@@ -54,6 +54,9 @@ vi.mock('@/renderer/components/layout/PwaPullToRefresh', () => ({ default: () =>
 vi.mock('@/renderer/components/layout/Titlebar', () => ({ default: () => null }));
 vi.mock('@/renderer/components/settings/UpdateModal', () => ({ default: () => null }));
 vi.mock('@renderer/hooks/system/useDeepLink', () => ({ useDeepLink: () => {} }));
+// Layout 会调用的文件打开 hook —— 与上面几个兄弟 hook 同样 mock 掉，
+// 否则它会去读 ipcBridge.fileOpen，而这个测试的 ipcBridge mock 里没有它。
+vi.mock('@renderer/hooks/file/fileOpen', () => ({ useFileOpenHandler: () => {} }));
 vi.mock('@renderer/hooks/system/notification/useNotificationClick', () => ({ useNotificationClick: () => {} }));
 vi.mock('@renderer/hooks/system/notification/useBrowserNotification', () => ({ useBrowserNotification: () => {} }));
 vi.mock('@renderer/hooks/file/useDirectorySelection', () => ({

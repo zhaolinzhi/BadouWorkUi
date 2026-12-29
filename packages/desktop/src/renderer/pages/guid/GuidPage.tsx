@@ -20,6 +20,7 @@ import SlashCommandMenu, { type SlashCommandMenuItem } from '@/renderer/componen
 import AssistantSelectionArea from './components/AssistantSelectionArea';
 import GuidActionRow from './components/GuidActionRow';
 import GuidInputCard from './components/GuidInputCard';
+import { SubagentToggleButton } from '@/renderer/components/agent/subagent';
 import GuidModelSelector from './components/GuidModelSelector';
 import QuickActionButtons from './components/QuickActionButtons';
 import FeedbackReportModal from '@/renderer/components/settings/SettingsModal/contents/FeedbackReportModal';
@@ -325,7 +326,16 @@ const GuidPage: React.FC = () => {
     [slashController.filteredCommands, slashController.query]
   );
 
+  // Whether the conversation created from this page gets the `subagent_*`
+  // tools. The conversation does not exist yet, so the switch is applied to
+  // it right after creation (see `useGuidSend`). Subagents are ON by default;
+  // the user can still turn the capability off per conversation.
+  const [subagentEnabled, setSubagentEnabled] = useState(true);
+
   const send = useGuidSend({
+    // Subagent capability for the conversation that is about to be created
+    subagentEnabled,
+
     // Input state
     input: guidInput.input,
     setInput: guidInput.setInput,
@@ -734,6 +744,9 @@ const GuidPage: React.FC = () => {
       mcpServers={availableMcpServers}
       selectedMcpServerIds={guidSelectedMcpServerIds ?? []}
       onToggleMcpServer={handleToggleMcpServer}
+      subagentNode={
+        <SubagentToggleButton enabled={subagentEnabled} onToggle={() => setSubagentEnabled((prev) => !prev)} />
+      }
       speechInputNode={
         <SpeechInputButton onLiveTranscript={handleLiveTranscript} onTranscript={handleSpeechTranscript} />
       }

@@ -47,5 +47,11 @@
   },
   "warmup": {
     "clickToWake": "Bu üyeyi uyandırmak için tıklayın"
+  },
+  "subagent": {
+    "statusOn": "Alt ajanlar açık",
+    "statusOff": "Alt ajanlar kapalı",
+    "enable": "Alt ajanları etkinleştir",
+    "disable": "Alt ajanları devre dışı bırak"
   }
 }

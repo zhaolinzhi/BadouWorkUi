@@ -528,7 +528,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "En cours {{running}} / {{total}}",
+      "summary": "Terminé {{completed}} / {{total}} ({{running}} en cours)",
+      "summaryDone": "Terminé {{completed}} / {{total}}",
       "title": "Découpage des tâches",
       "progress": "Progression {{completed}} / {{total}} · {{percent}}%"
     },
@@ -536,7 +537,8 @@
       "pending": "En attente",
       "in_progress": "En cours",
       "completed": "Terminé",
-      "deleted": "Annulé"
+      "deleted": "Annulé",
+      "failed": "Échoué"
     },
     "active": {
       "summary": "{{count}} actif(s)",

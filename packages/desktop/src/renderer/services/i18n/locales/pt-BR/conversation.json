@@ -534,7 +534,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "Processando {{running}} / {{total}}",
+      "summary": "Concluído {{completed}} / {{total}} ({{running}} em execução)",
+      "summaryDone": "Concluído {{completed}} / {{total}}",
       "title": "Divisão de tarefas",
       "progress": "Progresso {{completed}} / {{total}} · {{percent}}%"
     },
@@ -542,7 +543,8 @@
       "pending": "Pendente",
       "in_progress": "Em andamento",
       "completed": "Concluída",
-      "deleted": "Cancelada"
+      "deleted": "Cancelada",
+      "failed": "Falhou"
     },
     "active": {
       "summary": "{{count}} ativo(s)",

@@ -33,6 +33,7 @@ import { LayoutContext, SiderCollapsedContext } from '@renderer/hooks/context/La
 import { useSiderCollapsed } from '@renderer/hooks/ui/useSiderCollapsed';
 import { NavigationHistoryProvider } from '@renderer/hooks/context/NavigationHistoryContext';
 import { useDeepLink } from '@renderer/hooks/system/useDeepLink';
+import { useFileOpenHandler } from '@renderer/hooks/file/fileOpen';
 import { useNotificationClick } from '@renderer/hooks/system/notification/useNotificationClick';
 import { useBrowserNotification } from '@renderer/hooks/system/notification/useBrowserNotification';
 import { useDesktopTurnNotification } from '@renderer/hooks/system/notification/useDesktopTurnNotification';
@@ -202,6 +203,8 @@ const Layout: React.FC<{
   );
   const { onClick } = useDebug();
   useDeepLink();
+  // 系统文件关联：双击文档由 BadouWork 打开
+  useFileOpenHandler();
   useNotificationClick();
   useBrowserNotification();
   useDesktopTurnNotification();

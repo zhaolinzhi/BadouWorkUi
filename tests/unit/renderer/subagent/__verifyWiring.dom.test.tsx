@@ -264,6 +264,32 @@ vi.mock('@arco-design/web-react', () => ({
   },
   Tag: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   Popover: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  // The subagent toggle wraps its button in a Tooltip.
+  Tooltip: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  Button: ({
+    children,
+    onClick,
+    disabled,
+    loading,
+    'data-testid': testId,
+    ...rest
+  }: {
+    children?: React.ReactNode;
+    onClick?: React.MouseEventHandler<HTMLElement>;
+    disabled?: boolean;
+    loading?: boolean;
+    'data-testid'?: string;
+  }) => (
+    <button
+      type='button'
+      data-testid={testId ?? 'arco-button'}
+      onClick={onClick}
+      disabled={disabled || loading}
+      data-loading={loading ? 'true' : undefined}
+    >
+      {children}
+    </button>
+  ),
   Progress: ({ percent }: { percent?: number }) => <span data-testid='arco-progress'>{percent}</span>,
 }));
 

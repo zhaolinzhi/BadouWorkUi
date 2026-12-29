@@ -47,5 +47,11 @@
   },
   "warmup": {
     "clickToWake": "Clique para ativar este membro"
+  },
+  "subagent": {
+    "statusOn": "Subagentes ativados",
+    "statusOff": "Subagentes desativados",
+    "enable": "Ativar subagentes",
+    "disable": "Desativar subagentes"
   }
 }

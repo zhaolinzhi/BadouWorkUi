@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import useSWR from 'swr';
 import type { FileOrFolderItem } from '@/renderer/utils/file/fileTypes';
+import { mergeFileSelectionItems } from '@/renderer/utils/file/fileSelection';
 export type { FileOrFolderItem } from '@/renderer/utils/file/fileTypes';
 
 type Draft =
@@ -26,7 +27,7 @@ type Draft =
 /**
  * 当前支持的对话类型以及对应的草稿对象
  */
-type DraftConversationType = Draft['_type'];
+export type DraftConversationType = Draft['_type'];
 type SendBoxDraftStore = {
   [K in DraftConversationType]: Map<string, Extract<Draft, { _type: K }>>;
 };
@@ -176,6 +177,52 @@ const getDraft = <K extends DraftConversationType>(
       return undefined;
   }
 };
+
+/**
+ * 把文件写进某个会话的输入框草稿。
+ *
+ * 用于“会话还没挂载、输入框也还没挂载”的场景 —— 系统把文件交给我们时，我们
+ * 已经知道会话 id，但输入框还没起来，发事件没人收。草稿存在模块级的 store
+ * 里，输入框挂载时从这里读，所以直接写 store 就能跨过这个时间差。
+ *
+ * 按会话类型分桶：aionrs / acp / codex 各有自己的输入框和草稿。
+ */
+export const writeConversationSendBoxFiles = (
+  conversation_id: string,
+  type: DraftConversationType,
+  files: FileOrFolderItem[]
+): void => {
+  if (!conversation_id || !files.length) return;
+  const existing = getDraft(type, conversation_id);
+  const next = {
+    content: existing?.content ?? '',
+    atPath: mergeFileSelectionItems(existing?.atPath ?? [], files),
+    uploadFile: existing?.uploadFile ?? [],
+  };
+  // 三个类型的 store 是分开的。这里显式 switch 而不是复用泛型的 `setDraft` ——
+  // 后者的泛型参数收窄后，`{ _type: type }`（联合类型）赋给单成员联合会被 TS 拒绝，
+  // 只能靠类型断言绕过。显式写一遍反而更清楚。
+  switch (type) {
+    case 'acp':
+      store.acp.set(conversation_id, { _type: 'acp', ...next });
+      break;
+    case 'codex':
+      store.codex.set(conversation_id, { _type: 'codex', ...next });
+      break;
+    case 'aionrs':
+      store.aionrs.set(conversation_id, { _type: 'aionrs', ...next });
+      break;
+    default:
+      break;
+  }
+};
+
+/** 读回某个会话的输入框草稿文件（测试与调试用）。 */
+export const readConversationSendBoxFiles = (
+  conversation_id: string,
+  type: DraftConversationType
+): FileOrFolderItem[] =>
+  (getDraft(type, conversation_id)?.atPath ?? []).filter((item): item is FileOrFolderItem => typeof item !== 'string');
 
 /**
  * 获得一种类型下的会话草稿操作的 React Hook

@@ -528,7 +528,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "В работе {{running}} / {{total}}",
+      "summary": "Готово {{completed}} / {{total}} (в процессе {{running}})",
+      "summaryDone": "Готово {{completed}} / {{total}}",
       "title": "Разбиение задач",
       "progress": "Прогресс {{completed}} / {{total}} · {{percent}}%"
     },
@@ -536,7 +537,8 @@
       "pending": "Ожидает",
       "in_progress": "В работе",
       "completed": "Завершено",
-      "deleted": "Отменено"
+      "deleted": "Отменено",
+      "failed": "Ошибка"
     },
     "active": {
       "summary": "активно: {{count}}",
