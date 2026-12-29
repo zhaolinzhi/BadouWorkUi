@@ -198,8 +198,19 @@ export async function createNote(params: {
   return request<NoteDto>('POST', '/api/notes', params);
 }
 
-/** Update a note — here only to move it to another category. */
-export async function updateNote(noteId: string, params: { notebook_id?: string | null }): Promise<NoteDto> {
+/**
+ * Update a note.
+ *
+ * The backend's `PUT /api/notes/{id}` is a partial update — only the fields
+ * present in the body change, so a caller that sends just `content` keeps the
+ * title, the tags and the category.
+ *
+ * `content` replaces the whole body (the endpoint has no patch semantics).
+ */
+export async function updateNote(
+  noteId: string,
+  params: { notebook_id?: string | null; title?: string; content?: string; tags?: string[] }
+): Promise<NoteDto> {
   return request<NoteDto>('PUT', `/api/notes/${encodeURIComponent(noteId)}`, params);
 }
 

@@ -34,6 +34,23 @@ const HINT_PREFIX = '\n以下是用户在笔记中选中的内容（本次任务
 const HINT_SUFFIX = '\n</note_selection>\n请基于这段选中的内容完成任务；用户的问题与选区无关时，以用户的问题为准。';
 
 /**
+ * 当前笔记上下文段的定界符。
+ *
+ * **当前笔记上下文为什么必须有**：内置笔记 MCP（`badouwork-notes`）的 `note_get`
+ * / `note_read` 要 `note_id`，`note_move` 要 `note_id` + `notebook_id` ——
+ * 模型得先知道当前是哪一篇，才能拿工具去读/改它。而 MCP 工具是**通用**的
+ * （能操作用户所有笔记），不知道用户此刻正对着哪一篇 —— 前端知道，所以由前端
+ * 告诉它。
+ *
+ * 没有它，模型只能靠 `note_search` 猜：搜关键词、拿一堆候选、再反问用户「是哪
+ * 一篇」—— 明明当前笔记的 id 就在手边。
+ *
+ * 定界符同样**包含标签之外的说明文字** —— 只按标签剥会剥不干净。
+ */
+const CONTEXT_PREFIX = '\n以下是用户当前正在编辑的笔记（笔记工具按 ID 定位它）：\n<note_context>\n';
+const CONTEXT_SUFFIX = '\n</note_context>\n';
+
+/**
  * 一轮的引用。
  *
  * - `text` —— 被引用的原文，**一定有**（恢复历史时从后端存的原文里剥出来）；
@@ -121,22 +138,85 @@ export const buildNoteSelectionHint = (selection: { text: string } | null | unde
   return `${HINT_PREFIX}${text}${HINT_SUFFIX}`;
 };
 
+/** 当前笔记的元信息 —— 只有 id 与标题，正文由笔记工具按需取。 */
+export type NoteContext = {
+  /** 笔记 id —— 笔记工具的 `note_id` 就是它。 */
+  id: string;
+  /** 笔记标题 —— 让模型知道自己在处理什么。 */
+  title?: string;
+};
+
+/**
+ * 拼出当前笔记的上下文提示（给模型看）。
+ *
+ * 没有 id 时返回 `null` —— 调用方据此不拼这一段。
+ */
+export const buildNoteContextHint = (context: NoteContext | null | undefined): string | null => {
+  const id = context?.id?.trim();
+  if (!id) return null;
+  const lines = [`- 笔记 ID：${id}`];
+  const title = context?.title?.trim();
+  if (title) lines.push(`- 标题：${title}`);
+  return `${CONTEXT_PREFIX}${lines.join('\n')}${CONTEXT_SUFFIX}`;
+};
+
+/**
+ * 剥掉一个提示段（连同定界符里的说明文字）。
+ *
+ * 前缀用 **`lastIndexOf`** 定位：提示总是追加在末尾，用户自己的问题里恰好写了
+ * 整段前缀时（`indexOf` 会切在用户那句上，把问题切碎、把提示留在正文里），
+ * 从**最后**一处开始剥才对。
+ *
+ * @returns 剥干净的正文与段内容；没有这一段时 `body` 为 `null`。
+ */
+const stripHintSegment = (content: string, prefix: string, suffix: string): { rest: string; body: string | null } => {
+  const prefixIndex = content.lastIndexOf(prefix);
+  if (prefixIndex === -1) return { rest: content, body: null };
+  const bodyStart = prefixIndex + prefix.length;
+  const suffixIndex = content.indexOf(suffix, bodyStart);
+  const body = (suffixIndex === -1 ? content.slice(bodyStart) : content.slice(bodyStart, suffixIndex)).trim();
+  // 整段（含前后说明文字）都要摘掉 —— 只摘标签会留下半句说明。
+  const rest =
+    suffixIndex === -1
+      ? content.slice(0, prefixIndex)
+      : content.slice(0, prefixIndex) + content.slice(suffixIndex + suffix.length);
+  return { rest: rest.trim(), body: body || null };
+};
+
+/**
+ * 拼出这一轮的**全部**隐藏提示（追加到用户消息正文末尾）。
+ *
+ * 顺序固定：**当前笔记上下文 → 选区**。选区段的结语（「请基于这段选中的内容
+ * 完成任务…」）是收尾，放在后面读起来才顺。
+ *
+ * 两段都拼不出来时返回 `null` —— 调用方据此不改用户原文。
+ */
+export const buildNoteHints = (parts: {
+  selection?: { text: string } | null;
+  context?: NoteContext | null;
+}): string | null => {
+  const segments = [buildNoteContextHint(parts.context), buildNoteSelectionHint(parts.selection)].filter(
+    (segment): segment is string => segment !== null
+  );
+  if (segments.length === 0) return null;
+  return segments.join('');
+};
+
 /**
  * 从一段（可能带隐藏提示的）用户消息里拆出「问题」与「引用的原文」。
  *
  * - 没带提示 → 原样返回，引用为 `null`；
- * - 带了提示 → 整段剥掉（**界面上不能露出它**），并把里面的原文取出来。
+ * - 带了提示 → 整段剥掉（**界面上不能露出它**）。
  *
- * 前缀用 **`lastIndexOf`** 定位：提示**总是追加在末尾**，用户自己的问题里
- * 恰好写了整段前缀时（`indexOf` 会切在用户那句上，把问题切碎、把提示留在
- * 正文里），从**最后**一处开始剥才对。
+ * **剥两段**（选区 + 当前笔记上下文），逐段从后往前剥 —— 提示总是追加在末尾，
+ * 后面的段先剥，前面的段才不会被误当成正文留下。
+ *
+ * **向后兼容**：旧消息只有选区段（没有上下文段）—— 上下文段剥不到时原样跳过，
+ * 选区段照常剥出来。
  */
 export const parseNoteSelectionHint = (content: string): { question: string; selection: string | null } => {
-  const prefixIndex = content.lastIndexOf(HINT_PREFIX);
-  if (prefixIndex === -1) return { question: content.trim(), selection: null };
-  const bodyStart = prefixIndex + HINT_PREFIX.length;
-  const suffixIndex = content.indexOf(HINT_SUFFIX, bodyStart);
-  const selection = (suffixIndex === -1 ? content.slice(bodyStart) : content.slice(bodyStart, suffixIndex)).trim();
-  const question = content.slice(0, prefixIndex).trim();
-  return { question, selection: selection || null };
+  const context = stripHintSegment(content, CONTEXT_PREFIX, CONTEXT_SUFFIX);
+  const selection = stripHintSegment(context.rest, HINT_PREFIX, HINT_SUFFIX);
+  // 两段都没剥到时 —— 原样返回（trim 掉首尾空白，与旧行为一致）。
+  return { question: selection.rest.trim(), selection: selection.body };
 };

@@ -6,6 +6,7 @@
   "main": "../../out/main/index.js",
   "dependencies": {
     "@aionui/ui": "workspace:*",
-    "@aionui/web-host": "workspace:*"
+    "@aionui/web-host": "workspace:*",
+    "@badouwork/file-workspace": "workspace:*"
   }
 }

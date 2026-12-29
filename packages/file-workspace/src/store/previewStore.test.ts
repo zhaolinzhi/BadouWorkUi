@@ -153,3 +153,12 @@ describe('预览状态', () => {
     expect(store.getState().activeTabId).toBe('b');
   });
 });
+
+describe('对象型 ref', () => {
+  it('idOf 注入后每个 ref 得到独立的 tab', async () => {
+    const store = createPreviewStore<{ path: string }>(adapter(), (ref) => ref.path);
+    await store.open({ path: 'a.ts' });
+    await store.open({ path: 'b.ts' });
+    expect(store.getState().tabs.map((t) => t.id)).toEqual(['a.ts', 'b.ts']);
+  });
+});

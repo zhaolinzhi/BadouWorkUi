@@ -16,6 +16,7 @@ const REQUIRED_VALUE_EXPORTS = [
   'PACKAGE_NAME',
   'FileWorkspace',
   'FileTree',
+  'FileTreeContextMenu',
   'FileTreeSearch',
   'FilePreviewPanel',
   'FilePreviewTabs',
@@ -33,6 +34,9 @@ const REQUIRED_VALUE_EXPORTS = [
   'themeToStyle',
   'createMemorySource',
   'createMemoryDeltaSource',
+  'createTreeStore',
+  'createPreviewStore',
+  'isDirty',
 ] as const;
 
 describe('file-workspace 包入口', () => {

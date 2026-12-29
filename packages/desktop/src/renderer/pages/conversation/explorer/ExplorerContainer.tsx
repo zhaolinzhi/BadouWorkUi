@@ -18,7 +18,7 @@
 
 import { Button, Input, Message, Modal, Spin, Tooltip } from '@arco-design/web-react';
 import { FolderPlus } from '@icon-park/react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 
@@ -36,20 +36,49 @@ import type { PreviewContentType } from '@/common/types/office/preview';
 
 import { copyText } from '@/renderer/utils/ui/clipboard';
 import { emitter } from '@/renderer/utils/emitter';
+import { globalNavigate } from '@/renderer/utils/navigation';
+import { getEventBus } from '@/renderer/micro-app/services/event-bus';
 import { projectFileRef } from '@/common/types/chatFile';
 import type { ChatFileRef } from '@/common/types/chatFile';
 import type { FileOrFolderItem } from '@/renderer/utils/file/fileTypes';
 import { resolvePreviewPayload } from '@/renderer/utils/file/previewPayload';
 
-import { ExplorerPanel } from './ExplorerPanel';
+import { AionExplorerPanel, type AionExplorerPanelHandle } from './AionExplorerPanel';
 import { buildRemoveRequest, buildRenameRequest, parentRel, peKey, type RenameRequest } from './explorerModel';
 import { initExplorerRuntime } from './monitorTransport';
-import { toRootRefs } from './projectRoots';
-import { reveal, select } from './explorerStore';
 import { useCurrentConversation } from './currentConversationStore';
-import { SearchPanel } from './search/SearchPanel';
-import type { SearchHit } from './search/searchModel';
 import { ScmPanel } from '../SourceControl/ScmPanel';
+
+/** 「添加到笔记」后让笔记微应用打开新笔记的通道（与 notes 微应用约定一致）。 */
+const NOTES_OPEN_NOTE_EVENT = 'notes:open-note';
+const NOTES_OPEN_NOTE_KEY = 'aionui_notes_open_note';
+
+/**
+ * 能当正文带进笔记的类型 —— 只有纯文本类（markdown / 代码 / html / diff / csv）。
+ *
+ * 图片、PDF、Office 这些是二进制或由服务端渲染的，转成文本没有意义（图片转出来
+ * 是一坨 base64），正文留空，笔记只留标题。
+ */
+const TEXT_NOTE_CONTENT_TYPES = new Set<PreviewContentType>(['markdown', 'code', 'html', 'diff', 'csv']);
+
+/**
+ * 读一个文件的内容，给「添加到笔记」当正文。
+ *
+ * 走预览同一条读取通道（`resolvePreviewPayload`）：它已经处理了大小上限
+ * （超限的文件不读）、编码与读超时。超限、读失败或类型不是纯文本时返回空串
+ * —— 笔记照样建，只是正文为空，不因为读不到内容就让整个动作失败。
+ */
+const readTextForNote = async (peId: string, rel: string, name: string): Promise<string> => {
+  const { contentType } = getFileTypeInfo(name);
+  if (!TEXT_NOTE_CONTENT_TYPES.has(contentType)) return '';
+  try {
+    const payload = await resolvePreviewPayload(projectFileRef(peId, rel), contentType);
+    return payload.oversized ? '' : payload.content;
+  } catch (error) {
+    console.warn('[explorer] 读取文件内容失败，笔记正文留空', error);
+    return '';
+  }
+};
 
 export type ExplorerContainerProps = {
   /** Owning project id — scopes the store's fact cache + localStorage UI state. */
@@ -136,6 +165,7 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
   const { t } = useTranslation();
   const { openPreview } = usePreviewContext();
   const activeConversationId = useCurrentConversation();
+  const explorerRef = useRef<AionExplorerPanelHandle>(null);
   const { data, isLoading, mutate } = useSWR(
     projectId ? `explorer-project/${projectId}` : null,
     (key: string) => {
@@ -194,7 +224,7 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
       const entry = await ipcBridge.project.attachFolder.invoke({ project_id: projectId, uri: pathToFileUri(path) });
       await mutate();
       // Focus the attached (or, for a subdir, the existing focused) root.
-      select(peKey(entry.pe_id, ''));
+      explorerRef.current?.select(peKey(entry.pe_id, ''));
     } catch (e) {
       if (isBackendHttpError(e) && e.code === PROJECT_ERROR_DUPLICATE) {
         Message.info(t('conversation.explorer.attachDuplicate'));
@@ -328,19 +358,36 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
       .catch(() => Message.error(t('conversation.explorer.copyFailed')));
   };
 
-  // Search result default action: locate the hit in the tree — switch to the
-  // files tab, expand its ancestor chain (reveal subscribes the parent dir), and
-  // select it. Reuses the store's existing reveal path; does NOT open preview
-  // (product decision Y — the click is "find the file", not "preview it").
-  const handleRevealHit = (hit: SearchHit): void => {
-    setActiveTab('files');
-    reveal({ pe_id: hit.pe_id, relative_path: parentRel(hit.relative_path) });
-    select(peKey(hit.pe_id, hit.relative_path));
+  // Context-menu item 「添加到笔记」：走笔记的新增笔记接口（落到第一个笔记本；
+  // 一个都没有时先建默认笔记本，与笔记页的「新建笔记」同一套逻辑），成功后
+  // 跳转笔记页并让微应用打开刚建的这篇笔记。pe 根是项目绑定，adapter 不会给
+  // 它们这一项。
+  const handleAddToNote = async (peId: string, rel: string, name: string, isFile: boolean): Promise<void> => {
+    try {
+      const content = isFile ? await readTextForNote(peId, rel, name) : '';
+      const notebooks = await ipcBridge.notebooks.list.invoke();
+      let notebookId = notebooks[0]?.id;
+      if (!notebookId) {
+        const notebook = await ipcBridge.notebooks.create.invoke({
+          name: t('settings.notesDefaultNotebook', { defaultValue: 'My notes' }),
+        });
+        notebookId = notebook.id;
+      }
+      const created = await ipcBridge.notes.create.invoke({ notebook_id: notebookId, title: name, content });
+      // 先投递「要打开哪篇」（笔记微应用可能还没挂载 → localStorage 兜底），
+      // 再发事件（已挂载时立刻生效），最后跳转。
+      try {
+        localStorage.setItem(NOTES_OPEN_NOTE_KEY, created.id);
+      } catch {
+        // 存储不可用时仍有事件通道可用。
+      }
+      getEventBus().emit(NOTES_OPEN_NOTE_EVENT, { noteId: created.id });
+      globalNavigate('/notes');
+    } catch (error) {
+      console.error('[explorer] add to note failed', error);
+      Message.error(t('conversation.explorer.addToNoteFailed'));
+    }
   };
-
-  // Search result explicit add-to-chat: a hit is always a file; route through the
-  // same emitter lane as the tree's context-menu action.
-  const handleAddHit = (hit: SearchHit): void => handleAddToChat(hit.pe_id, hit.relative_path, hit.name, true);
 
   // A-paste: import OS files dropped onto a tree node into that node's dir via
   // the pe-targeted /api/fs/copy. The copied files arrive on the target dir's WS
@@ -374,12 +421,6 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
   // another project's tree.
   if (!detail && isLoading) return <Spin loading />;
 
-  const roots = detail ? toRootRefs(detail) : [];
-  // Search roots = the project's pe roots (each folder root, rel=''). fs/search
-  // spans all bound folders; the front-end ranks the merged hit stream.
-  const searchRoots = roots.map((root) => ({ pe_id: root.pe_id, relative_path: '' }));
-  // pe_id → folder name for the search result's `PE · REL` secondary label.
-  const searchPeNames = Object.fromEntries(roots.map((root) => [root.pe_id, root.title]));
   const workspacePeId = detail?.explorer.workspace_pe_id;
   // Absolute path of the workspace root (derived display_path) for the
   // open-externally button.
@@ -456,27 +497,23 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
           via the .workspace-tree rules in arco-override.css). Adding a layer here
           would push both off that baseline. */}
       <div className='flex-1 min-h-0' style={activeTab === 'files' ? undefined : { display: 'none' }}>
-        <SearchPanel
-          roots={searchRoots}
-          peNames={searchPeNames}
-          onRevealHit={handleRevealHit}
-          onAddHit={activeConversationId ? handleAddHit : undefined}
-        >
-          <ExplorerPanel
-            projectId={projectId}
-            roots={roots}
-            workspacePeId={workspacePeId}
-            onRemoveRoot={handleRemoveFolder}
-            onOpenFile={handleOpenFile}
-            onRename={handleRename}
-            onDelete={handleDelete}
-            onAddToChat={activeConversationId ? handleAddToChat : undefined}
-            onRevealInFolder={handleRevealInFolder}
-            onCopyRelativePath={handleCopyRelativePath}
-            onCopyAbsolutePath={handleCopyAbsolutePath}
-            onImportFiles={handleImportFiles}
-          />
-        </SearchPanel>
+        <AionExplorerPanel
+          ref={explorerRef}
+          projectId={projectId}
+          entries={detail?.explorer.entries ?? []}
+          workspacePeId={workspacePeId}
+          activeConversationId={activeConversationId}
+          onRemoveRoot={handleRemoveFolder}
+          onOpenFile={handleOpenFile}
+          onRename={handleRename}
+          onDelete={handleDelete}
+          onAddToChat={activeConversationId ? handleAddToChat : undefined}
+          onAddToNote={handleAddToNote}
+          onRevealInFolder={handleRevealInFolder}
+          onCopyRelativePath={handleCopyRelativePath}
+          onCopyAbsolutePath={handleCopyAbsolutePath}
+          onImportFiles={handleImportFiles}
+        />
       </div>
       {activeTab === 'changes' && (
         <div className='flex-1 min-h-0'>

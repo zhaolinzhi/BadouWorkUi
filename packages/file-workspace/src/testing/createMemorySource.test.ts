@@ -56,7 +56,7 @@ describe('内存数据源', () => {
     // 实现只通知第一个也不会被发现。
     const stopFirst = source.watch('', { onDelta: (delta) => first.push(delta.type) });
     const stopSecond = source.watch('src', { onDelta: (delta) => second.push(delta.type) });
-    source.push({ type: 'rename', parent: '', ref: 'README.md', name: 'READ.md' });
+    source.push({ type: 'rename', parent: '', ref: 'README.md', name: 'READ.md', newRef: 'READ.md' });
     stopFirst();
     source.push({ type: 'remove', parent: '', ref: 'README.md' });
     expect(first).toEqual(['rename']);

@@ -17,6 +17,7 @@
  */
 
 import {
+  AI_CONVERSATION_SESSION_MODE,
   buildConversationName,
   buildKbTailHint,
   buildKnowledgeServerSnapshot,
@@ -119,6 +120,13 @@ export const useKbConversation = ({
         assistant: { id: assistantId, ...(locale ? { locale } : {}) },
         extra: {
           selected_session_mcp_servers: [buildKnowledgeServerSnapshot()],
+          /*
+           * `session_mode: 'yolo'` —— 默认的会话模式会让**每个工具调用**都
+           * 进审批门等用户点确认，而这个面板既不订阅确认事件、也没有确认按钮
+           * 可点 → 检索工具永久挂起（界面上「正在检索…」一直转圈）。
+           * 理由见共享层 `AI_CONVERSATION_SESSION_MODE` 的注释。
+           */
+          session_mode: AI_CONVERSATION_SESSION_MODE,
         },
       });
       if (!created?.id) {

@@ -13,6 +13,11 @@
 
 import { wsEmitter, wsSend } from '@/common/adapter/httpBridge';
 
+import {
+  applyActiveSubscriptionNotification,
+  notifyActiveSubscriptionReconnect,
+  resetActiveSubscriptionRegistry,
+} from '../../../adapters/fileWorkspace/transport/subscriptionRegistry';
 import { refToKey, type Change, type DirRef, type Entry } from './explorerModel';
 import type { SubscribeResult } from './explorerStore';
 import { applyMonitorNotification, configureExplorerStore, onReconnect } from './explorerStore';
@@ -57,6 +62,8 @@ export const dispatchMonitorNotification = (method: string, params: unknown): vo
   }
 
   applyMonitorNotification(method, params);
+  // 包的树适配层（阶段 3c 起）也挂在这条通知线上：fs/delta 与 fs/snapshot 转给它。
+  applyActiveSubscriptionNotification(method, params);
 
   // Fan out directory changes to the preview panel as well.
   //
@@ -140,6 +147,15 @@ const classifyDelta = (changes: readonly Change[]): PreviewChangeSignal | null =
 
 let client: MonitorClient | null = null;
 
+/** 运行时被重置（切账号）时要清掉的东西：例如按项目建的树 store 缓存。 */
+const resetListeners = new Set<() => void>();
+
+/** 注册「运行时重置」回调；返回解注册函数。 */
+export function onExplorerRuntimeReset(listener: () => void): () => void {
+  resetListeners.add(listener);
+  return () => resetListeners.delete(listener);
+}
+
 /**
  * Drop the shared client so the next `initExplorerRuntime` re-wires the store.
  *
@@ -151,6 +167,8 @@ let client: MonitorClient | null = null;
  */
 export function resetExplorerRuntime(): void {
   client = null;
+  resetActiveSubscriptionRegistry();
+  for (const listener of resetListeners) listener();
 }
 
 /**
@@ -165,7 +183,10 @@ export function initExplorerRuntime(): MonitorClient {
   const monitor = new MonitorClient({
     transport,
     onNotification: dispatchMonitorNotification,
-    onReconnect,
+    onReconnect: () => {
+      onReconnect();
+      notifyActiveSubscriptionReconnect();
+    },
   });
   client = monitor;
 

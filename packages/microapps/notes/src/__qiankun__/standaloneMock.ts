@@ -49,7 +49,7 @@ interface MockData {
   notes: NoteItem[];
 }
 
-/** 种子数据:两本笔记本 + 三条笔记,够把侧栏 / 编辑器 / 空状态都点一遍。 */
+/** 种子数据:两本笔记本 + 四条笔记,够把侧栏 / 编辑器 / 空状态 / 目录面板都点一遍。 */
 function createSeedData(): MockData {
   const createdAt = '2026-01-01T00:00:00.000Z';
   const updatedAt = '2026-01-01T00:00:00.000Z';
@@ -105,6 +105,40 @@ function createSeedData(): MockData {
       tags: ['mock', 'work'],
       star: false,
       content: '## Agenda\n\n- item 1\n- item 2\n',
+      createdAt,
+      updatedAt,
+    },
+    {
+      // 目录功能的多层级标题样本 —— h1/h2/h3 混排 + 一个跳级(h1 直接到 h3),
+      // 用来验缩进算的是**累积嵌套深度**(跳级只缩进一级、同级兄弟齐平)。
+      // 假数据要打标(见 standaloneMock.ts 顶部约定),标题里点明它是演示数据。
+      id: 'nt_mock_4',
+      title: '目录演示：多层级标题',
+      notebookId: 'nb_mock_2',
+      filePath: 'notes/nt_mock_4.md',
+      summary: '',
+      tags: ['mock'],
+      star: false,
+      content: [
+        '# 深圳院',
+        '',
+        '正文段落,不带 # 前缀 —— 不该进目录。',
+        '',
+        '## 一、整体交流情况',
+        '',
+        '### 1.1 已投入的ai创新',
+        '',
+        '正文段落,不是标题。',
+        '',
+        '# 二、最新进展',
+        '',
+        '### 2.1 跳级的小节',
+        '',
+        '```',
+        '# 代码块里的 # 不算标题',
+        '```',
+        '',
+      ].join('\n'),
       createdAt,
       updatedAt,
     },

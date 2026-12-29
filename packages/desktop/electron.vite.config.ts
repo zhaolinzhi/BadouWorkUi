@@ -256,6 +256,12 @@ export default defineConfig(({ mode }) => {
           // 源码级共享 —— 包内不发布构建产物,各自的 bundler 把用到的部分
           // 打进自己的 chunk(与 `@aionui/microapp-shared` 同一模式)。
           '@aionui/ui': resolve('packages/ui/src/index.ts'),
+          // 文件工作区组件包（`@badouwork/file-workspace`）—— 同样源码级共享,
+          // 桌面把「文件树 + 预览面板」交给包渲染,桌面只当 adapter。
+          // 注意:字符串 alias 是前缀匹配,子路径 import
+          // (`@badouwork/file-workspace/styles.css`)会被拼成
+          // `.../src/index.ts/styles.css` —— 桌面只引根入口,不走子路径。
+          '@badouwork/file-workspace': resolve('packages/file-workspace/src/index.ts'),
           // Force ESM version of streamdown
           streamdown: resolve('node_modules/streamdown/dist/index.js'),
         },

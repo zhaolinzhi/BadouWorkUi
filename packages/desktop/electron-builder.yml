@@ -280,9 +280,14 @@ asarUnpack:
   - '**/node_modules/web-tree-sitter/**/*'
   - '**/node_modules/tree-sitter-bash/**/*'
   # Builtin MCP server scripts must be unpacked so external node processes can execute them
+  # Every script emitted by scripts/build-mcp-servers.js must appear here: the
+  # packaged path is rewritten to app.asar.unpacked (external node cannot read
+  # app.asar), so a script missing from this list fails with
+  # "Cannot find module .../app.asar.unpacked/out/main/<name>.js".
   - 'out/main/builtin-mcp-image-gen.js'
   - 'out/main/builtin-mcp-browser.js'
   - 'out/main/builtin-mcp-ask-user.js'
+  - 'out/main/builtin-mcp-notes.js'
   - 'out/main/team-mcp-stdio.js'
 
 # Compression level: normal for faster builds, maximum for smallest size

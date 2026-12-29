@@ -47,6 +47,8 @@ import styles from './index.module.css';
 export type AiWritePanelProps = {
   /** 当前笔记 id —— 每条笔记一条会话。 */
   noteId: string;
+  /** 当前笔记的标题 —— 给模型看的上下文提示里用（笔记工具按 id 定位它）。 */
+  noteTitle?: string;
   /** 界面语言 —— 建会话时给助手用。 */
   locale: string;
   /** 点「收起」时回调，由页面关掉面板。 */
@@ -60,6 +62,13 @@ export type AiWritePanelProps = {
    * 免得 chip 里的引用过期。
    */
   onQuoteConsumed: () => void;
+  /**
+   * 这一轮里模型**改过当前笔记**时回调 —— 页面据此重新拉取这篇笔记。
+   *
+   * 模型是用内置笔记 MCP 改的后端那一份，编辑器里显示的还是打开时拉下来的
+   * 那一份；不刷新的话，用户会看到「模型说改好了，正文却没动」。
+   */
+  onNoteWrite?: () => void;
 };
 
 /** 三个写作能力 —— 顺序与设计稿一致。 */
@@ -86,11 +95,13 @@ const TABS = [
 
 const AiWritePanel: React.FC<AiWritePanelProps> = ({
   noteId,
+  noteTitle,
   locale,
   onClose,
   editorRef,
   selection,
   onQuoteConsumed,
+  onNoteWrite,
 }) => {
   const { t } = useTranslation();
   const title = t('settings.notesAiWrite', { defaultValue: 'AI Write' });
@@ -140,9 +151,11 @@ const AiWritePanel: React.FC<AiWritePanelProps> = ({
     lastError,
   } = useNotesAiConversation({
     noteId,
+    noteTitle,
     assistantId: assistantId ?? '',
     model: selectedModel ?? undefined,
     locale,
+    onNoteWrite,
   });
 
   const isStreaming = status === 'streaming';

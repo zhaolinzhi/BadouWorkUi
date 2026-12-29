@@ -17,6 +17,7 @@
  */
 
 import {
+  AI_CONVERSATION_SESSION_MODE,
   buildConversationName,
   createConversationTransport,
   readHistoryMessages,
@@ -28,7 +29,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ipcBridge, type NotesConversationStreamEvent, type NotesMcpSnapshot } from '../__qiankun__/ipc';
-import { buildNoteSelectionHint, parseNoteSelectionHint, type NotesAiTurnSelection } from './notesAiSelection';
+import { buildNoteHints, parseNoteSelectionHint, type NotesAiTurnSelection } from './notesAiSelection';
 import { notesAiTurnCount } from './notesAiTurns';
 
 /**
@@ -38,11 +39,11 @@ import { notesAiTurnCount } from './notesAiTurns';
 export { notesAiTurnCount, notesAiTurnIndex } from './notesAiTurns';
 
 /**
- * 引用契约的公开出口 —— 实现只有一份（`notesAiSelection.ts`），这里转出去，
+ * 提示契约的公开出口 —— 实现只有一份（`notesAiSelection.ts`），这里转出去，
  * 调用方不必知道它住在哪个文件。
  */
-export { buildNoteSelectionHint, parseNoteSelectionHint } from './notesAiSelection';
-export type { NotesAiTurnSelection } from './notesAiSelection';
+export { buildNoteHints, buildNoteSelectionHint, parseNoteSelectionHint } from './notesAiSelection';
+export type { NoteContext, NotesAiTurnSelection } from './notesAiSelection';
 
 export type UseNotesAiConversationOptions = {
   /** 笔记 id —— 每条笔记一条会话。 */
@@ -53,6 +54,22 @@ export type UseNotesAiConversationOptions = {
   model?: { id: string; use_model: string };
   /** 语言（给助手用）。 */
   locale?: string;
+  /**
+   * 当前笔记的标题 —— 给模型看的上下文提示里用。
+   *
+   * **只有标题，没有正文**：正文由内置笔记 MCP 的 `note_get` / `note_read` 按需取。
+   */
+  noteTitle?: string;
+  /**
+   * 这一轮里模型**改过笔记**时回调 —— 页面据此重新拉取当前笔记。
+   *
+   * 为什么需要：模型是用内置笔记 MCP 改的后端那份笔记，而编辑器里显示的是
+   * 打开笔记时拉下来的那一份。两份会分叉 —— 模型说「已更新」，用户眼前的
+   * 正文却没变；更糟的是用户接着编辑保存，会把模型的修改覆盖掉。
+   *
+   * 只在**写**工具用过之后才回调 —— 只读不改时刷新没有意义。
+   */
+  onNoteWrite?: () => void;
 };
 
 export type UseNotesAiConversationResult = {
@@ -101,6 +118,14 @@ export type UseNotesAiConversationResult = {
 
 /** sessionStorage 里存 conversation id 的键前缀。 */
 const CONVERSATION_KEY_PREFIX = 'notes-ai:';
+
+/**
+ * 会**改**笔记的 MCP 工具 —— 只有它们用过之后才需要刷新编辑器。
+ *
+ * `note_get` / `note_read` / `note_search` / `notebook_list` 只读不改，
+ * 刷新没有意义（还会白白打断用户正在编辑的内容）。
+ */
+const NOTE_WRITE_TOOLS = new Set(['note_update', 'note_create', 'note_move']);
 
 const readStoredConversationId = (noteId: string): string | null => {
   try {
@@ -155,9 +180,24 @@ export const useNotesAiConversation = ({
   assistantId,
   model,
   locale,
+  noteTitle,
+  onNoteWrite,
 }: UseNotesAiConversationOptions): UseNotesAiConversationResult => {
   /** 当前会话 id —— 没有就现建。 */
   const conversationIdRef = useRef<string | null>(null);
+  /**
+   * 这一轮里模型是否**改过**笔记 —— 传输层看到写工具时置位。
+   *
+   * 用 ref 而不是 state：它只在传输层的回调里写、在传输层结束时读，
+   * 不参与渲染。
+   */
+  const noteWrittenRef = useRef(false);
+  /**
+   * `onNoteWrite` 的最新引用 —— 传输层在 `useMemo` 里被捕获，用 ref 兜住
+   * 「回调变了但传输层没重建」的情况。
+   */
+  const onNoteWriteRef = useRef(onNoteWrite);
+  onNoteWriteRef.current = onNoteWrite;
   /** 本轮要发给模型的选区 —— 发问时写入，传输层拼提示时读。 */
   const pendingSelectionRef = useRef<NotesAiTurnSelection | null>(null);
   /** 每一轮的选区 —— 与消息列表的轮次对齐（回填编辑器时要用）。 */
@@ -225,8 +265,17 @@ export const useNotesAiConversation = ({
         /*
          * `extra` 必带（可以为空）—— 后端要求建会话请求体里有这个键，
          * 缺了会 400（"Invalid JSON request body"）。
+         *
+         * `session_mode: 'yolo'` —— 帮写只有内置笔记 MCP 那几个工具，
+         * 但默认的会话模式会让**每个工具调用**都进审批门等用户点确认，
+         * 而这个面板既不订阅确认事件、也没有确认按钮可点 → 工具调用永久
+         * 挂起（界面上就是「正在调用工具 X…」一直转圈）。理由见共享层
+         * `AI_CONVERSATION_SESSION_MODE` 的注释。
          */
-        extra: notesSnapshot ? { selected_session_mcp_servers: [notesSnapshot] } : {},
+        extra: {
+          ...(notesSnapshot ? { selected_session_mcp_servers: [notesSnapshot] } : {}),
+          session_mode: AI_CONVERSATION_SESSION_MODE,
+        },
       });
       if (!created?.id) {
         throw { code: 'create_failed', message: 'failed to create conversation' };
@@ -250,12 +299,51 @@ export const useNotesAiConversation = ({
         ipcBridge.conversation.responseStream.on(handler),
     };
 
-    return createConversationTransport({
+    const base = createConversationTransport({
       api,
       getConversationId: ensureConversation,
-      buildInputSuffix: () => buildNoteSelectionHint(pendingSelectionRef.current),
+      /*
+       * 隐藏提示 —— 当前笔记上下文 + 选区。
+       *
+       * 上下文段告诉模型「当前是哪一篇」（笔记工具按 ID 定位它），选区段告诉它
+       * 「要处理哪一段」。两段都剥得掉 —— 恢复历史时用户气泡只显示他自己问的话。
+       */
+      buildInputSuffix: () =>
+        buildNoteHints({
+          selection: pendingSelectionRef.current,
+          context: { id: noteId, title: noteTitle },
+        }),
     });
-  }, [ensureConversation]);
+
+    /*
+     * 包一层：记下这一轮模型有没有**改过**笔记，一轮结束时通知页面刷新。
+     *
+     * 刷新的时机是「这一轮跑完」而不是「工具调用完成」—— 工具返回时模型
+     * 可能还要接着调别的工具，提前刷新会拿到半成品。
+     */
+    return {
+      ...base,
+      run: async (params) => {
+        noteWrittenRef.current = false;
+        try {
+          await base.run({
+            ...params,
+            onDelta: (delta) => {
+              if (delta.kind === 'tool' && delta.name && NOTE_WRITE_TOOLS.has(delta.name)) {
+                noteWrittenRef.current = true;
+              }
+              params.onDelta(delta);
+            },
+          });
+        } finally {
+          // 中止也要通知 —— 模型可能已经写完了，用户该看到。
+          if (noteWrittenRef.current) {
+            onNoteWriteRef.current?.();
+          }
+        }
+      },
+    };
+  }, [ensureConversation, noteId, noteTitle]);
 
   const session = useAiReply({ transport });
 

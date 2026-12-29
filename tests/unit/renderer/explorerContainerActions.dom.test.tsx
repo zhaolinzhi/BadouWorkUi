@@ -25,10 +25,21 @@ vi.mock('@/renderer/pages/conversation/explorer/monitorTransport', () => ({
 const emit = vi.fn();
 vi.mock('@/renderer/utils/emitter', () => ({ emitter: { emit: (...a: unknown[]) => emit(...a) } }));
 
+// 「添加到笔记」读正文时会查一次预览的大小上限设置；测试里不发真实请求。
+vi.mock('@/renderer/services/clientBusinessSettings', () => ({
+  getClientBusinessSetting: async () => undefined,
+}));
+
 const copyText = vi.fn();
 vi.mock('@/renderer/utils/ui/clipboard', () => ({ copyText: (t: string) => copyText(t) }));
 
+const globalNavigate = vi.fn();
+vi.mock('@/renderer/utils/navigation', () => ({ globalNavigate: (...a: unknown[]) => globalNavigate(...a) }));
+
 const copyAbsolutePath = vi.fn<(p: { pe_id: string; relative_path: string }) => Promise<void>>();
+const notebooksList = vi.fn();
+const notebooksCreate = vi.fn();
+const notesCreate = vi.fn();
 
 // Controllable active conversation id for add-to-chat targeting.
 let activeConversationId: string | null = null;
@@ -36,57 +47,124 @@ vi.mock('@/renderer/pages/conversation/explorer/currentConversationStore', () =>
   useCurrentConversation: () => activeConversationId,
 }));
 
-// Mock the tree so the test targets only the container's action wiring; the
-// marker exposes onRemoveRoot / onOpenFile / onAddToChat via buttons and shows
-// whether onAddToChat was supplied (menu visibility mirrors this).
-vi.mock('@/renderer/pages/conversation/explorer/ExplorerPanel', () => ({
-  ExplorerPanel: ({
-    roots,
-    onRemoveRoot,
-    onOpenFile,
-    onAddToChat,
-    onCopyRelativePath,
-    onCopyAbsolutePath,
-    onImportFiles,
-  }: {
-    roots: Array<{ title: string }>;
-    onRemoveRoot?: (id: string) => void;
-    onOpenFile?: (pe: string, rel: string) => void;
-    onAddToChat?: (pe: string, rel: string, name: string, isFile: boolean) => void;
-    onCopyRelativePath?: (pe: string, rel: string, name: string) => void;
-    onCopyAbsolutePath?: (pe: string, rel: string) => void;
-    onImportFiles?: (pe: string, rel: string, paths: string[]) => void;
-  }) => (
-    <div>
-      <span data-testid='roots'>{roots.map((r) => r.title).join(',')}</span>
-      <span data-testid='add-to-chat-enabled'>{onAddToChat ? 'yes' : 'no'}</span>
-      <button data-testid='do-copy-rel' onClick={() => onCopyRelativePath?.('peA', 'src/main.ts', 'main.ts')}>
-        copy-rel
-      </button>
-      <button data-testid='do-copy-rel-root' onClick={() => onCopyRelativePath?.('peA', '', 'Root')}>
-        copy-rel-root
-      </button>
-      <button data-testid='do-copy-abs' onClick={() => onCopyAbsolutePath?.('peA', 'src/main.ts')}>
-        copy-abs
-      </button>
-      <button data-testid='do-copy-abs-root' onClick={() => onCopyAbsolutePath?.('peA', '')}>
-        copy-abs-root
-      </button>
-      <button data-testid='do-remove' onClick={() => onRemoveRoot?.('peA')}>
-        rm
-      </button>
-      <button data-testid='do-open' onClick={() => onOpenFile?.('peA', 'docs/readme.md')}>
-        open
-      </button>
-      <button data-testid='do-add-to-chat' onClick={() => onAddToChat?.('peA', 'src/main.ts', 'main.ts', true)}>
-        add
-      </button>
-      <button data-testid='do-import' onClick={() => onImportFiles?.('peA', 'sub', ['/os/a.txt', '/os/b.txt'])}>
-        import
-      </button>
-    </div>
-  ),
-}));
+// Mock the new package-based panel so the test targets only the container's
+// action wiring. Context-menu items are resolved through the REAL adapter factory
+// (so the root gating / label i18n key assertions remain meaningful).
+vi.mock('@/renderer/pages/conversation/explorer/AionExplorerPanel', async () => {
+  const R = await import('react');
+  const { createAionContextMenuItems } = await import('@/renderer/adapters/fileWorkspace/contextMenuItems');
+  type Handlers = Parameters<typeof createAionContextMenuItems>[0];
+  const MockPanel = R.forwardRef(
+    (
+      props: {
+        entries?: unknown[];
+        activeConversationId?: string | null;
+        onRemoveRoot?: Handlers['onRemoveRoot'];
+        onOpenFile?: (pe: string, rel: string) => void;
+        onAddToChat?: Handlers['onAddToChat'];
+        onAddToNote?: Handlers['onAddToNote'];
+        onRevealInFolder?: Handlers['onRevealInFolder'];
+        onCopyRelativePath?: Handlers['onCopyRelativePath'];
+        onCopyAbsolutePath?: Handlers['onCopyAbsolutePath'];
+        onRename?: Handlers['onRename'];
+        onDelete?: Handlers['onDelete'];
+        onImportFiles?: (pe: string, rel: string, paths: string[]) => void;
+      },
+      _ref: unknown
+    ) => {
+      const {
+        activeConversationId: activeConversationIdProp,
+        onRemoveRoot,
+        onOpenFile,
+        onAddToChat,
+        onAddToNote,
+        onRevealInFolder,
+        onCopyRelativePath,
+        onCopyAbsolutePath,
+        onRename,
+        onDelete,
+        onImportFiles,
+      } = props;
+      const [rootItemCount, setRootItemCount] = R.useState(-1);
+      const items = createAionContextMenuItems({
+        t: (k: string) => k,
+        activeConversationId: activeConversationIdProp,
+        onAddToChat,
+        onAddToNote,
+        onRevealInFolder,
+        onCopyRelativePath,
+        onCopyAbsolutePath,
+        onRename,
+        onDelete,
+        onRemoveRoot,
+      });
+      const fileItems = items({ ref: 'peA\0src/main.ts', name: 'main.ts', kind: 'file', childrenLoaded: true });
+      return (
+        <div>
+          <span data-testid='roots'>ok</span>
+          <span data-testid='add-to-chat-enabled'>{onAddToChat ? 'yes' : 'no'}</span>
+          <span data-testid='context-menu-root-count'>{rootItemCount}</span>
+          <span data-testid='context-menu-add-label'>{fileItems?.[0]?.label}</span>
+          <button data-testid='do-copy-rel' onClick={() => onCopyRelativePath?.('peA', 'src/main.ts', 'main.ts')}>
+            copy-rel
+          </button>
+          <button data-testid='do-copy-rel-root' onClick={() => onCopyRelativePath?.('peA', '', 'Root')}>
+            copy-rel-root
+          </button>
+          <button data-testid='do-copy-abs' onClick={() => onCopyAbsolutePath?.('peA', 'src/main.ts')}>
+            copy-abs
+          </button>
+          <button data-testid='do-copy-abs-root' onClick={() => onCopyAbsolutePath?.('peA', '')}>
+            copy-abs-root
+          </button>
+          <button data-testid='do-remove' onClick={() => onRemoveRoot?.('peA')}>
+            rm
+          </button>
+          <button data-testid='do-open' onClick={() => onOpenFile?.('peA', 'docs/readme.md')}>
+            open
+          </button>
+          <button data-testid='do-add-to-chat' onClick={() => onAddToChat?.('peA', 'src/main.ts', 'main.ts', true)}>
+            add
+          </button>
+          <button data-testid='do-import' onClick={() => onImportFiles?.('peA', 'sub', ['/os/a.txt', '/os/b.txt'])}>
+            import
+          </button>
+          <button
+            data-testid='do-context-menu-add'
+            onClick={() => {
+              const target = fileItems?.find((item) => item.key === 'addToNote');
+              target?.onSelect();
+            }}
+          >
+            context-menu-add
+          </button>
+          <button
+            data-testid='do-context-menu-add-image'
+            onClick={() => onAddToNote?.('peA', 'img/logo.png', 'logo.png', true)}
+          >
+            context-menu-add-image
+          </button>
+          <button data-testid='do-context-menu-add-folder' onClick={() => onAddToNote?.('peA', 'src', 'src', false)}>
+            context-menu-add-folder
+          </button>
+          <button
+            data-testid='do-context-menu-root'
+            onClick={() => {
+              // A PE ROOT is a project binding, not content — the host is expected
+              // to offer no custom item there.
+              const rootItems = items({ ref: 'peA\0', name: 'Root', kind: 'dir', childrenLoaded: false });
+              setRootItemCount(rootItems.filter((item) => item.key === 'addToNote').length);
+            }}
+          >
+            context-menu-root
+          </button>
+        </div>
+      );
+    }
+  );
+  MockPanel.displayName = 'MockAionExplorerPanel';
+  return { AionExplorerPanel: MockPanel };
+});
 
 const projectGet = vi.fn<(p: { project_id: string }) => Promise<ProjectDetailDto>>();
 const attachFolder = vi.fn();
@@ -112,11 +190,17 @@ vi.mock('@/common', () => ({
       getContentMetadata: { invoke: (p: unknown) => getContentMetadata(p) },
     },
     dialog: { showOpen: { invoke: (p: unknown) => showOpen(p) } },
+    notebooks: {
+      list: { invoke: () => notebooksList() },
+      create: { invoke: (p: unknown) => notebooksCreate(p) },
+    },
+    notes: { create: { invoke: (p: unknown) => notesCreate(p) } },
   },
 }));
 
 import { ExplorerContainer } from '@/renderer/pages/conversation/explorer/ExplorerContainer';
 import { resetExplorerStore } from '@/renderer/pages/conversation/explorer/explorerStore';
+import { getEventBus } from '@/renderer/micro-app/services/event-bus';
 
 const entry = (over: Partial<ProjectEntryDto>): ProjectEntryDto => ({
   pe_id: 'peA',
@@ -152,6 +236,10 @@ beforeEach(() => {
   emit.mockReset();
   copyText.mockReset().mockResolvedValue(undefined);
   copyAbsolutePath.mockReset().mockResolvedValue(undefined);
+  globalNavigate.mockReset();
+  notebooksList.mockReset().mockResolvedValue([{ id: 'nb-1', name: '笔记' }]);
+  notebooksCreate.mockReset();
+  notesCreate.mockReset().mockResolvedValue({ id: 'note-9', title: 'main.ts' });
   activeConversationId = null;
   fsRead.mockReset().mockResolvedValue({ content: 'hello', encoding: 'utf-8' });
   readContent.mockReset().mockResolvedValue('hello');
@@ -376,5 +464,92 @@ describe('ExplorerContainer A-paste import', () => {
     renderIt();
     fireEvent.click(await screen.findByTestId('do-copy-abs'));
     await waitFor(() => expect(Message.error).toHaveBeenCalledWith('conversation.explorer.copyFailed'));
+  });
+});
+
+describe('ExplorerContainer context-menu placeholder (add to note)', () => {
+  it('creates a note in the first notebook, hands off the id and navigates to /notes', async () => {
+    const received: unknown[] = [];
+    const off = getEventBus().on('notes:open-note', (payload) => received.push(payload));
+    try {
+      renderIt();
+      await screen.findByTestId('roots');
+      fireEvent.click(screen.getByTestId('do-context-menu-add'));
+
+      await waitFor(() =>
+        expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-1', title: 'main.ts', content: 'hello' })
+      );
+      expect(notebooksCreate).not.toHaveBeenCalled();
+      expect(received).toEqual([{ noteId: 'note-9' }]);
+      expect(localStorage.getItem('aionui_notes_open_note')).toBe('note-9');
+      expect(globalNavigate).toHaveBeenCalledWith('/notes');
+    } finally {
+      off();
+    }
+  });
+
+  it('creates the default notebook first when the project has no notebooks', async () => {
+    notebooksList.mockResolvedValue([]);
+    notebooksCreate.mockResolvedValue({ id: 'nb-new', name: '我的笔记' });
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-add'));
+
+    await waitFor(() =>
+      expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-new', title: 'main.ts', content: 'hello' })
+    );
+    expect(notebooksCreate).toHaveBeenCalledWith({ name: 'settings.notesDefaultNotebook' });
+  });
+
+  it('二进制类型（图片）不读内容：笔记正文留空', async () => {
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-add-image'));
+
+    await waitFor(() =>
+      expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-1', title: 'logo.png', content: '' })
+    );
+    // 图片转成文本没有意义 —— 不该为它发读取请求。
+    expect(readContent).not.toHaveBeenCalled();
+  });
+
+  it('目录没有正文：笔记只带标题', async () => {
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-add-folder'));
+
+    await waitFor(() => expect(notesCreate).toHaveBeenCalledWith({ notebook_id: 'nb-1', title: 'src', content: '' }));
+    expect(readContent).not.toHaveBeenCalled();
+  });
+
+  it('surfaces an error and does not navigate when note creation fails', async () => {
+    notesCreate.mockRejectedValue(new Error('boom'));
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-add'));
+
+    await waitFor(() => expect(Message.error).toHaveBeenCalledWith('conversation.explorer.addToNoteFailed'));
+    expect(globalNavigate).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('labels the item with the context-menu i18n key (a mistyped key must not pass)', async () => {
+    renderIt();
+    await screen.findByTestId('roots');
+    // The label is the item's only user-visible text; the toast key sits one
+    // namespace level away, so the two are easy to mix up.
+    await waitFor(() =>
+      expect(screen.getByTestId('context-menu-add-label').textContent).toBe(
+        'conversation.explorer.contextMenu.addToNote'
+      )
+    );
+  });
+
+  it('does not offer the item on a pe root (project binding, not content)', async () => {
+    renderIt();
+    await screen.findByTestId('roots');
+    fireEvent.click(screen.getByTestId('do-context-menu-root'));
+    await waitFor(() => expect(screen.getByTestId('context-menu-root-count').textContent).toBe('0'));
   });
 });

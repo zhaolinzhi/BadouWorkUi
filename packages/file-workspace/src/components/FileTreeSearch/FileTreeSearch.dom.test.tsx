@@ -45,4 +45,63 @@ describe('文件树搜索框', () => {
     render(<FileTreeSearch onSearch={() => {}} searching />);
     expect(screen.getByText('搜索中…')).toBeTruthy();
   });
+
+  it('命中超出上限时列表下方给出提示，数字来自命中条数', () => {
+    const hits: FileSearchHit<string>[] = [
+      { ref: 'a.ts', name: 'a.ts', limitReached: true },
+      { ref: 'b.ts', name: 'b.ts', limitReached: true },
+    ];
+    render(<FileTreeSearch onSearch={() => {}} hits={hits} />);
+    expect(screen.getByText('搜索结果过多，仅显示前 2 项')).toBeTruthy();
+  });
+
+  it('宿主可以用 renderHitActions 往命中行加动作，且动作不会连带触发 onPick', () => {
+    const hit: FileSearchHit<string> = { ref: 'a.ts', name: 'a.ts' };
+    const onPick = vi.fn();
+    render(
+      <FileTreeSearch
+        onSearch={() => {}}
+        hits={[hit]}
+        onPick={onPick}
+        renderHitActions={(h) => (
+          <button type='button' data-testid={`action-${h.name}`} onClick={() => {}}>
+            加入聊天
+          </button>
+        )}
+      />
+    );
+    // 插槽渲染在命中行**内部**。
+    const row = screen.getByTestId('file-search-hit-a.ts');
+    expect(row.querySelector('[data-testid="action-a.ts"]')).toBeTruthy();
+
+    // 宿主的动作与「定位到树」是互斥语义：点动作不能顺带把 onPick 触发一遍。
+    fireEvent.click(screen.getByTestId('action-a.ts'));
+    expect(onPick).not.toHaveBeenCalled();
+
+    // 而点命中行的文字处仍然照常 onPick（插槽没有把整行吞掉）。
+    fireEvent.click(screen.getByText('a.ts'));
+    expect(onPick).toHaveBeenCalledWith(hit);
+  });
+
+  it('命中行渲染宿主的 icon', () => {
+    render(
+      <FileTreeSearch
+        onSearch={() => {}}
+        hits={[{ ref: 'a.ts', name: 'a.ts', icon: <span data-testid='hit-icon'>I</span> }]}
+      />
+    );
+    expect(screen.getByTestId('hit-icon')).toBeTruthy();
+  });
+
+  it('受控 value 时输入由宿主决定', () => {
+    const onValueChange = vi.fn();
+    render(<FileTreeSearch onSearch={() => {}} value='host query' onValueChange={onValueChange} />);
+    const input = screen.getByPlaceholderText('按文件名搜索') as HTMLInputElement;
+    expect(input.value).toBe('host query');
+  });
+
+  it('没有 limitReached 时不显示上限提示', () => {
+    render(<FileTreeSearch onSearch={() => {}} hits={[{ ref: 'a.ts', name: 'a.ts' }]} />);
+    expect(screen.queryByText(/搜索结果过多/)).toBeNull();
+  });
 });

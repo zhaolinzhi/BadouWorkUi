@@ -44,7 +44,7 @@ vi.mock('../../__qiankun__/ipc', () => ({
 }));
 
 import { useNotesAiConversation } from '../useNotesAiConversation';
-import { buildNoteSelectionHint } from '../notesAiSelection';
+import { buildNoteHints, buildNoteSelectionHint } from '../notesAiSelection';
 
 /** 把一帧流事件推给所有订阅者。 */
 const emit = (event: Record<string, unknown>): void => {
@@ -82,10 +82,10 @@ describe('useNotesAiConversation', () => {
     expect(params.assistant).toEqual({ id: 'aionrs-0' });
     expect(params.model).toEqual({ id: 'p-1', use_model: 'model-a' });
     /*
-     * `extra` 必须存在（后端缺这个键会 400）。拿不到笔记 MCP 快照时是空的 ——
-     * 内置 server 没注册（例如旧版本的数据目录）不该让整轮对话建不起来。
+     * `extra` 必须存在（后端缺这个键会 400）。拿不到笔记 MCP 快照时没有
+     * `selected_session_mcp_servers` —— 内置 server 没注册（例如旧版本的
+     * 数据目录）不该让整轮对话建不起来。
      */
-    expect(params.extra).toEqual({});
     expect(params.extra).not.toHaveProperty('selected_session_mcp_servers');
   });
 
@@ -110,6 +110,30 @@ describe('useNotesAiConversation', () => {
     });
     const params = createConversation.mock.calls[0][0] as { extra?: { selected_session_mcp_servers?: unknown[] } };
     expect(params.extra?.selected_session_mcp_servers).toEqual([snapshot]);
+  });
+
+  it('建会话时带上 session_mode=yolo —— 否则工具调用会卡在审批门上', async () => {
+    /*
+     * 默认的会话模式（空）会让**每个工具调用**都进审批门：后端发确认请求，
+     * 等用户点「允许」。而这个面板既不订阅确认事件、也没有确认按钮可点，
+     * 于是笔记工具永久挂起 —— 界面上就是「正在调用工具 notebook_list…」一直
+     * 转圈，用户只能干等。
+     *
+     * `yolo` 让 aionrs 的 `auto_approve` 为真，工具直接放行。
+     */
+    const { result } = renderHook(() =>
+      useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', model: { id: 'p-1', use_model: 'model-a' } })
+    );
+
+    act(() => {
+      void result.current.send('帮我润色这段话');
+    });
+
+    await waitFor(() => {
+      expect(createConversation).toHaveBeenCalledTimes(1);
+    });
+    const params = createConversation.mock.calls[0][0] as { extra?: { session_mode?: string } };
+    expect(params.extra?.session_mode).toBe('yolo');
   });
 
   it('后端说会话还在跑（409）—— 换个会话自动重发这一问', async () => {
@@ -162,7 +186,7 @@ describe('useNotesAiConversation', () => {
     });
   });
 
-  it('没有选区时只发用户原文', async () => {
+  it('没有选区时不带选区段 —— 但仍带当前笔记上下文', async () => {
     const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
 
     act(() => {
@@ -173,7 +197,12 @@ describe('useNotesAiConversation', () => {
       expect(sendMessage).toHaveBeenCalled();
     });
     const params = sendMessage.mock.calls[0][0] as { input: string };
-    expect(params.input).toBe('只问一句');
+    // 没有选区 → 不带选区段。
+    expect(params.input).not.toContain('<note_selection>');
+    // 但当前笔记上下文始终在 —— 模型得知道现在是哪一篇（笔记工具按 ID 定位它）。
+    expect(params.input).toContain('<note_context>');
+    expect(params.input).toContain('note-1');
+    expect(params.input).toContain('只问一句');
   });
 
   it('每一轮的选区按轮次记下来 —— 回填时要知道替换哪一段', async () => {
@@ -255,6 +284,32 @@ describe('useNotesAiConversation', () => {
     expect(result.current.turnSelections[0]).toEqual({ text: '被选中的原文' });
   });
 
+  it('刷新后恢复历史 —— 两段提示（选区 + 当前笔记上下文）都剥干净', async () => {
+    sessionStorage.setItem('notes-ai:note-1', 'conv-1');
+    // 后端存的是**发出去的完整原文** —— 含给模型看的两段提示。
+    const hints =
+      buildNoteHints({ context: { id: 'note-1', title: '季度总结' }, selection: { text: '被选中的原文' } }) ?? '';
+    getConversationMessages.mockResolvedValue({
+      items: [
+        { type: 'text', position: 'right', content: { content: `上次问的${hints}` } },
+        { type: 'text', position: 'left', content: { content: '上次的回答' } },
+      ],
+    });
+
+    const { result } = renderHook(() => useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0' }));
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(2);
+    });
+    // 两段提示都不能露到用户气泡里 —— 标签与说明文字都不行。
+    const restored = result.current.messages[0].content;
+    expect(restored).toBe('上次问的');
+    expect(restored).not.toContain('note_context');
+    expect(restored).not.toContain('note_selection');
+    expect(restored).not.toContain('以下是用户当前正在编辑的笔记');
+    expect(restored).not.toContain('以下是用户在笔记中选中的内容');
+  });
+
   it('刷新后恢复多轮历史 —— 每一轮的引用按轮次对齐', async () => {
     sessionStorage.setItem('notes-ai:note-1', 'conv-1');
     // 两轮：第一轮没引用，第二轮带了引用提示。
@@ -332,6 +387,71 @@ describe('useNotesAiConversation', () => {
       expect(result.current.messages).toHaveLength(2);
     });
     expect(result.current.messages[0]).toMatchObject({ role: 'user', content: '第一问' });
+  });
+
+  it('模型写了笔记之后 —— 通知页面刷新当前笔记', async () => {
+    const onNoteWrite = vi.fn();
+    const { result } = renderHook(() =>
+      useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', onNoteWrite })
+    );
+
+    act(() => {
+      void result.current.send('帮我补写这一节');
+    });
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+
+    // 模型调了笔记写工具 —— 后端那份笔记已经变了。
+    act(() => {
+      emit({
+        type: 'tool_call',
+        conversation_id: 'conv-1',
+        data: { name: 'note_update', status: 'running' },
+      });
+      emit({
+        type: 'tool_call',
+        conversation_id: 'conv-1',
+        data: { name: 'note_update', status: 'completed' },
+      });
+    });
+
+    expect(onNoteWrite).not.toHaveBeenCalled();
+
+    // 这一轮结束 —— 刷新在这里发生（模型写完了才刷新）。
+    act(() => {
+      emit({ type: 'finish', conversation_id: 'conv-1' });
+    });
+
+    await waitFor(() => expect(result.current.status).toBe('done'));
+    expect(onNoteWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('只读笔记的工具不触发刷新 —— 没有笔记被改过', async () => {
+    const onNoteWrite = vi.fn();
+    const { result } = renderHook(() =>
+      useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', onNoteWrite })
+    );
+
+    act(() => {
+      void result.current.send('这篇笔记写了什么');
+    });
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+
+    act(() => {
+      emit({
+        type: 'tool_call',
+        conversation_id: 'conv-1',
+        data: { name: 'note_get', status: 'running' },
+      });
+      emit({
+        type: 'tool_call',
+        conversation_id: 'conv-1',
+        data: { name: 'note_get', status: 'completed' },
+      });
+      emit({ type: 'finish', conversation_id: 'conv-1' });
+    });
+
+    await waitFor(() => expect(result.current.status).toBe('done'));
+    expect(onNoteWrite).not.toHaveBeenCalled();
   });
 
   it('没有可重发的问题时不算「可以重新生成」', async () => {

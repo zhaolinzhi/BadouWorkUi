@@ -177,6 +177,7 @@
       "dependencies": {
         "@aionui/ui": "workspace:*",
         "@aionui/web-host": "workspace:*",
+        "@badouwork/file-workspace": "workspace:*",
       },
     },
     "packages/file-workspace": {

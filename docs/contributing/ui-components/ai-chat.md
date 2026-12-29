@@ -143,8 +143,8 @@ const { expanded, toggle, elapsedSeconds, bodyRef } = useThinkingPanel({
 都用 `conversation.sendMessage` 发问、都从 `conversation.responseStream` 收流。
 
 区别只在**建会话时挂了哪个 MCP server** —— 知识库那条挂了 knowledge-server
-的 SSE 快照（`extra.selected_session_mcp_servers`），笔记帮写那条**不挂任何 MCP**
-（纯 LLM 对话）。
+的 SSE 快照（`extra.selected_session_mcp_servers`），笔记帮写那条默认**不挂任何
+MCP**（纯 LLM 对话），灰度开关开启时才挂上笔记 MCP 的快照。
 
 ```ts
 import { buildKnowledgeServerSnapshot, createConversationTransport } from '@aionui/ui';
@@ -306,6 +306,22 @@ AI 会话    → MessageText    → MarkdownView ──┘   （薄壳，只注�
 
 `AiMarkdown` 的 barrel 转发链：`ai/index.ts` → `packages/ui/src/index.ts`。
 
+### 笔记侧的多段隐藏提示
+
+帮写每轮发问时，会把给模型看的提示附在用户消息正文末尾 —— 用户气泡里只有他自己
+问的那句话。现在有**三段**（顺序固定）：
+
+| 段           | 标签             | 内容                  | 何时有       |
+| ------------ | ---------------- | --------------------- | ------------ |
+| 选区         | `note_selection` | 用户选中的原文        | 用户划了选区 |
+| 当前笔记信息 | `note_context`   | id / title / 笔记本名 | MCP 开关开启 |
+| 工具用法引导 | `note_mcp`       | 可用工具名            | MCP 开关开启 |
+
+格式定义与解析在**一处**（`packages/microapps/notes/src/hooks/notesMcp/notesMcpHint.ts`）
+—— 提示格式一改，解析跟着变。每段的定界符**包含标签之外的说明文字**（只按标签剥
+会剥不干净，标签前那句说明会留在用户气泡里）。恢复历史时按段剥净，**旧格式**
+（只有 `note_selection` 一段）的线上会话也照样能剥。
+
 ### 刻意没共用的三处
 
 | 没共用        | 原因                                                                                                                                             |
@@ -321,7 +337,7 @@ AI 会话    → MessageText    → MarkdownView ──┘   （薄壳，只注�
 
 | 差异                 | 说明                                                                                                                                                                                                                 |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **不挂 MCP 快照**    | 帮写是纯 LLM 对话 —— 建会话时**不带** `extra.selected_session_mcp_servers`（问知识库那条挂了 knowledge-server 的 SSE 快照）。`useNotesAiConversation` 里 `conversation.create` 只传 `name` / `model` / `assistant`。 |
+| **挂 MCP 快照**      | 默认**不挂**（`extra: {}`，纯 LLM 对话）；灰度开关开启时，建会话会内联挂上笔记 MCP 的 SSE 快照（`extra.selected_session_mcp_servers`）—— 与问知识库同构。**MCP 只能在建会话时挂**，开关中途改对已有会话无效。        |
 | **每条笔记一条会话** | 会话 id 按 noteId 存 sessionStorage（键 `notes-ai:<noteId>`）—— 换笔记就换会话，刷新页面后从后端拉历史恢复，不重新问一遍。                                                                                           |
 | **回填编辑器**       | 共享层不管编辑器。四个结果操作（复制 / 重新生成 / 替换选中内容 / 插入下方）走 `AiMessageText` 的 `footer` 插槽由 notes 自己渲染，写回时用 notes 自己的 `VditorEditorHandle`（`replaceRange` / `insertAfterRange`）。 |
 | **Markdown → HTML**  | 写回 Vditor 前要先把 Markdown 转成 HTML（Vditor 收的是 HTML，直接塞 Markdown 会显示字面量星号）。转换复用共享层 `AiMarkdown`，见 `components/AiWritePanel/renderMarkdownHtml.tsx`。                                  |
