@@ -26,6 +26,7 @@
 
 export { buildConversationName, deriveConversationName } from './conversation';
 export { createConversationTransport } from './conversation';
+export { AI_CONVERSATION_SESSION_MODE } from './conversation/sessionMode';
 export type {
   ConversationApi,
   ConversationSendResult,

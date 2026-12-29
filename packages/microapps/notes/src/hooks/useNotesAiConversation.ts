@@ -17,6 +17,7 @@
  */
 
 import {
+  AI_CONVERSATION_SESSION_MODE,
   buildConversationName,
   createConversationTransport,
   readHistoryMessages,
@@ -264,8 +265,17 @@ export const useNotesAiConversation = ({
         /*
          * `extra` 必带（可以为空）—— 后端要求建会话请求体里有这个键，
          * 缺了会 400（"Invalid JSON request body"）。
+         *
+         * `session_mode: 'yolo'` —— 帮写只有内置笔记 MCP 那几个工具，
+         * 但默认的会话模式会让**每个工具调用**都进审批门等用户点确认，
+         * 而这个面板既不订阅确认事件、也没有确认按钮可点 → 工具调用永久
+         * 挂起（界面上就是「正在调用工具 X…」一直转圈）。理由见共享层
+         * `AI_CONVERSATION_SESSION_MODE` 的注释。
          */
-        extra: notesSnapshot ? { selected_session_mcp_servers: [notesSnapshot] } : {},
+        extra: {
+          ...(notesSnapshot ? { selected_session_mcp_servers: [notesSnapshot] } : {}),
+          session_mode: AI_CONVERSATION_SESSION_MODE,
+        },
       });
       if (!created?.id) {
         throw { code: 'create_failed', message: 'failed to create conversation' };

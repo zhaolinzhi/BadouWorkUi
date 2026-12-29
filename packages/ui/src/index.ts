@@ -59,6 +59,7 @@ export {
   AiMessageText,
   AiSendBox,
   AiThinkingBlock,
+  AI_CONVERSATION_SESSION_MODE,
   AI_MODEL_OPTION_ID_SEPARATOR,
   buildAiModelGroups,
   buildAiModelOptionId,

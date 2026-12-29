@@ -82,10 +82,10 @@ describe('useNotesAiConversation', () => {
     expect(params.assistant).toEqual({ id: 'aionrs-0' });
     expect(params.model).toEqual({ id: 'p-1', use_model: 'model-a' });
     /*
-     * `extra` 必须存在（后端缺这个键会 400）。拿不到笔记 MCP 快照时是空的 ——
-     * 内置 server 没注册（例如旧版本的数据目录）不该让整轮对话建不起来。
+     * `extra` 必须存在（后端缺这个键会 400）。拿不到笔记 MCP 快照时没有
+     * `selected_session_mcp_servers` —— 内置 server 没注册（例如旧版本的
+     * 数据目录）不该让整轮对话建不起来。
      */
-    expect(params.extra).toEqual({});
     expect(params.extra).not.toHaveProperty('selected_session_mcp_servers');
   });
 
@@ -110,6 +110,30 @@ describe('useNotesAiConversation', () => {
     });
     const params = createConversation.mock.calls[0][0] as { extra?: { selected_session_mcp_servers?: unknown[] } };
     expect(params.extra?.selected_session_mcp_servers).toEqual([snapshot]);
+  });
+
+  it('建会话时带上 session_mode=yolo —— 否则工具调用会卡在审批门上', async () => {
+    /*
+     * 默认的会话模式（空）会让**每个工具调用**都进审批门：后端发确认请求，
+     * 等用户点「允许」。而这个面板既不订阅确认事件、也没有确认按钮可点，
+     * 于是笔记工具永久挂起 —— 界面上就是「正在调用工具 notebook_list…」一直
+     * 转圈，用户只能干等。
+     *
+     * `yolo` 让 aionrs 的 `auto_approve` 为真，工具直接放行。
+     */
+    const { result } = renderHook(() =>
+      useNotesAiConversation({ noteId: 'note-1', assistantId: 'aionrs-0', model: { id: 'p-1', use_model: 'model-a' } })
+    );
+
+    act(() => {
+      void result.current.send('帮我润色这段话');
+    });
+
+    await waitFor(() => {
+      expect(createConversation).toHaveBeenCalledTimes(1);
+    });
+    const params = createConversation.mock.calls[0][0] as { extra?: { session_mode?: string } };
+    expect(params.extra?.session_mode).toBe('yolo');
   });
 
   it('后端说会话还在跑（409）—— 换个会话自动重发这一问', async () => {
