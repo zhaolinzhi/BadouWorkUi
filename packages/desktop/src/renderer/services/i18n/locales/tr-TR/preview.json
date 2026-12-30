@@ -132,7 +132,14 @@
     "printedToConsole": "Öğe bilgisi konsola yazıldı",
     "inspectElement": "Öğeyi İncele",
     "inspectElementEnable": "Öğe denetçisini etkinleştir",
-    "inspectElementDisable": "Öğe denetçisini devre dışı bırak"
+    "inspectElementDisable": "Öğe denetçisini devre dışı bırak",
+    "deviceAuto": "Otomatik",
+    "deviceMobile": "Mobil",
+    "deviceTablet": "Tablet",
+    "deviceDesktop": "Masaüstü",
+    "deviceLabel": "Önizleme genişliği",
+    "fullscreen": "Tam ekran",
+    "exitFullscreen": "Tam ekrandan çık"
   },
   "ppt": {
     "loading": "PPT önizlemesi başlatılıyor...",

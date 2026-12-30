@@ -179,6 +179,21 @@ i18n.on('languageChanged', async (lang: string) => {
 // Initialize on module load
 void initLanguage();
 
+// The renderer now boots while the backend is still starting, so `initLanguage`
+// above can resolve against an empty config cache and leave the app on the
+// fallback locale. Re-apply the persisted language whenever it lands.
+configService.subscribe('language', (value) => {
+  if (typeof value !== 'string' || !value) return;
+  void (async () => {
+    const normalized = normalizeLanguageCode(value);
+    if (i18n.language === normalized) return;
+    await ensureAndSwitch(i18n, normalized, loadLocaleModules);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('i18nextLng', normalized);
+    }
+  })();
+});
+
 // Listen for language changes broadcast by the main process (from other renderers).
 // This enables real-time sync between desktop and WebUI — when one changes language,
 // the other updates immediately without requiring a restart.

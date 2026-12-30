@@ -33,6 +33,7 @@ import ProjectFolderIcon from './svg/project-folder.svg?component';
 import SiderChevronRightIcon from './svg/sider-chevron-right.svg?component';
 import SiderSettingsIcon from './svg/sider-settings.svg?component';
 import TextReplaceIcon from './svg/text-replace.svg?component';
+import TriangleDownIcon from './svg/triangle-down.svg?component';
 
 export const CUSTOM_ICON_MAP = {
   'account-appearance': AccountAppearanceIcon,
@@ -55,4 +56,5 @@ export const CUSTOM_ICON_MAP = {
   'sider-chevron-right': SiderChevronRightIcon,
   'sider-settings': SiderSettingsIcon,
   'text-replace': TextReplaceIcon,
+  'triangle-down': TriangleDownIcon,
 } as const;

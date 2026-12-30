@@ -19,7 +19,8 @@
       "@process/*": ["./packages/desktop/src/process/*"],
       "@renderer/*": ["./packages/desktop/src/renderer/*"],
       "@worker/*": ["./packages/desktop/src/process/worker/*"],
-      "@aionui/ui": ["./packages/ui/src/index.ts"]
+      "@aionui/ui": ["./packages/ui/src/index.ts"],
+      "@badouwork/file-workspace": ["./packages/file-workspace/src/index.ts"]
     }
   },
   "include": [

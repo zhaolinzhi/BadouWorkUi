@@ -146,10 +146,10 @@ describe('ExplorerContainer data integration', () => {
     renderContainer('p1');
 
     const title = await screen.findByText('Broken Root');
-    const row = title.closest('[data-runtime-status]');
+    // 包里的不可达根：标题行带 `data-unavailable`（置灰样式 + 状态图标走同一标记）。
+    const row = title.closest('[data-tree-key]');
     expect(row).not.toBeNull();
-    expect(row?.getAttribute('data-runtime-status')).toBe('missing');
-    expect(row?.className).toContain('text-t-secondary'); // greyed
+    expect(row?.getAttribute('data-unavailable')).toBe('true');
   });
 
   it('does not grey an available root', async () => {
@@ -159,9 +159,8 @@ describe('ExplorerContainer data integration', () => {
     renderContainer('p1');
 
     const title = await screen.findByText('Healthy Root');
-    const row = title.closest('[data-runtime-status]');
-    expect(row?.getAttribute('data-runtime-status')).toBe('available');
-    expect(row?.className).not.toContain('text-t-secondary');
+    const row = title.closest('[data-tree-key]');
+    expect(row?.getAttribute('data-unavailable')).toBeNull();
   });
 
   it('switches to the Changes tab without unmounting the explorer (kept mounted)', async () => {

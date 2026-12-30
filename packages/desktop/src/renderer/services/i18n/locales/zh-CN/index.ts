@@ -8,6 +8,7 @@ import agentMode from './agentMode.json';
 import update from './update.json';
 import login from './login.json';
 import fileSelection from './fileSelection.json';
+import fileOpen from './fileOpen.json';
 import preview from './preview.json';
 import conversation from './conversation.json';
 import settings from './settings.json';
@@ -34,6 +35,7 @@ export default {
   update,
   login,
   fileSelection,
+  fileOpen,
   preview,
   conversation,
   settings,

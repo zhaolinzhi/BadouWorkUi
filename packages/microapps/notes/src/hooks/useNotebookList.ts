@@ -33,6 +33,13 @@ export interface NotebookListHook {
   getNoteById(id: string): NoteItem | undefined;
   getNotebookById(id: string): Notebook | undefined;
   loadNoteContent(id: string): Promise<string>;
+  /**
+   * 重新拉一篇笔记的**元数据与正文** —— 外部（笔记 MCP）改过这篇笔记后用。
+   *
+   * 与 `loadNoteContent` 的区别：那个只换正文，这个连标题、摘要、标签一起换
+   * —— MCP 的 `note_update` 也能改标题。
+   */
+  refreshNote(id: string): Promise<void>;
   createNotebook(name: string): Promise<Notebook>;
   renameNotebook(id: string, name: string): Promise<void>;
   deleteNotebook(id: string): Promise<void>;
@@ -103,6 +110,23 @@ export function useNotebookList(): NotebookListHook {
       const content = await api.notes.raw(id);
       setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, content } : n)));
       return content;
+    },
+    [api.notes]
+  );
+
+  /*
+   * 重新拉一篇笔记的元数据与正文。
+   *
+   * 笔记 MCP 改的是**后端**那一份，而编辑器里显示的是打开笔记时拉下来的
+   * 那一份 —— 两份会分叉。模型改完说「已完成更新」，用户眼前的正文却没变；
+   * 更糟的是用户接着编辑保存，会把模型的修改整个盖掉。
+   *
+   * 元数据与正文一起换：MCP 的 note_update 也能改标题、标签。
+   */
+  const refreshNote = useCallback(
+    async (id: string): Promise<void> => {
+      const [meta, content] = await Promise.all([api.notes.get(id), api.notes.raw(id)]);
+      setNotes((prev) => prev.map((n) => (n.id === id ? { ...meta, content } : n)));
     },
     [api.notes]
   );
@@ -237,6 +261,7 @@ export function useNotebookList(): NotebookListHook {
     getNoteById,
     getNotebookById,
     loadNoteContent,
+    refreshNote,
     createNotebook,
     renameNotebook,
     deleteNotebook,

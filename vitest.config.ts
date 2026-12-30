@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import type { Alias } from 'vite';
 import path from 'path';
 
 import { aionuiGlobalComponentsPlugin, aionuiSvgIconPlugin } from './packages/ui/src/vite/index.ts';
@@ -27,9 +28,25 @@ const aliases = {
   'uno.css': path.resolve(__dirname, './tests/stubs/uno.css'),
 };
 
+// alias 必须用数组形式：对象字面量的 key 只能是字符串，无法表达 RegExp find。
+// 子路径 import（如 `@badouwork/file-workspace/styles.css`）必须用锚定正则 ——
+// vite 的字符串 alias 是前缀匹配且整段替换前缀，会把子路径拼成
+// `.../src/index.ts/styles.css`，正好打坏本包对外公开的 `./styles.css` 导出。
+const aliasEntries: Alias[] = [
+  ...Object.entries(aliases).map(([find, replacement]) => ({ find, replacement })),
+  {
+    find: /^@badouwork\/file-workspace$/,
+    replacement: path.resolve(__dirname, './packages/file-workspace/src/index.ts'),
+  },
+  {
+    find: /^@badouwork\/file-workspace\/(.*)$/,
+    replacement: path.resolve(__dirname, './packages/file-workspace/src/$1'),
+  },
+];
+
 export default defineConfig({
   resolve: {
-    alias: aliases,
+    alias: aliasEntries,
   },
   plugins: [
     // 全局注册 @aionui/ui 的图标 / 按钮 —— 测试里也能直接写 <AppIcon />,
@@ -59,10 +76,17 @@ export default defineConfig({
             'packages/web-host/src/**/*.test.ts',
             'packages/desktop/src/renderer/micro-app/**/*.test.ts',
             'packages/desktop/src/renderer/shared/**/*.test.ts',
+            'packages/desktop/src/renderer/pages/**/*.test.ts',
+            'packages/desktop/src/renderer/adapters/**/*.test.ts',
+            // 带 JSX 的 adapter 用例（如 `contextMenuItems` —— 菜单项的 label 是
+            // ReactNode，测试文件跟着用 .tsx）。上面那条只匹配 .ts，这条补上 .tsx；
+            // 两者都不需要 DOM（只造纯数据 + 断言数组），所以留在 node project。
+            'packages/desktop/src/renderer/adapters/**/*.test.tsx',
             'packages/desktop/src/process/resources/**/*.test.ts',
             'packages/desktop/src/process/backend/**/*.test.ts',
             'packages/microapps/**/*.test.ts',
             'packages/ui/src/**/*.test.ts',
+            'packages/file-workspace/src/**/*.test.ts',
             'tests/unit/**/*.test.ts',
             'tests/unit/**/test_*.ts',
             'tests/integration/**/*.test.ts',
@@ -77,6 +101,15 @@ export default defineConfig({
             // 这些需要 DOM 的用例会在 node 环境里跑，报 `document is not defined`。
             'packages/ui/src/**/*.dom.test.ts',
             'packages/ui/src/**/*.dom.test.tsx',
+            // `packages/file-workspace/src/**/*.test.ts` 也匹配 `*.dom.test.ts` ——
+            // 不排除的话这些需要 DOM 的用例会在 node 环境里跑。
+            'packages/file-workspace/src/**/*.dom.test.ts',
+            'packages/file-workspace/src/**/*.dom.test.tsx',
+            // `packages/desktop/src/renderer/pages/**/*.test.ts` 只跑纯函数用例 ——
+            // 需要 DOM 的必须命名成 `*.dom.test.ts(x)`，否则会在 node 环境里跑，
+            // 报 `document is not defined`。
+            'packages/desktop/src/renderer/pages/**/*.dom.test.ts',
+            'packages/desktop/src/renderer/pages/**/*.dom.test.tsx',
           ],
           setupFiles: ['./tests/vitest.setup.ts'],
         },
@@ -96,12 +129,18 @@ export default defineConfig({
             'packages/desktop/src/renderer/micro-app/**/*.test.tsx',
             'packages/desktop/src/renderer/shared/**/*.dom.test.tsx',
             'packages/desktop/src/renderer/shared/**/*.test.tsx',
+            'packages/desktop/src/renderer/pages/**/*.dom.test.ts',
+            'packages/desktop/src/renderer/pages/**/*.dom.test.tsx',
+            'packages/desktop/src/renderer/pages/**/*.test.tsx',
             'packages/microapps/**/*.dom.test.ts',
             'packages/microapps/**/*.dom.test.tsx',
             'packages/microapps/**/*.test.tsx',
             'packages/ui/src/**/*.dom.test.ts',
             'packages/ui/src/**/*.dom.test.tsx',
             'packages/ui/src/**/*.test.tsx',
+            'packages/file-workspace/src/**/*.dom.test.ts',
+            'packages/file-workspace/src/**/*.dom.test.tsx',
+            'packages/file-workspace/src/**/*.test.tsx',
           ],
           setupFiles: ['./tests/vitest.dom.setup.ts'],
         },

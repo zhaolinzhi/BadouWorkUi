@@ -5,7 +5,12 @@ import { isSideQuestionSupported } from '@/common/chat/sideQuestion';
 import { parseError, uuid } from '@/common/utils';
 import AgentModeSelector from '@/renderer/components/agent/AgentModeSelector';
 import ContextUsageIndicator from '@/renderer/components/agent/ContextUsageIndicator';
-import { SubagentActiveIndicator, SubagentTaskList, useSubagentStatus } from '@/renderer/components/agent/subagent';
+import {
+  SubagentActiveIndicator,
+  SubagentTaskList,
+  SubagentToggle,
+  useSubagentStatus,
+} from '@/renderer/components/agent/subagent';
 import CommandQueuePanel from '@/renderer/components/chat/CommandQueuePanel';
 import MobileActionSheet, {
   type MobileActionSheetEntry,
@@ -23,6 +28,8 @@ import { useAcpModelInfo } from '@/renderer/hooks/agent/useAcpModelInfo';
 import { useAutoTitle } from '@/renderer/hooks/chat/useAutoTitle';
 import { getSendBoxDraftHook, type FileOrFolderItem } from '@/renderer/hooks/chat/useSendBoxDraft';
 import { createSetUploadFile, useSendBoxFiles } from '@/renderer/hooks/chat/useSendBoxFiles';
+import { useSkillCatalog } from '@/renderer/hooks/chat/useSkillCatalog';
+import { extractInvocableSkillNames } from '@/common/chat/slash/invocableSkills';
 import { useConversationContextSafe } from '@/renderer/hooks/context/ConversationContext';
 import { useContextUsage } from '@/renderer/hooks/context/ContextUsageContext';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
@@ -142,6 +149,7 @@ const AcpSendBox: React.FC<{
   const subagentStatus = useSubagentStatus({
     team_id: teamId,
     subagents: teamRuntime?.subagents,
+    conversation_id,
   });
   // In team mode, all agents show the permission mode selector (members don't propagate)
   const showModeSelector = true;
@@ -157,6 +165,7 @@ const AcpSendBox: React.FC<{
     [personalItems, sharedItems]
   );
   const loadedSkills = conversationContext?.loadedSkills ?? [];
+  const { injectableSkillNames } = useSkillCatalog(loadedSkills);
   const loadedMcpStatuses =
     conversationContext?.loadedMcpStatuses ??
     (conversationContext?.loadedMcpServers ?? []).map<IConversationMcpStatus>((name) => ({
@@ -322,11 +331,15 @@ const AcpSendBox: React.FC<{
         markSendStarted();
         setAiProcessing(true);
         const selectedMcpServerIds = deriveSelectedMcpServerIds(input, knownKbIds);
+        // A skill the conversation does not carry (imported after it was
+        // created) travels with the turn so the backend can inject it.
+        const injectSkills = extractInvocableSkillNames(input, injectableSkillNames);
         const result = await ipcBridge.acpConversation.sendMessage.invoke({
           input,
           conversation_id,
           files,
           ...(selectedMcpServerIds ? { selected_mcp_server_ids: selectedMcpServerIds } : {}),
+          ...(injectSkills.length > 0 ? { inject_skills: injectSkills } : {}),
         });
         markSendAccepted(result.turn_id, result.runtime, result.msg_id);
         emitter.emit('chat.history.refresh');
@@ -414,6 +427,7 @@ Please check your local CLI tool authentication status`,
       backend,
       checkAndUpdateTitle,
       conversation_id,
+      injectableSkillNames,
       markSendAccepted,
       markSendFailed,
       markSendStarted,
@@ -785,6 +799,7 @@ Please check your local CLI tool authentication status`,
         }
         rightTools={
           <div className='flex items-center gap-8px min-w-0'>
+            {!teamId && <SubagentToggle conversation_id={conversation_id} />}
             {showModeSelector && (
               <AgentModeSelector
                 backend={backend}

@@ -145,3 +145,27 @@ describe('toNotesAiListMessages 适配缓存', () => {
     expect(list[3].selection).toBe(round2);
   });
 });
+
+describe('工具名透传', () => {
+  it('适配层把后端给的 toolName 带出来', () => {
+    const messages = [
+      { role: 'user' as const, content: '问题' },
+      { role: 'assistant' as const, content: '正文', toolName: 'notes-server.query_note' },
+    ];
+
+    const list = toNotesAiListMessages(messages, false, [], 'done');
+
+    expect(list[1].toolName).toBe('notes-server.query_note');
+  });
+
+  it('没有工具名时是 undefined —— 界面回退到通用文案', () => {
+    const messages = [
+      { role: 'user' as const, content: '问题' },
+      { role: 'assistant' as const, content: '正文' },
+    ];
+
+    const list = toNotesAiListMessages(messages, false, [], 'done');
+
+    expect(list[1].toolName).toBeUndefined();
+  });
+});

@@ -23,7 +23,16 @@ import {
   openProject,
   resetExplorerStore,
 } from '@/renderer/pages/conversation/explorer/explorerStore';
-import { initExplorerRuntime, resetExplorerRuntime } from '@/renderer/pages/conversation/explorer/monitorTransport';
+import {
+  initExplorerRuntime,
+  onExplorerRuntimeReset,
+  resetExplorerRuntime,
+} from '@/renderer/pages/conversation/explorer/monitorTransport';
+import {
+  createSubscriptionRegistry,
+  getActiveSubscriptionRegistry,
+  setActiveSubscriptionRegistry,
+} from '@/renderer/adapters/fileWorkspace/transport/subscriptionRegistry';
 
 vi.mock('@/common/adapter/httpBridge', () => ({
   wsSend: vi.fn(() => true),
@@ -105,5 +114,22 @@ describe('initExplorerRuntime / resetExplorerRuntime', () => {
 
     expect(reconcileWasSkipped()).toBe(true);
     expect(getExplorerInternalsForTest().cacheKeys).toEqual([]);
+  });
+
+  it('重置运行时摘掉挂载的订阅注册器，并通知清理监听（包侧树 store 不连带泄漏）', () => {
+    const registry = createSubscriptionRegistry({
+      subscribe: async () => ({ snapshots: [] }),
+      unsubscribe: () => {},
+    });
+    setActiveSubscriptionRegistry(registry);
+    const listener = vi.fn();
+    const off = onExplorerRuntimeReset(listener);
+    try {
+      resetExplorerRuntime();
+      expect(getActiveSubscriptionRegistry()).toBeNull();
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      off();
+    }
   });
 });

@@ -38,6 +38,12 @@ export type NotesAiListMessage = AiTextMessage & {
   /** 工具以 error / canceled 告终 —— 明确告诉用户「没成功」，而不是干等。 */
   toolFailed?: boolean;
   /**
+   * 正在执行的工具名 —— 后端 `tool_call` 帧给的。
+   *
+   * 没有时界面回退到通用文案（「正在调用工具…」）。
+   */
+  toolName?: string;
+  /**
    * 这一轮结束了，但**一个字都没生成**（只有思考、或者什么都没有）。
    *
    * 界面上不能就这么空着 —— 用户看着「思考完成」不知道是还在想还是没戏了，
@@ -96,6 +102,7 @@ const buildListMessage = (
   loading: isStreaming && isLast && !message.content && !message.thinking,
   toolActive: isStreaming && isLast && message.toolStatus === 'running',
   toolFailed: isStreaming && isLast && (message.toolStatus === 'error' || message.toolStatus === 'canceled'),
+  toolName: message.toolName,
   empty,
   selection,
   isLast,

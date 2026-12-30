@@ -528,7 +528,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "処理中 {{running}} / {{total}}",
+      "summary": "完了 {{completed}} / {{total}}（進行中 {{running}}）",
+      "summaryDone": "完了 {{completed}} / {{total}}",
       "title": "タスク分解",
       "progress": "進捗 {{completed}} / {{total}} · {{percent}}%"
     },
@@ -536,7 +537,8 @@
       "pending": "待機中",
       "in_progress": "進行中",
       "completed": "完了",
-      "deleted": "キャンセル済み"
+      "deleted": "キャンセル済み",
+      "failed": "失敗"
     },
     "active": {
       "summary": "アクティブ {{count}}",
@@ -645,7 +647,10 @@
     "removeFailed": "Couldn't remove the folder",
     "contextMenu": {
       "rename": "名前を変更",
-      "addToChat": "チャットに追加"
+      "addToChat": "チャットに追加",
+      "copyRelativePath": "相対パスをコピー",
+      "copyAbsolutePath": "絶対パスをコピー",
+      "addToNote": "ノートに追加"
     },
     "namePlaceholder": "名前",
     "deleteConfirm": "「{{name}}」を削除しますか？この操作は取り消せません。",
@@ -664,6 +669,10 @@
       "searching": "検索中…",
       "empty": "一致するファイルがありません",
       "limitReached": "最初の {{count}} 件を表示 — 絞り込んでください"
-    }
+    },
+    "pathCopied": "パスをコピーしました",
+    "copyFailed": "パスのコピーに失敗しました",
+    "addToNoteComingSoon": "「ノートに追加」は近日公開予定です。お楽しみに。",
+    "addToNoteFailed": "ノートへの追加に失敗しました"
   }
 }

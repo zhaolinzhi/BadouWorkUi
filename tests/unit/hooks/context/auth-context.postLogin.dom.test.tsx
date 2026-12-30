@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import React from 'react';
+
+import { createStubResponse } from '../../../stubs/response';
 
 const {
   prepareNewapiCredentials,
@@ -88,16 +90,20 @@ async function renderProbe() {
       <Probe onReady={(api) => (holder.api = api)} />
     </AuthProvider>
   );
-  // 等 refresh() 把 ready 翻起来
-  await act(async () => {
-    await Promise.resolve();
-  });
-  expect(holder.api).not.toBeNull();
+  // 等 refresh() 把 ready 翻起来。refresh() 会先探活一次会话（一个网络往返），
+  // 所以要等到探活回来，而不是只冲一个微任务。
+  await waitFor(() => expect(holder.api).not.toBeNull());
   return holder;
 }
 
 beforeEach(() => {
   localStorage.clear();
+  // 探活会让 provider 在启动时发一次请求，测试里必须挡住它 —— 不能让测试
+  // 真去请求生产平台。
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => createStubResponse({ status: 200, text: async () => '{"Total":1}' }))
+  );
   prepareNewapiCredentials.mockReset();
   prepareNewapiCredentials.mockResolvedValue('sk-key');
   applyNewapiProvider.mockReset();

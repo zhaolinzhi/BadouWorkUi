@@ -127,14 +127,44 @@
   padding: 0 !important;
 }
 
+/*
+ * inner-wrapper 的边框要压到 0:搜索框的可见外形完全由外层 `.search` 提供
+ * (浅灰底 + 8px 圆角 + focus-within 描边),内层再画一条线就成了「框中框」。
+ *
+ * Arco 默认给 inner-wrapper 的是透明 1px,本组件自己看不出来;但主题预设有
+ * 不少会给它补上可见边框(如 discourse-horizon 的 `.arco-input-inner-wrapper`),
+ * 且都带 `!important` —— 所以这里必须同样带 `!important`,且把 hover / focus
+ * 一起覆盖(预设在 focus-within 上还会换边框色,只压静态态会在聚焦时露出来)。
+ */
+.search :global(.arco-input-inner-wrapper),
+.search :global(.arco-input-inner-wrapper:hover),
+.search :global(.arco-input-inner-wrapper:focus),
+.search :global(.arco-input-inner-wrapper:focus-within),
+.search :global(.arco-input-inner-wrapper.arco-input-inner-wrapper-focus) {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* input 元素自身同样清零:预设(如 retro-windows)会直接给 `.arco-input` 加边框 */
 .search :global(.arco-input) {
   height: 100%;
   padding: 0 !important;
   background: transparent;
   border: none;
+  box-shadow: none;
   color: var(--text-primary);
   font-size: 12px;
   line-height: 20px;
+}
+
+.search :global(.arco-input:hover),
+.search :global(.arco-input:focus),
+.search :global(.arco-input.arco-input-focus) {
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .search :global(.arco-input::placeholder) {

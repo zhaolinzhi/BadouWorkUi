@@ -25,6 +25,8 @@ import { useAutoTitle } from '@/renderer/hooks/chat/useAutoTitle';
 import { getSendBoxDraftHook, type FileOrFolderItem } from '@/renderer/hooks/chat/useSendBoxDraft';
 import { createSetUploadFile, useSendBoxFiles } from '@/renderer/hooks/chat/useSendBoxFiles';
 import { useSlashCommands } from '@/renderer/hooks/chat/useSlashCommands';
+import { useSkillCatalog } from '@/renderer/hooks/chat/useSkillCatalog';
+import { extractInvocableSkillNames } from '@/common/chat/slash/invocableSkills';
 import { useOpenFileSelector } from '@/renderer/hooks/file/useOpenFileSelector';
 import { useLatestRef } from '@/renderer/hooks/ui/useLatestRef';
 import {
@@ -32,6 +34,12 @@ import {
   useConversationCommandQueue,
   type ConversationCommandQueueItem,
 } from '@/renderer/pages/conversation/platforms/useConversationCommandQueue';
+import {
+  SubagentActiveIndicator,
+  SubagentTaskList,
+  SubagentToggle,
+  useSubagentStatus,
+} from '@/renderer/components/agent/subagent';
 import { useConversationRuntimeView } from '@/renderer/pages/conversation/runtime/useConversationRuntimeView';
 import { getConversationRuntimeWorkspaceErrorMessage } from '@/renderer/pages/conversation/utils/conversationCreateError';
 import { getChatSurfaceWidthClass } from '@/renderer/pages/conversation/utils/chatSurfaceWidth';
@@ -159,6 +167,7 @@ const AionrsSendBox: React.FC<{
     [personalItems, sharedItems]
   );
   const loadedSkills = conversationContext?.loadedSkills ?? [];
+  const { injectableSkillNames } = useSkillCatalog(loadedSkills);
   const loadedMcpStatuses =
     conversationContext?.loadedMcpStatuses ??
     (conversationContext?.loadedMcpServers ?? []).map<IConversationMcpStatus>((name) => ({
@@ -171,6 +180,12 @@ const AionrsSendBox: React.FC<{
   const { current_model } = modelSelection;
   const teamPermission = useTeamPermission();
   const propagateMode = teamPermission?.propagateMode;
+  const teamId = teamRuntime?.team_id;
+  const subagentStatus = useSubagentStatus({
+    team_id: teamId,
+    subagents: teamRuntime?.subagents,
+    conversation_id,
+  });
 
   const { thought, running, turnStartedAtMs, setActiveMsgId, setWaitingResponse, resetState } = useAionrsMessage(
     conversation_id,
@@ -280,7 +295,13 @@ const AionrsSendBox: React.FC<{
   });
 
   const executeCommand = useCallback(
-    async ({ input, files }: Pick<ConversationCommandQueueItem, 'input' | 'files'>) => {
+    async (
+      { input, files }: Pick<ConversationCommandQueueItem, 'input' | 'files'>,
+      // The guide page resolved `inject_skills` while sending its first message
+      // (its skill catalog is already loaded there). Forwarding it here avoids
+      // racing the send box's own catalog fetch on a cold start.
+      injectSkillsOverride?: string[]
+    ) => {
       if (teamPermission) await teamPermission.warmupSession();
       if (!current_model?.use_model) {
         Message.warning(t('conversation.chat.noModelSelected'));
@@ -304,11 +325,18 @@ const AionrsSendBox: React.FC<{
         markSendStarted();
         setWaitingResponse(true);
         const selectedMcpServerIds = deriveSelectedMcpServerIds(input, knownKbIds);
+        // A skill the conversation does not carry (imported after it was
+        // created) travels with the turn so the backend can inject it.
+        const injectSkills =
+          injectSkillsOverride && injectSkillsOverride.length > 0
+            ? injectSkillsOverride
+            : extractInvocableSkillNames(input, injectableSkillNames);
         const res = await ipcBridge.conversation.sendMessage.invoke({
           input,
           conversation_id,
           files,
           ...(selectedMcpServerIds ? { selected_mcp_server_ids: selectedMcpServerIds } : {}),
+          ...(injectSkills.length > 0 ? { inject_skills: injectSkills } : {}),
         });
         setActiveMsgId(res.msg_id);
         markSendAccepted(res.turn_id, res.runtime, res.msg_id);
@@ -341,6 +369,7 @@ const AionrsSendBox: React.FC<{
       checkAndUpdateTitle,
       conversation_id,
       current_model?.use_model,
+      injectableSkillNames,
       markSendAccepted,
       markSendFailed,
       markSendStarted,
@@ -391,14 +420,17 @@ const AionrsSendBox: React.FC<{
       sessionStorage.removeItem(storageKey);
 
       try {
-        const { input, files: initialFiles } = JSON.parse(storedMessage);
+        const { input, files: initialFiles, inject_skills: initialInjectSkills } = JSON.parse(storedMessage);
         // Guid-page initial files are source-tagged ChatFileRefs (`local` for
         // backend-machine picks, `upload` for device uploads). Legacy string[]
         // entries (a stale pre-upgrade session) coerce to upload refs.
         const initialRefs: ChatFileRef[] = Array.isArray(initialFiles)
           ? initialFiles.map((f: unknown) => (typeof f === 'string' ? uploadFileRef(f) : f)).filter(isChatFileRef)
           : [];
-        await executeCommand({ input, files: initialRefs });
+        const injectSkills = Array.isArray(initialInjectSkills)
+          ? initialInjectSkills.filter((name: unknown): name is string => typeof name === 'string' && name.length > 0)
+          : undefined;
+        await executeCommand({ input, files: initialRefs }, injectSkills);
       } catch (error) {
         console.error('[AionrsSendBox] Failed to send initial message:', error);
         sessionStorage.removeItem(processedKey);
@@ -775,6 +807,7 @@ const AionrsSendBox: React.FC<{
         }
         rightTools={
           <div className='flex items-center gap-8px min-w-0'>
+            {!teamId && <SubagentToggle conversation_id={conversation_id} />}
             <AgentModeSelector
               backend='aionrs'
               conversation_id={conversation_id}
@@ -838,6 +871,23 @@ const AionrsSendBox: React.FC<{
                   }
                   return null;
                 })}
+              </div>
+            )}
+            {(subagentStatus.tasks.length > 0 || subagentStatus.activeAgents.length > 0) && (
+              <div className='flex flex-wrap items-center gap-8px mb-8px'>
+                {subagentStatus.tasks.length > 0 && (
+                  <SubagentTaskList
+                    tasks={subagentStatus.tasks}
+                    runningCount={subagentStatus.runningCount}
+                    totalCount={subagentStatus.totalCount}
+                  />
+                )}
+                {subagentStatus.activeAgents.length > 0 && (
+                  <SubagentActiveIndicator
+                    agents={subagentStatus.activeAgents}
+                    activeCount={subagentStatus.activeCount}
+                  />
+                )}
               </div>
             )}
           </>

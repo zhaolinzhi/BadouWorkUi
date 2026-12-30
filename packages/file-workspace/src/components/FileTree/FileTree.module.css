@@ -1,0 +1,110 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.banner {
+  padding: 4px 10px;
+  font-size: var(--fw-font-size);
+  color: var(--fw-warning);
+  background: var(--fw-bg-2);
+  border-bottom: 1px solid var(--fw-border);
+  flex-shrink: 0;
+}
+
+.tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/*
+ * 整行 hover / 选中背景（对齐桌面端 arco-override.css 的 .workspace-tree 规则）。
+ *
+ * Arco 的 Tree 把每一层的节点都渲染成 `.arco-tree` 的直接子元素，靠行内的
+ * 缩进块表示层级 —— 所以下面的 padding-left 是**每个层级**都要加的同一个
+ * 常量，不是随深度累加的。节点行外框 12px 起 + 这 8px，行内首个元素（展开
+ * 箭头）落在 20px 基准线上。
+ */
+.tree :global(.arco-tree-node) {
+  transition: background-color 0.12s ease;
+  padding-left: 8px;
+}
+
+.tree :global(.arco-tree-node:hover) {
+  background-color: var(--fw-bg-2);
+}
+
+.tree :global(.arco-tree-node-selected),
+.tree :global(.arco-tree-node-selected:hover) {
+  background-color: var(--fw-bg-3);
+}
+
+/*
+ * Arco 默认给节点标题加了背景色，会与上面的整行高亮叠成两层。压掉它 ——
+ * 高亮由行背景承担。
+ */
+.tree :global(.arco-tree-node-title),
+.tree :global(.arco-tree-node:hover .arco-tree-node-title),
+.tree :global(.arco-tree-node-selected .arco-tree-node-title) {
+  background-color: transparent !important;
+}
+
+.tree :global(.arco-tree-node-selected) :global(.arco-tree-node-title) {
+  color: var(--fw-text-primary);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title[data-unavailable='true'],
+.unavailable {
+  color: var(--fw-text-tertiary);
+}
+
+/**
+ * 拖拽悬停的节点高亮。
+ *
+ * 选择器挂在 `[data-drop-target]` 上而不是类名上：CSS Module 会 hash 类名，
+ * data 属性才是构建无关、宿主可覆盖的钩子（与 `data-unavailable` 同一套做法）。
+ */
+.title[data-drop-target='true'],
+.error[data-drop-target='true'] {
+  background: var(--fw-accent-soft);
+  border-radius: var(--fw-radius);
+  box-shadow: 0 0 0 1px var(--fw-accent);
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fw-danger);
+  font-size: var(--fw-font-size);
+}
+
+.errorText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.retry {
+  border: none;
+  background: transparent;
+  color: var(--fw-accent);
+  cursor: pointer;
+  font-size: var(--fw-font-size);
+}

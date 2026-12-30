@@ -72,6 +72,7 @@ import { IconApps } from '@icon-park/react';
 | `right`               | `Right`                 | 笔记「笔记分组」区折叠时的箭头                                                                                                    |
 | `robot`               | `Robot`                 |                                                                                                                                   |
 | `search`              | `Search`                | 笔记列表面板的搜索框                                                                                                              |
+| `setting`             | `Setting`               | 录音页录音按钮旁的「录音设置」齿轮                                                                                                |
 | `star`                | `Star`                  | 笔记的「收藏」标记                                                                                                                |
 | `tips`                | `Tips`                  |                                                                                                                                   |
 | `upload`              | `Upload`                | 录音空态的「导入已有音频」入口                                                                                                    |
@@ -101,6 +102,7 @@ import { IconApps } from '@icon-park/react';
 | `assistant-brand`     | `AssistantBrandIcon`    | 定制图标（`svg/assistant-brand.svg`）：「BadouWork管家」品牌标识，问知识库回答区的头像；填充型图标，颜色写死（品牌蓝 + 渐变星芒） |
 | `text-replace`        | `TextReplaceIcon`       | 定制图标（`svg/text-replace.svg`）：「AI 帮写」结果区的「替换选中内容」；描边型图标                                               |
 | `insert-below`        | `InsertBelowIcon`       | 定制图标（`svg/insert-below.svg`）：「AI 帮写」结果区的「插入下方」；描边型图标                                                   |
+| `triangle-down`       | `TriangleDownIcon`      | 定制图标（`svg/triangle-down.svg`）：笔记「目录」条目的折叠箭头（展开朝下、折叠靠旋转朝右）；填充型图标，`fill` 为 `currentColor` |
 
 ## 如何新增一个图标
 

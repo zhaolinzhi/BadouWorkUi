@@ -18,20 +18,20 @@ const swrMutateMock = vi.fn();
  * final user-message content, which is the only place the hidden hint can
  * survive the trip to the LLM.
  */
-const readLastSessionInput = (): string | undefined => {
-  // `useGuidSend` writes both a `aionrs_initial_message_<id>` and an
-  // `acp_initial_message_<id>` key depending on the backend; pick whichever
-  // is present.
-  const keys = Object.keys(sessionStorage);
-  const key = keys.find((k) => k.startsWith('aionrs_initial_message_') || k.startsWith('acp_initial_message_'));
+const readLastSessionMessage = (): Record<string, unknown> | undefined => {
+  const key = Object.keys(sessionStorage).find(
+    (k) => k.startsWith('aionrs_initial_message_') || k.startsWith('acp_initial_message_')
+  );
   if (!key) return undefined;
   try {
     const raw = sessionStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as { input?: string }).input : undefined;
+    return raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
   }
 };
+
+const readLastSessionInput = (): string | undefined => readLastSessionMessage()?.input as string | undefined;
 
 vi.mock('@/common', () => ({
   ipcBridge: {
@@ -529,5 +529,34 @@ describe('useGuidSend', () => {
     expect(sentInput).toBe('hello world without a KB');
     expect(sentInput).not.toContain('knowledge-server');
     expect(sentInput).not.toContain('chatWithStream');
+  });
+
+  it('forwards a user-installed skill invoked via /name as inject_skills', async () => {
+    const deps = createDeps();
+    deps.input = '/browser-skill open example.com';
+    deps.injectableSkillNames = ['browser-skill'];
+
+    const { result } = renderHook(() => useGuidSend(deps as never));
+    await act(async () => {
+      await result.current.handleSend();
+    });
+
+    const message = readLastSessionMessage();
+    expect(message?.inject_skills).toEqual(['browser-skill']);
+    // The `/name` token stays part of the user's message text.
+    expect(message?.input).toBe('/browser-skill open example.com');
+  });
+
+  it('never forwards a /token that is not an injectable skill', async () => {
+    const deps = createDeps();
+    deps.input = '/compact and check /usr/local/bin';
+    deps.injectableSkillNames = ['browser-skill'];
+
+    const { result } = renderHook(() => useGuidSend(deps as never));
+    await act(async () => {
+      await result.current.handleSend();
+    });
+
+    expect(readLastSessionMessage()?.inject_skills).toBeUndefined();
   });
 });

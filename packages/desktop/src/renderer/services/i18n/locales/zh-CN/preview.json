@@ -132,7 +132,14 @@
     "printedToConsole": "已在控制台打印元素信息",
     "inspectElement": "审核元素",
     "inspectElementEnable": "开启审核元素",
-    "inspectElementDisable": "关闭审核元素"
+    "inspectElementDisable": "关闭审核元素",
+    "deviceAuto": "自动",
+    "deviceMobile": "手机",
+    "deviceTablet": "平板",
+    "deviceDesktop": "桌面",
+    "deviceLabel": "预览宽度",
+    "fullscreen": "全屏",
+    "exitFullscreen": "退出全屏"
   },
   "ppt": {
     "loading": "正在启动 PPT 预览...",

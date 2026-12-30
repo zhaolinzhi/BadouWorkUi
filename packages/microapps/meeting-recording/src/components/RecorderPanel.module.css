@@ -48,6 +48,25 @@
   border-color: var(--rec-brand) !important;
 }
 
+/* 设置齿轮:与录音按钮同高同圆角的次级按钮(描边,不抢主按钮的视觉重量) */
+.settingsButton {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 36px !important;
+  height: 36px !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--rec-brand-border) !important;
+  background: transparent !important;
+  color: var(--rec-brand) !important;
+}
+
+.settingsButton:hover {
+  border-color: var(--rec-brand) !important;
+  background: var(--rec-brand-soft) !important;
+}
+
 .timer {
   font-size: 14px;
   font-weight: 500;

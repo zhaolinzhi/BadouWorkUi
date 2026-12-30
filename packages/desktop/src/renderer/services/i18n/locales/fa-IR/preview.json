@@ -132,7 +132,14 @@
     "printedToConsole": "اطلاعات عنصر در کنسول ثبت شد",
     "inspectElement": "بازرسی عنصر",
     "inspectElementEnable": "فعال‌سازی بازرس عنصر",
-    "inspectElementDisable": "غیرفعال‌سازی بازرس عنصر"
+    "inspectElementDisable": "غیرفعال‌سازی بازرس عنصر",
+    "deviceAuto": "خودکار",
+    "deviceMobile": "موبایل",
+    "deviceTablet": "تبلت",
+    "deviceDesktop": "دسکتاپ",
+    "deviceLabel": "عرض پیش‌نمایش",
+    "fullscreen": "تمام‌صفحه",
+    "exitFullscreen": "خروج از تمام‌صفحه"
   },
   "ppt": {
     "loading": "در حال شروع پیش‌نمایش PPT...",

@@ -528,7 +528,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "در حال پردازش {{running}} / {{total}}",
+      "summary": "تکمیل شده {{completed}} / {{total}} ({{running}} در حال اجرا)",
+      "summaryDone": "تکمیل شده {{completed}} / {{total}}",
       "title": "تجزیه وظایف",
       "progress": "پیشرفت {{completed}} / {{total}} · {{percent}}%"
     },
@@ -536,7 +537,8 @@
       "pending": "در انتظار",
       "in_progress": "در حال انجام",
       "completed": "تکمیل‌شده",
-      "deleted": "لغو‌شده"
+      "deleted": "لغو‌شده",
+      "failed": "ناموفق"
     },
     "active": {
       "summary": "{{count}} فعال",
@@ -645,7 +647,10 @@
     "removeFailed": "Couldn't remove the folder",
     "contextMenu": {
       "rename": "تغییر نام",
-      "addToChat": "افزودن به گفتگو"
+      "addToChat": "افزودن به گفتگو",
+      "copyRelativePath": "کپی کردن مسیر نسبی",
+      "copyAbsolutePath": "کپی کردن مسیر مطلق",
+      "addToNote": "افزودن به یادداشت"
     },
     "namePlaceholder": "نام",
     "deleteConfirm": "«{{name}}» حذف شود؟ این عمل قابل بازگردانی نیست.",
@@ -664,6 +669,10 @@
       "searching": "در حال جستجو…",
       "empty": "هیچ فایلی مطابقت ندارد",
       "limitReached": "نمایش {{count}} مورد اول — جستجو را محدود کنید"
-    }
+    },
+    "pathCopied": "مسیر کپی شد",
+    "copyFailed": "کپی مسیر ناموفق بود",
+    "addToNoteComingSoon": "قابلیت «افزودن به یادداشت» به‌زودی ارائه می‌شود.",
+    "addToNoteFailed": "افزودن به یادداشت ناموفق بود"
   }
 }

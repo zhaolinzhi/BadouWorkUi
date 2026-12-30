@@ -5,9 +5,11 @@
  */
 
 import { ipcBridge } from '@/common';
+import { extractInvocableSkillNames } from '@/common/chat/slash/invocableSkills';
 import { uuid } from '@/common/utils/utils';
 import { type ChatFileRef, chatFileRefPath } from '@/common/types/chatFile';
 import { resolveAskUserServerToAttach } from '@/common/chat/askUserTool';
+import { resolveNotesServerToAttach } from '@/common/chat/notesMcp';
 import { getCleanFileNames } from '@/renderer/services/FileService';
 import type { IMcpServer, TProviderWithModel } from '@/common/config/storage';
 import { toSessionMcpServer } from '@/renderer/hooks/mcp/catalog';
@@ -36,6 +38,10 @@ export type GuidSendDeps = {
   setLoading: React.Dispatch<React.SetStateAction<boolean>>;
   loading: boolean;
 
+  // Whether the conversation that is about to be created gets the
+  // `subagent_*` tools (the guid page's subagent switch).
+  subagentEnabled: boolean;
+
   // Assistant state
   selectedAssistantId: string | null;
   selectedAssistantBackend: string;
@@ -47,6 +53,12 @@ export type GuidSendDeps = {
 
   guidDisabledBuiltinSkills: string[] | undefined;
   guidEnabledSkills: string[] | undefined;
+  /**
+   * User-installed skills this conversation does not carry. A `/name` token in
+   * the first message that names one of them is forwarded as `inject_skills`
+   * so the backend injects its instructions into that turn.
+   */
+  injectableSkillNames?: readonly string[];
   assistantDefaultSkillIds?: string[];
   assistantDefaultDisabledBuiltinSkillIds?: string[];
   availableMcpServers: IMcpServer[];
@@ -93,6 +105,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     setDir,
     setLoading,
     loading,
+    subagentEnabled,
     selectedAssistantId,
     selectedAssistantBackend,
     selectedMode,
@@ -102,6 +115,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     current_model,
     guidDisabledBuiltinSkills,
     guidEnabledSkills,
+    injectableSkillNames,
     assistantDefaultSkillIds,
     assistantDefaultDisabledBuiltinSkillIds,
     availableMcpServers,
@@ -130,6 +144,28 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     [personalItems, sharedItems]
   );
 
+  /**
+   * Give a freshly created conversation the `subagent_*` tools.
+   *
+   * The guid page's switch is a "next conversation" choice: the capability is
+   * per conversation and the conversation does not exist yet at that point.
+   * Enabling it right after creation (and before the first message is sent)
+   * means the first turn can already delegate work to subagents.
+   */
+  const enableSubagentForConversation = useCallback(
+    async (conversationId: string) => {
+      if (!subagentEnabled) return;
+      try {
+        await ipcBridge.subagent.enable.invoke({ id: conversationId });
+      } catch (error) {
+        // The capability is an opt-in extra: a failure must never block the
+        // send. The conversation still works, just without the subagent tools.
+        console.warn('Failed to enable subagent for the new conversation:', error);
+      }
+    },
+    [subagentEnabled]
+  );
+
   const handleSend = useCallback(async () => {
     if (!selectedAssistantId) {
       return;
@@ -141,6 +177,11 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     // sends only attachments (no text), prepend file refs so the model
     // sees what is being attached.
     const baseText = input.trim() ? input : getCleanFileNames(files.map(chatFileRefPath)).join(' ');
+    // A `/skill-name` token naming a skill this conversation does not carry
+    // travels with the first message so the backend injects its instructions
+    // into that turn. Only names of user-installed skills are matched, so an
+    // agent command (`/compact`) or a path fragment never reads as a skill.
+    const injectSkills = extractInvocableSkillNames(baseText, injectableSkillNames ?? []);
 
     const isCustomWorkspace = !!dir;
     const finalWorkspace = dir || '';
@@ -250,6 +291,31 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
       }
     }
 
+    /**
+     * Force-attach the built-in notes server.
+     *
+     * Same reasoning as the ask-user server: a builtin row never reaches the
+     * agent through the repo-backed resolver, so the only way in is the inline
+     * session snapshot built here. The user's own notes are a first-class
+     * capability — an agent that cannot read them is working blind when the
+     * user says "the note I wrote about X".
+     */
+    const notesServer = resolveNotesServerToAttach(
+      availableMcpServers,
+      selectedSessionMcpServersToSend.map((server) => server.id)
+    );
+    if (notesServer) {
+      const notesSessionServer = toSessionMcpServer(notesServer);
+      selectedSessionMcpServersToSend.push(notesSessionServer);
+      if (!selectedBuiltinSessionMcpServersToSend.some((server) => server.id === notesServer.id)) {
+        selectedBuiltinSessionMcpServersToSend.push(notesSessionServer);
+      }
+      // The id also travels in `mcp_ids` so the backend's snapshot records it.
+      if (!assistantOverrideMcpIds.includes(notesServer.id)) {
+        assistantOverrideMcpIds.push(notesServer.id);
+      }
+    }
+
     // `current_model` is the aionrs provider selection and means nothing to a
     // CLI agent, which owns its own model list. Used as a blanket fallback it
     // leaked into the FIRST turn of every CLI conversation: before the agent's
@@ -306,6 +372,12 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
           return;
         }
 
+        // The guid page's subagent switch decides whether the conversation we
+        // are about to open gets the `subagent_*` tools. Enabling it here
+        // (before the first message is sent) means the very first turn can
+        // already delegate work.
+        await enableSubagentForConversation(conversation.id);
+
         if (isCustomWorkspace) {
           updateWorkspaceTime(finalWorkspace);
         }
@@ -322,6 +394,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
         const initialMessage = {
           input: finalInput,
           files: files.length > 0 ? files : undefined,
+          ...(injectSkills.length > 0 ? { inject_skills: injectSkills } : {}),
         };
         sessionStorage.setItem(`aionrs_initial_message_${conversation.id}`, JSON.stringify(initialMessage));
 
@@ -357,6 +430,8 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
         return;
       }
 
+      await enableSubagentForConversation(conversation.id);
+
       if (isCustomWorkspace) {
         updateWorkspaceTime(finalWorkspace);
       }
@@ -373,6 +448,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
       const initialMessage = {
         input: finalInput,
         files: files.length > 0 ? files : undefined,
+        ...(injectSkills.length > 0 ? { inject_skills: injectSkills } : {}),
       };
       sessionStorage.setItem(`acp_initial_message_${conversation.id}`, JSON.stringify(initialMessage));
 
@@ -394,6 +470,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     current_model,
     guidDisabledBuiltinSkills,
     guidEnabledSkills,
+    injectableSkillNames,
     assistantDefaultSkillIds,
     assistantDefaultDisabledBuiltinSkillIds,
     availableMcpServers,
@@ -403,6 +480,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     navigate,
     t,
     localeKey,
+    enableSubagentForConversation,
   ]);
 
   const sendMessageHandler = useCallback(() => {

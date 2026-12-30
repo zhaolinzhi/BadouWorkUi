@@ -48,6 +48,27 @@ export type BackendStartupFailureReason =
   | 'backend_startup_port_report_timeout'
   | 'backend_startup_failed';
 
+/**
+ * The backend's startup phase, as the renderer sees it.
+ *
+ * The window is created while the backend is still starting, so the renderer
+ * needs to distinguish three states that the old "failure info or null"
+ * contract conflated:
+ *
+ * - `starting` — the backend has not reported ready yet. The renderer must
+ *   not fire requests yet (nothing is listening) and shows the boot skeleton.
+ * - `ready` — the backend is serving; the App can render.
+ * - `failed` — the backend will not come up. `failure` carries the reason.
+ *
+ * `backend_startup_pending_slow` stays inside `failed` but is treated as a
+ * benign "still starting" state: the process is alive and may yet come up, so
+ * it must not be surfaced as a broken installation.
+ */
+export type BackendStartupPhaseState =
+  | { phase: 'starting' }
+  | { phase: 'ready' }
+  | { phase: 'failed'; failure: BackendStartupFailureInfo };
+
 export type BackendIncompleteInstallationKind = 'missing_backend_binary' | 'missing_directory_resources';
 export type BackendLocalDataIssueKind = 'agent_metadata_invalid_utf8' | 'assistant_storage_bootstrap_failed';
 export type BackendStartupDirectoryIssueKind = 'missing_or_unavailable_directory' | 'permission_denied';
@@ -82,8 +103,14 @@ declare global {
     __backendStartupFailed?: boolean;
     __backendStartupFailure?: BackendStartupFailureInfo | null;
     __backendStartupBridge?: {
+      /** The backend's current startup phase. The only authoritative readiness signal. */
+      getPhase: () => BackendStartupPhaseState;
+      subscribe: (callback: (state: BackendStartupPhaseState) => void) => () => void;
+      /**
+       * The raw failure info, kept for the diagnostics surfaces that need the
+       * full record. `null` when nothing has failed.
+       */
       getState: () => BackendStartupFailureInfo | null;
-      subscribe: (callback: (state: BackendStartupFailureInfo | null) => void) => () => void;
     };
     __installationIntegrityReportCount?: number;
     __lastInstallationIntegrityReportMessage?: string;

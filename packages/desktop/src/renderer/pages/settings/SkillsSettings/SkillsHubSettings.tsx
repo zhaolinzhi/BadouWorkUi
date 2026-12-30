@@ -6,7 +6,7 @@ import { Delete, Help, Lightning, Puzzle } from '@icon-park/react';
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import useSWR from 'swr';
+import useSWR, { mutate as swrMutate } from 'swr';
 import SkillUsedByStack, { getAssistantsUsingSkill } from './SkillUsedByStack';
 import SettingsPageWrapper from '../components/SettingsPageWrapper';
 import SettingsPageHeader from '../components/SettingsPageHeader';
@@ -274,6 +274,9 @@ const SkillsHubSettings: React.FC<SkillsHubSettingsProps> = ({ withWrapper = tru
       } else if (notice.type !== 'success') {
         void fetchData();
       }
+      // The chat box reads the shared skills index to list invokable skills —
+      // refresh it so a freshly imported skill shows up in the `/` menu.
+      void swrMutate('skills-index');
     } catch (error) {
       console.error('Failed to import skill:', error);
       Message.error(getSkillImportErrorMessage(error, t));
@@ -285,6 +288,7 @@ const SkillsHubSettings: React.FC<SkillsHubSettingsProps> = ({ withWrapper = tru
       await ipcBridge.fs.deleteSkill.invoke({ skill_name: skillName });
       Message.success(t('settings.skillsHub.deleteSuccess', { defaultValue: 'Skill deleted' }));
       void fetchData();
+      void swrMutate('skills-index');
     } catch (error) {
       console.error('Failed to delete skill:', error);
       Message.error(t('settings.skillsHub.deleteError', { defaultValue: 'Error deleting skill' }));
@@ -358,6 +362,7 @@ const SkillsHubSettings: React.FC<SkillsHubSettingsProps> = ({ withWrapper = tru
         }
         exitBatchMode();
         void fetchData();
+        void swrMutate('skills-index');
       },
     });
   }, [selectedSkillNames, exitBatchMode, fetchData, t]);

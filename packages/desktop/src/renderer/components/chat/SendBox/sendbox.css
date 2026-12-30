@@ -134,6 +134,21 @@
   color: var(--text-primary) !important;
 }
 
+/* Subagent switch pill: primary blue while the capability is on
+ * (distinct from the neutral gray off state). */
+.sendbox-tools .sendbox-model-btn.subagent-toggle-pill--on,
+.sendbox-tools .sendbox-model-btn.subagent-toggle-pill--on:hover,
+.sendbox-tools .sendbox-model-btn.subagent-toggle-pill--on:active,
+.sendbox-tools .sendbox-model-btn.subagent-toggle-pill--on:focus,
+.sendbox-tools .sendbox-model-btn.subagent-toggle-pill--on:focus-visible,
+.sendbox-actions .sendbox-model-btn.subagent-toggle-pill--on,
+.sendbox-actions .sendbox-model-btn.subagent-toggle-pill--on:hover,
+.sendbox-actions .sendbox-model-btn.subagent-toggle-pill--on:active,
+.sendbox-actions .sendbox-model-btn.subagent-toggle-pill--on:focus,
+.sendbox-actions .sendbox-model-btn.subagent-toggle-pill--on:focus-visible {
+  color: var(--primary, #165dff) !important;
+}
+
 .speech-input-control {
   display: inline-flex;
   align-items: center;

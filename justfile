@@ -322,8 +322,11 @@ fmt-check:
     bun run format:check
 
 # Type check
+# 根 tsconfig 的 include 不含 packages/file-workspace（根用 jsx:"react" classic，
+# 与本包的 "react-jsx" 冲突），所以本包单独跑聚合 typecheck。
 typecheck:
     bunx tsc --noEmit
+    bun run typecheck:file-workspace
 
 # Run i18n type generation and validation
 i18n-check:

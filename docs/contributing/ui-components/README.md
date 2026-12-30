@@ -12,17 +12,17 @@
 
 一件一页，直接查 Props：
 
-| 组件                               | 解决什么问题                                          | 状态                                   |
-| ---------------------------------- | ----------------------------------------------------- | -------------------------------------- |
-| [AppIcon](app-icon.md)             | 主应用与微应用的图标尺寸、描边宽度、颜色不一致        | 可用 · 三应用已接入                    |
-| [EmptyState](empty-state.md)       | 三个微应用各写一份的空状态，结构与间距各不相同        | 可用 · 三应用已接入                    |
-| [AsyncBoundary](async-boundary.md) | 三个微应用各写一遍的 loading / error / empty 三态渲染 | 可用 · 三应用已接入                    |
-| [ConfirmModal](confirm-modal.md)   | notes / KB 各写一份的删除确认弹窗包装                 | 可用 · 两处已接入                      |
-| [IconButton](icon-button.md)       | 图标按钮的尺寸、圆角、禁用态各写各的                  | 可用 · notes/KB/MR 已接入              |
-| [MoreMenu](more-menu.md)           | notes 两处 + KB 一处各写一份的「⋮」下拉菜单           | 可用 · 三处已接入                      |
-| [AppHeader](app-header.md)         | notes 工具条与各页顶部条结构各不相同                  | 可用 · notes/KB 已接入                 |
+| 组件                               | 解决什么问题                                          | 状态                                         |
+| ---------------------------------- | ----------------------------------------------------- | -------------------------------------------- |
+| [AppIcon](app-icon.md)             | 主应用与微应用的图标尺寸、描边宽度、颜色不一致        | 可用 · 三应用已接入                          |
+| [EmptyState](empty-state.md)       | 三个微应用各写一份的空状态，结构与间距各不相同        | 可用 · 三应用已接入                          |
+| [AsyncBoundary](async-boundary.md) | 三个微应用各写一遍的 loading / error / empty 三态渲染 | 可用 · 三应用已接入                          |
+| [ConfirmModal](confirm-modal.md)   | notes / KB 各写一份的删除确认弹窗包装                 | 可用 · 两处已接入                            |
+| [IconButton](icon-button.md)       | 图标按钮的尺寸、圆角、禁用态各写各的                  | 可用 · notes/KB/MR 已接入                    |
+| [MoreMenu](more-menu.md)           | notes 两处 + KB 一处各写一份的「⋮」下拉菜单           | 可用 · 三处已接入                            |
+| [AppHeader](app-header.md)         | notes 工具条与各页顶部条结构各不相同                  | 可用 · notes/KB 已接入                       |
 | [AI 交互层](ai-chat.md)            | 取回复的契约 + 打字机 / 贴底滚动 / 思考面板           | 可用 · KB/notes 已接入（desktop 滚动已接入） |
-| [cx](cx.md)                        | 拼接 className                                        | 可用                                   |
+| [cx](cx.md)                        | 拼接 className                                        | 可用                                         |
 
 要**新增图标**（在现有图标之外加一个）走的是另一条流程：icon-park 里有的走 [路径 A](app-icon.md#路径-aicon-park-里就有)，
 需要单独定制的走 [路径 B：定制图标](app-icon.md#路径-b定制图标icon-park-里没有) —— 把设计给的 SVG 丢进

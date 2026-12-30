@@ -69,6 +69,14 @@ export const useAcpInitialMessage = ({
               .map((f: unknown) => (typeof f === 'string' ? uploadFileRef(f) : f))
               .filter(isChatFileRef)
           : [];
+        // The guide page resolves which `/skill-name` tokens name a skill the
+        // new conversation does not carry; the backend injects those skills
+        // into this turn.
+        const injectSkills: string[] = Array.isArray(initialMessage.inject_skills)
+          ? initialMessage.inject_skills.filter(
+              (name: unknown): name is string => typeof name === 'string' && name.length > 0
+            )
+          : [];
 
         markSendStarted?.();
         setAiProcessing(true);
@@ -78,6 +86,7 @@ export const useAcpInitialMessage = ({
           input,
           conversation_id: conversation_id,
           files,
+          ...(injectSkills.length > 0 ? { inject_skills: injectSkills } : {}),
         });
         markSendAccepted?.(result.turn_id, result.runtime, result.msg_id);
 

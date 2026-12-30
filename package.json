@@ -1,6 +1,6 @@
 {
   "name": "BaDouWork",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Transform your command-line AI agent into a modern, efficient AI Chat interface.",
   "keywords": [],
   "license": "Apache-2.0",
@@ -53,6 +53,7 @@
     "lint:fix": "oxlint --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
+    "typecheck:file-workspace": "tsc --noEmit -p packages/file-workspace/tsconfig.json && tsc --noEmit -p packages/file-workspace/tsconfig.node.json",
     "i18n:types": "node scripts/generate-i18n-types.js",
     "test": "vitest run",
     "test:watch": "vitest",

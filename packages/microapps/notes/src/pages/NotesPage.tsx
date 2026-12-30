@@ -9,6 +9,7 @@ import { AppIcon, AsyncBoundary, ConfirmModal, EmptyState, cx } from '@aionui/ui
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../AppContext';
+import { subscribeOpenNote, takePendingOpenNote } from '../notesOpenHandoff';
 import { useKnowledgeBaseOptions } from '../hooks/useKnowledgeBaseOptions';
 import { useNotebookList } from '../hooks/useNotebookList';
 import { useNotesEditor } from '../hooks/useNotesEditor';
@@ -18,6 +19,7 @@ import type { NoteItem } from '../api/types';
 import { isStandaloneMockActive, mockUploadDocumentToKnowledgeBase } from '../__qiankun__/standaloneMock';
 import AiWritePanel from '../components/AiWritePanel';
 import NotesListPanel from '../components/NotesListPanel';
+import NoteTocPanel from '../components/NoteTocPanel';
 import StandaloneMockNotice from '../components/StandaloneMockNotice';
 import VditorEditor, { type NoteSelection, type VditorEditorHandle } from '../components/VditorEditor';
 import { resolveNoteMarkdown } from './resolveNoteMarkdown';
@@ -29,6 +31,17 @@ const NotesPage: React.FC = () => {
   const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
   // 「AI 帮写」面板的展开状态 —— 面板是纯展示组件，状态留在页面这一层。
   const [aiWriteOpen, setAiWriteOpen] = useState(false);
+  // 「目录」面板的展开状态 —— 与「AI 帮写」一样是页面级状态，组件只管渲染。
+  const [tocOpen, setTocOpen] = useState(false);
+  /*
+   * 「目录」的开关回调 —— **稳定引用**（`useCallback`）。
+   *
+   * 目录组件里有个 effect 依赖 `onClose`（「标题被删空 → 把展开态收掉」）。
+   * 传内联箭头函数的话那个 effect 每次渲染都重跑；`useCallback` 之后它只在
+   * 真正需要的时候跑。
+   */
+  const openToc = useCallback(() => setTocOpen(true), []);
+  const closeToc = useCallback(() => setTocOpen(false), []);
   // 编辑器句柄 —— 「AI 帮写」的结果回填（替换选中 / 插入下方）要调它。
   const editorRef = useRef<VditorEditorHandle | null>(null);
   // 编辑器当前选区 —— 面板据此显示「引用选区」chip。
@@ -64,6 +77,9 @@ const NotesPage: React.FC = () => {
   const message = messageApi as Required<typeof messageApi>;
 
   const list = useNotebookList();
+  // shell 右键「添加到笔记」后要打开的笔记 id（挂载时从 localStorage 兜底投递里
+  // 取一次；已挂载时走跨应用事件）。列表加载完成后命中就选中打开，然后清掉。
+  const [pendingOpenNoteId, setPendingOpenNoteId] = useState<string | null>(() => takePendingOpenNote());
   // 「添加到知识库」下拉里的知识库列表:页面级状态,菜单只负责渲染。
   const knowledgeBases = useKnowledgeBaseOptions();
   const editor = useNotesEditor({
@@ -74,16 +90,33 @@ const NotesPage: React.FC = () => {
   });
   const { activeNote } = editor;
 
+  // shell 侧「打开某篇笔记」的事件通道（已挂载时立刻生效）。
+  useEffect(() => subscribeOpenNote(ctx, setPendingOpenNoteId), [ctx]);
+
+  // 列表就绪后：目标笔记存在就选中并打开；不存在（新建后被删 / 列表不同步）
+  // 也清掉待办，避免下次挂载再重试同一篇。
+  useEffect(() => {
+    if (!pendingOpenNoteId || list.loading) return;
+    if (list.notes.some((note) => note.id === pendingOpenNoteId)) {
+      editor.selectNote(pendingOpenNoteId);
+    }
+    setPendingOpenNoteId(null);
+  }, [pendingOpenNoteId, list.loading, list.notes, editor]);
+
   /*
-   * 切笔记 —— 两件事要跟着重置:
+   * 切笔记 —— 三件事要跟着重置:
    * 1. 旧笔记的选区快照不能残留在新笔记上;
-   * 2. **「AI 帮写」面板收起** —— 每条笔记一条会话,面板开着切到别的笔记会
-   *    换掉里面正在进行的会话,用户容易以为刚才那段对话丢了。
+   * 2. **「AI 帮写」面板收起** —— 面板是纯展示组件，状态留在页面这一层。
+   *    开着切到别的笔记会换掉里面正在进行的会话,用户容易以为刚才那段对话丢了。
    *    想在新笔记里继续用,重新点开即可。
+   * 3. **「目录」面板收起** —— 目录是这一篇笔记的浏览状态。
    */
   useEffect(() => {
     setNoteSelection(null);
     setAiWriteOpen(false);
+    // 目录的展开态也跟着重置 —— 它是**这一篇笔记**的浏览状态，
+    // 切到别的笔记还开着会让用户以为目录没跟上。
+    setTocOpen(false);
   }, [activeNote?.id]);
 
   /**
@@ -106,6 +139,24 @@ const NotesPage: React.FC = () => {
       console.error('[NotesPage] create note failed', error);
     }
   }, [editor, list, t]);
+
+  /**
+   * 模型改过当前笔记 —— 重新拉一遍。
+   *
+   * 模型是用内置笔记 MCP 改的**后端**那一份；编辑器里显示的还是打开这篇
+   * 笔记时拉下来的那一份。不刷新的话用户会看到「模型说改好了，正文却没动」，
+   * 更糟的是用户接着编辑保存，会把模型的修改整个盖掉。
+   *
+   * 刷新后 `activeNote.content` 变了，编辑器自己会 setValue（见 VditorEditor
+   * 里那个跟着 `value` prop 走的 effect）—— 这里不用碰编辑器。
+   */
+  const handleNoteWrite = useCallback(() => {
+    const id = editor.activeNoteId;
+    if (!id) return;
+    void list.refreshNote(id).catch((error: unknown) => {
+      console.error('[NotesPage] refresh note after AI write failed:', error);
+    });
+  }, [editor.activeNoteId, list]);
 
   const requestDeleteNote = useCallback(
     (id: string) => {
@@ -253,6 +304,26 @@ const NotesPage: React.FC = () => {
             onRequestKnowledgeBases={knowledgeBases.ensureLoaded}
             onAddToKnowledgeBase={handleAddToKnowledgeBase}
           />
+          {/*
+           * 「目录」面板（**展开态**）—— 仍是夹在笔记列表与编辑区之间的 flex 兄弟，
+           * 展开时把正文往右推（不盖住正文）。
+           *
+           * 收起态的**窄条**不在这儿渲染 —— 它要绝对定位悬浮在编辑区左上角，
+           * 所以由下面 `.editorContainer` 内部那个实例负责（见下）。同一个组件
+           * 渲染两次不会串：展开态下这个实例渲染面板、那个实例返回 null，反之亦然。
+           *
+           * `getRoot` 给编辑器句柄 —— 目录观察挂在编辑区根节点上；句柄还没
+           * 就绪时返回 null，hook 会轮询等（见 useNoteOutline）。
+           */}
+          {tocOpen && (
+            <NoteTocPanel
+              key={`panel-${activeNote?.id ?? 'none'}`}
+              open={tocOpen}
+              onOpen={openToc}
+              onClose={closeToc}
+              getRoot={() => editorRef.current?.getRoot() ?? null}
+            />
+          )}
           <div className='flex min-w-0 flex-1 flex-col'>
             <div className={cx(styles.editorContainer, aiWriteOpen && styles.editorContainerPanelOpen)}>
               {activeNote ? (
@@ -275,6 +346,26 @@ const NotesPage: React.FC = () => {
                   description={t('settings.notesNoSelectionHint', {
                     defaultValue: 'Choose a note from the sidebar, or create a new one.',
                   })}
+                />
+              )}
+              {/*
+               * 「目录」**窄条**（收起态）—— 绝对定位悬浮在编辑区**左上角**，
+               * 压在正文之上、不占宽度。放在 `.editorContainer` 内部是为了拿它
+               * 当包含块（与「AI 帮写」按钮同一套）。
+               *
+               * 窄条落在**工具栏下方**（`top` 跳过了工具栏那一行），所以既不压
+               * 工具栏、也不压撤销 / 重做 —— 工具栏左内边距不需要给它让位。
+               *
+               * 只在**有选中笔记**时渲染 —— 没正文时也没目录可看
+               * （无标题时组件自己也会返回 null）。
+               */}
+              {!tocOpen && activeNote && (
+                <NoteTocPanel
+                  key={`rail-${activeNote.id}`}
+                  open={false}
+                  onOpen={openToc}
+                  onClose={closeToc}
+                  getRoot={() => editorRef.current?.getRoot() ?? null}
                 />
               )}
               {/*
@@ -302,11 +393,13 @@ const NotesPage: React.FC = () => {
             <AiWritePanel
               key={activeNote?.id}
               noteId={activeNote?.id ?? ''}
+              noteTitle={activeNote?.title}
               locale={ctx.locale}
               onClose={() => setAiWriteOpen(false)}
               editorRef={editorRef}
               selection={noteSelection}
               onQuoteConsumed={() => setNoteSelection(null)}
+              onNoteWrite={handleNoteWrite}
             />
           )}
           <ConfirmModal

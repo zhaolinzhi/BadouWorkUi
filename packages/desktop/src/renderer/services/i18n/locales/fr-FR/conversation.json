@@ -528,7 +528,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "En cours {{running}} / {{total}}",
+      "summary": "Terminé {{completed}} / {{total}} ({{running}} en cours)",
+      "summaryDone": "Terminé {{completed}} / {{total}}",
       "title": "Découpage des tâches",
       "progress": "Progression {{completed}} / {{total}} · {{percent}}%"
     },
@@ -536,7 +537,8 @@
       "pending": "En attente",
       "in_progress": "En cours",
       "completed": "Terminé",
-      "deleted": "Annulé"
+      "deleted": "Annulé",
+      "failed": "Échoué"
     },
     "active": {
       "summary": "{{count}} actif(s)",
@@ -644,7 +646,10 @@
     "removeFailed": "Couldn't remove the folder",
     "contextMenu": {
       "rename": "Renommer",
-      "addToChat": "Ajouter au chat"
+      "addToChat": "Ajouter au chat",
+      "copyRelativePath": "Copier le chemin relatif",
+      "copyAbsolutePath": "Copier le chemin absolu",
+      "addToNote": "Ajouter à la note"
     },
     "namePlaceholder": "Nom",
     "deleteConfirm": "Supprimer « {{name}} » ? Cette action est irréversible.",
@@ -663,6 +668,10 @@
       "searching": "Recherche…",
       "empty": "Aucun fichier correspondant",
       "limitReached": "Affichage des {{count}} premiers — affinez la recherche"
-    }
+    },
+    "pathCopied": "Chemin copié",
+    "copyFailed": "Échec de la copie du chemin",
+    "addToNoteComingSoon": "« Ajouter à la note » arrive bientôt.",
+    "addToNoteFailed": "Échec de l'ajout à la note"
   }
 }

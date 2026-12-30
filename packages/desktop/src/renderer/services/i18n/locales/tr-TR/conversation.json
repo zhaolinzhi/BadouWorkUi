@@ -513,7 +513,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "İşleniyor {{running}} / {{total}}",
+      "summary": "Tamamlandı {{completed}} / {{total}} ({{running}} devam ediyor)",
+      "summaryDone": "Tamamlandı {{completed}} / {{total}}",
       "title": "Görev dökümü",
       "progress": "İlerleme {{completed}} / {{total}} · {{percent}}%"
     },
@@ -521,7 +522,8 @@
       "pending": "Beklemede",
       "in_progress": "İşleniyor",
       "completed": "Tamamlandı",
-      "deleted": "İptal edildi"
+      "deleted": "İptal edildi",
+      "failed": "Başarısız"
     },
     "active": {
       "summary": "{{count}} etkin",
@@ -647,7 +649,10 @@
     "removeFailed": "Couldn't remove the folder",
     "contextMenu": {
       "rename": "Yeniden adlandır",
-      "addToChat": "Sohbete ekle"
+      "addToChat": "Sohbete ekle",
+      "copyRelativePath": "Göreli yolu kopyala",
+      "copyAbsolutePath": "Mutlak yolu kopyala",
+      "addToNote": "Note ekle"
     },
     "namePlaceholder": "Ad",
     "deleteConfirm": "“{{name}}” silinsin mi? Bu geri alınamaz.",
@@ -666,6 +671,10 @@
       "searching": "Aranıyor…",
       "empty": "Eşleşen dosya yok",
       "limitReached": "İlk {{count}} gösteriliyor — daraltın"
-    }
+    },
+    "pathCopied": "Yol kopyalandı",
+    "copyFailed": "Yol kopyalanamadı",
+    "addToNoteComingSoon": "«Not ekle» özelliği yakında kullanılabilir olacak.",
+    "addToNoteFailed": "Nota eklenemedi"
   }
 }

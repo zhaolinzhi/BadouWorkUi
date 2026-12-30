@@ -110,6 +110,26 @@ describe('useKbConversation', () => {
     expect((params.extra!.selected_session_mcp_servers![0] as { name: string }).name).toBe('knowledge-server');
   });
 
+  it('creates a conversation with session_mode=yolo — 否则检索工具会卡在审批门上', async () => {
+    /*
+     * 默认的会话模式（空）会让**每个工具调用**都进审批门：后端发确认请求，
+     * 等用户点「允许」。而这个面板既不订阅确认事件、也没有确认按钮可点，
+     * 于是 knowledge-server 的检索工具永久挂起 —— 界面上「正在检索…」一直
+     * 转圈。
+     *
+     * `yolo` 让 aionrs 的 `auto_approve` 为真，工具直接放行。
+     */
+    const { result } = renderHook(() =>
+      useKbConversation({ kbId: 'kb-1', assistantId: 'a-1', model: { id: 'p-1', use_model: 'm-1' } })
+    );
+    await act(async () => {
+      await result.current.send('问题');
+    });
+    const create = calls.find((c) => c.method === 'create');
+    const params = create!.params as { extra?: { session_mode?: string } };
+    expect(params.extra?.session_mode).toBe('yolo');
+  });
+
   it('names the conversation after the first question — 会话列表里不显示知识库 id', async () => {
     const { result } = renderHook(() =>
       useKbConversation({ kbId: 'kb-1', assistantId: 'a-1', model: { id: 'p-1', use_model: 'm-1' } })

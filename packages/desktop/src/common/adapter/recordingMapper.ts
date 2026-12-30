@@ -29,6 +29,12 @@ export interface ApiMeetingRecording {
   chunks: ApiRecordingChunk[];
   created_at: number;
   updated_at: number;
+  /** 成品文本：分片合并原文（未整理/整理失败时）或整理稿（`done` 时）。 */
+  polished_text?: string | null;
+  /** `pending` | `transcribed` | `running` | `done` | `failed`。 */
+  polish_status?: string;
+  /** 失败原因；仅 `failed` 时有值。 */
+  polish_error?: string | null;
 }
 
 export interface ApiCreateRecordingResponse {
@@ -46,6 +52,17 @@ export interface RecordingChunk {
   error?: string;
 }
 
+/**
+ * 成品文本的产出状态。
+ *
+ * - `pending`：转写未完成，还没有文本产出
+ * - `transcribed`：分片合并原文已就绪，尚未整理
+ * - `running`：LLM 整理进行中
+ * - `done`：整理完成，`polishedText` 是整理稿
+ * - `failed`：有分片转写失败或整理失败，`polishedText` 保留合并原文
+ */
+export type RecordingPolishStatus = 'pending' | 'transcribed' | 'running' | 'done' | 'failed';
+
 export interface MeetingRecording {
   id: string;
   name: string;
@@ -54,6 +71,12 @@ export interface MeetingRecording {
   chunks: RecordingChunk[];
   createdAt: number;
   updatedAt: number;
+  /** 成品文本：分片合并原文（未整理/整理失败时）或整理稿（`done` 时）。 */
+  polishedText?: string;
+  /** 成品文本的产出状态；缺省视为 `pending`。 */
+  polishStatus?: RecordingPolishStatus;
+  /** 失败原因；仅 `failed` 时有值。 */
+  polishError?: string;
 }
 
 export function fromApiRecordingChunk(api: ApiRecordingChunk): RecordingChunk {
@@ -75,6 +98,9 @@ export function fromApiRecording(api: ApiMeetingRecording): MeetingRecording {
     chunks: (api.chunks ?? []).map(fromApiRecordingChunk),
     createdAt: api.created_at,
     updatedAt: api.updated_at,
+    polishedText: api.polished_text ?? '',
+    polishStatus: (api.polish_status ?? 'pending') as RecordingPolishStatus,
+    polishError: api.polish_error ?? undefined,
   };
 }
 

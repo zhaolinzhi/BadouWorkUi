@@ -31,6 +31,23 @@ declare global {
 let currentBackendPort = 0;
 
 /**
+ * Whether this context was created by the Electron preload.
+ *
+ * The preload always injects `__backendPort`, so the property's *presence* —
+ * not its value — is what distinguishes a desktop renderer from a genuine
+ * WebUI browser session. A desktop renderer that booted before the backend
+ * reported its port carries `__backendPort === 0`, which is falsy and would
+ * otherwise be read as "no preload, therefore a browser" and route every
+ * request same-origin.
+ *
+ * A real browser session has no preload at all, so the property is absent.
+ */
+function hasDesktopPreload(): boolean {
+  if (typeof window === 'undefined') return false;
+  return '__backendPort' in window;
+}
+
+/**
  * Point this context at a different backend port.
  *
  * Called when the backend is restarted against another account's data
@@ -69,7 +86,10 @@ export function __resetBackendPortForTests(): void {
  *
  * - Renderer (Electron): the preload injects `window.__backendPort` before the
  *   first HTTP call; a later `setBackendPort` overrides it when the backend
- *   moves to another port.
+ *   moves to another port. When the window is created before the backend
+ *   reports its port, the injected value is `0` and the `13400` fallback
+ *   applies until `setBackendPort` lands — the request fails fast with
+ *   ECONNREFUSED rather than being misrouted to the page origin.
  * - Renderer (WebUI browser): no preload, so `window.__backendPort` is missing.
  *   Requests must go to the same origin that served the page; web-host's
  *   static-server reverse-proxies `/api/*` and upgrades `/ws` to the backend
@@ -87,16 +107,26 @@ export function getBackendPort(): number {
     return (window as Window).__backendPort as number;
   }
   const g = globalThis as typeof globalThis & { __backendPort?: number };
-  return g.__backendPort ?? 13400;
+  // `||` not `??`: the preload injects `0` when the backend has not reported
+  // its port yet, and a nullish check would happily return `0` — turning the
+  // base URL into `http://127.0.0.1:0` instead of the documented fallback.
+  return g.__backendPort || 13400;
 }
 
 /**
  * WebUI (browser) mode: no Electron preload, so `window.__backendPort` is not
  * injected. Use same-origin URLs; web-host's static-server handles the reverse
  * proxy / WS upgrade to the backend.
+ *
+ * A desktop renderer that has not been told the port yet must NOT land here.
+ * The preload always injects the property — as `0` when the backend has not
+ * reported its port — so `hasDesktopPreload()` is the discriminator. Reading
+ * only the value used to treat that startup window as "a browser", which sent
+ * every request to the page's own origin instead of aioncore.
  */
 export function isWebUiBrowserMode(): boolean {
   if (currentBackendPort > 0) return false;
+  if (hasDesktopPreload()) return false;
   return typeof window !== 'undefined' && typeof document !== 'undefined' && !(window as Window).__backendPort;
 }
 

@@ -172,6 +172,16 @@ export type BackendStartOptions = {
   onHealthTimeout?: (error: BackendStartupError) => Promise<void> | void;
   onPendingExit?: (error: BackendStartupError) => Promise<void> | void;
   onReady?: (port: number) => Promise<void> | void;
+  /**
+   * Called as soon as the backend reports its listening port — before the
+   * health check passes and before the backend can actually serve requests.
+   *
+   * The port is the only thing a caller needs to address the backend, and it
+   * is known seconds before the backend is ready. That gap is long enough to
+   * create the window and let the renderer start loading, so the user is not
+   * looking at nothing while the backend warms up.
+   */
+  onPortReported?: (port: number) => Promise<void> | void;
 };
 
 export class BackendStartupError extends Error {
@@ -892,6 +902,11 @@ export class BackendLifecycleManager {
           serverListeningObservedAfterMs = Date.now() - startupStartedAt;
           serverListeningLine = trimmed;
           resolveReportedPort(port);
+          // Wrapped in a function so a synchronous throw from the handler is
+          // caught too — `Promise.resolve(handler())` would let it escape.
+          void (async () => options?.onPortReported?.(port))().catch((error) => {
+            console.error('[aioncore] onPortReported handler failed:', error);
+          });
         } else if (isAioncoreReadyLine(trimmed)) {
           if (!serverReadyObserved) {
             serverReadyObserved = true;

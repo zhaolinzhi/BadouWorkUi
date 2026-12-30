@@ -534,7 +534,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "Processando {{running}} / {{total}}",
+      "summary": "Concluído {{completed}} / {{total}} ({{running}} em execução)",
+      "summaryDone": "Concluído {{completed}} / {{total}}",
       "title": "Divisão de tarefas",
       "progress": "Progresso {{completed}} / {{total}} · {{percent}}%"
     },
@@ -542,7 +543,8 @@
       "pending": "Pendente",
       "in_progress": "Em andamento",
       "completed": "Concluída",
-      "deleted": "Cancelada"
+      "deleted": "Cancelada",
+      "failed": "Falhou"
     },
     "active": {
       "summary": "{{count}} ativo(s)",
@@ -651,7 +653,10 @@
     "removeFailed": "Couldn't remove the folder",
     "contextMenu": {
       "rename": "Renomear",
-      "addToChat": "Adicionar ao chat"
+      "addToChat": "Adicionar ao chat",
+      "copyRelativePath": "Copiar caminho relativo",
+      "copyAbsolutePath": "Copiar caminho absoluto",
+      "addToNote": "Adicionar à nota"
     },
     "namePlaceholder": "Nome",
     "deleteConfirm": "Excluir “{{name}}”? Isso não pode ser desfeito.",
@@ -670,6 +675,10 @@
       "searching": "Buscando…",
       "empty": "Nenhum arquivo corresponde",
       "limitReached": "Mostrando os primeiros {{count}} — refine a busca"
-    }
+    },
+    "pathCopied": "Caminho copiado",
+    "copyFailed": "Falha ao copiar o caminho",
+    "addToNoteComingSoon": "\"Adicionar à nota\" em breve — fique ligado.",
+    "addToNoteFailed": "Falha ao adicionar à nota"
   }
 }

@@ -532,7 +532,8 @@
   },
   "subagent": {
     "taskList": {
-      "summary": "Processing {{running}} / {{total}}",
+      "summary": "Completed {{completed}} / {{total}} ({{running}} running)",
+      "summaryDone": "Completed {{completed}} / {{total}}",
       "title": "Task breakdown",
       "progress": "Progress {{completed}} / {{total}} · {{percent}}%"
     },
@@ -540,7 +541,8 @@
       "pending": "Pending",
       "in_progress": "In progress",
       "completed": "Completed",
-      "deleted": "Cancelled"
+      "deleted": "Cancelled",
+      "failed": "Failed"
     },
     "active": {
       "summary": "{{count}} active",
@@ -649,7 +651,10 @@
     "removeFailed": "Couldn't remove the folder",
     "contextMenu": {
       "rename": "Rename",
-      "addToChat": "Add to chat"
+      "addToChat": "Add to chat",
+      "copyRelativePath": "Copy relative path",
+      "copyAbsolutePath": "Copy absolute path",
+      "addToNote": "Add to note"
     },
     "namePlaceholder": "Name",
     "deleteConfirm": "Delete “{{name}}”? This can’t be undone.",
@@ -668,6 +673,10 @@
       "searching": "Searching…",
       "empty": "No files match",
       "limitReached": "Showing first {{count}} — refine to narrow"
-    }
+    },
+    "pathCopied": "Path copied",
+    "copyFailed": "Failed to copy path",
+    "addToNoteComingSoon": "\"Add to note\" is coming soon — stay tuned",
+    "addToNoteFailed": "Failed to add to note"
   }
 }

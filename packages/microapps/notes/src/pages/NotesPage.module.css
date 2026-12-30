@@ -377,3 +377,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/*
+ * 「目录」跳转后，被点的那个标题闪一下 —— 让用户看见「滚到的是这一段」。
+ *
+ * 类名是**普通类名**（不是 CSS Module 的哈希）：这个类要挂在 Vditor 渲染的标题
+ * 元素上，而那个元素不在本组件的 DOM 里 —— 哈希类只在本组件子树内有意义，
+ * 所以这里用 `:global()` 选中。
+ *
+ * 用 `background-color` 而不是 `outline` —— outline 画在盒子外沿，会被
+ * `.vditor-reset` 的 `padding` 切掉一截。
+ */
+.editorContainer :global(.notes-toc-flash) {
+  background-color: var(--bg-hover);
+  transition: background-color 0.4s ease;
+}

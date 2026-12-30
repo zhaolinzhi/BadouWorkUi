@@ -9,18 +9,21 @@ import { applyNewapiProvider, prepareNewapiCredentials } from '@/renderer/servic
 import { ipcBridge } from '@/common';
 import { resetWsForBackendRestart, setBackendPort } from '@/common/adapter/httpBridge';
 import { resetAccountState } from '@/renderer/services/account/resetAccountState';
+import { isWebAuthMode } from '@/renderer/services/account/webAuth';
 import {
-  fetchWebAuthStatus,
-  fetchWebAuthUser,
-  isWebAuthMode,
-  logoutWebSession,
-} from '@/renderer/services/account/webAuth';
-import { EXTERNAL_AUTH_STORAGE_KEY } from '@/renderer/services/account/accountStorageKeys';
-import { startSessionKeepAlive, type SessionKeepAlive } from '@/renderer/services/account/sessionKeepAlive';
+  EXTERNAL_AUTH_STORAGE_KEY,
+  readExternalAuth,
+  writeExternalAuth,
+  type ExternalAuthPayload,
+} from '@/renderer/services/account/accountStorageKeys';
+import { probeSession } from '@/renderer/services/account/sessionProbe';
 import { decodeTokenExpiry } from '@/renderer/services/account/tokenExpiry';
 import { setConversationListSwitching } from '@/renderer/pages/conversation/GroupedHistory/hooks/useConversationListSync';
 
 const LOGOUT_ENDPOINT = `${AIPAAS_BASE_URL}/system/security/logout/logout`;
+
+// The logout request must not hold the sign-out hostage on a slow link.
+const LOGOUT_TIMEOUT_MS = 10_000;
 
 /**
  * Tell the main process which account is signed in, and adopt the backend
@@ -80,18 +83,78 @@ async function isDifferentAccount(userId: string): Promise<boolean> {
   }
 }
 
+/**
+ * Start the NewAPI key fetch for a session.
+ *
+ * This step only talks to AIPAAS — it does not touch the local backend — so
+ * it can be started before anything else talks to the backend (the desktop
+ * account switch restarts it, which takes seconds). Starting it later would
+ * put the external round-trip behind the restart, and the "系统模型"(默认 /
+ * deepseek-v4-flash) is exactly what the user waits for.
+ *
+ * Never rejects: a session without a NewAPI key (or a failed fetch) simply
+ * gets no NewAPI provider, which the caller handles by publishing the
+ * unmodified provider list.
+ */
+function startNewapiKeyFetch(token: string): Promise<string | null> {
+  return prepareNewapiCredentials(token).catch((): null => null);
+}
+
+/**
+ * 描述 token 的到期时刻，给日志用。
+ *
+ * @param token AIPaaS 的 JWT。
+ * @returns ISO 字符串；token 读不出 `exp` 时是 null。
+ */
+function describeTokenExpiry(token: string): string | null {
+  const expiry = decodeTokenExpiry(token);
+  return expiry === null ? null : new Date(expiry).toISOString();
+}
+
+/**
+ * Build the default NewAPI provider ("系统模型") and publish the provider
+ * list, so the model picker is filled in right after a sign-in.
+ *
+ * Shared by both sign-in paths — the desktop deep link and the web login
+ * form — because both must end up with the same provider list.
+ *
+ * `credentials` is passed in as an already-started promise rather than being
+ * started here: the desktop path starts the key fetch BEFORE the account
+ * switch restarts the backend and only calls this once the backend is ready,
+ * so the external round-trip overlaps the restart instead of queueing behind
+ * it.
+ *
+ * Failures are logged, never thrown: a session without its "系统模型" is
+ * an inconvenience, and throwing would be read by the caller as a failed
+ * login — which it is not.
+ *
+ * @param token The AIPaaS JWT of the session being bootstrapped.
+ * @param credentials The NewAPI key fetch started by {@link startNewapiKeyFetch}.
+ */
+async function bootstrapAccountProviders(token: string, credentials: Promise<string | null>): Promise<void> {
+  try {
+    const providerList = await fetchProviders().catch((): null => null);
+    if (providerList) {
+      const apiKey = await credentials;
+      const merged = apiKey ? await applyNewapiProvider(apiKey, providerList) : providerList;
+      // The user may have signed out while the backend was restarting (or
+      // while the AIPaaS round-trips ran). Publishing the list then would put
+      // the signed-out account's models back on screen.
+      if (readExternalAuth()?.token === token) {
+        await writeProvidersCache(merged);
+      }
+    }
+  } catch (error) {
+    console.error('Failed to publish the provider list after login:', error);
+  }
+}
+
 type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
 
 export interface AuthUser {
   id: string;
   username: string;
   token: string;
-}
-
-interface ExternalAuthPayload {
-  token: string;
-  userId: string;
-  username: string;
 }
 
 export type TokenExpiredSource = 'task-center' | 'kb-chat' | 'knowledge-base' | 'feedback';
@@ -101,6 +164,25 @@ interface AuthContextValue {
   user: AuthUser | null;
   status: AuthStatus;
   completeExternalLogin: (token: string, user: { id: string; username: string }) => Promise<void>;
+  /**
+   * Complete a web-mode sign-in.
+   *
+   * The web build has no deep link: the login page posts the credentials to
+   * AIPaaS and hands the returned token to this method. It owns everything
+   * that makes the session real — persisting the identity, flipping the
+   * context state, and clearing the "token expired" guard, because this is
+   * the point where a NEW session starts (not `refresh`, which only re-reads
+   * the stored session and must stay side-effect free). It also runs the
+   * post-login bootstrap (default "系统模型" provider, knowledge-base MCP
+   * server), which never blocks or fails the login itself.
+   *
+   * Desktop deep-link sign-ins go through {@link completeExternalLogin}
+   * instead.
+   *
+   * @param token The AIPaaS JWT returned by the login request.
+   * @param user The signed-in user.
+   */
+  completeWebLogin: (token: string, user: { id: string; username: string }) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   notifyTokenExpired: (source: TokenExpiredSource) => void;
@@ -130,46 +212,6 @@ function clearAuthCache(): void {
   }
 }
 
-function readExternalAuth(): ExternalAuthPayload | null {
-  try {
-    const raw = localStorage.getItem(EXTERNAL_AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ExternalAuthPayload>;
-    if (typeof parsed.token !== 'string' || !parsed.token) return null;
-    if (typeof parsed.userId !== 'string' || !parsed.userId) return null;
-    if (typeof parsed.username !== 'string' || !parsed.username) return null;
-    return { token: parsed.token, userId: parsed.userId, username: parsed.username };
-  } catch (error) {
-    console.error('Failed to read external_auth:', error);
-    return null;
-  }
-}
-
-/**
- * 读 web 模式的登录态。
- *
- * web 模式没有 AIPaSS 的 JWT——凭证是 aioncore 签发的会话 cookie，只存在于
- * 浏览器的 cookie jar 里，localStorage 里读不到。因此登录态只能问后端要：
- * `/api/auth/status` 说会话有效，再取当前用户。
- *
- * 任何一步失败都按「未登录」处理：后端暂时不可达不该让渲染层卡在登录页
- * 上出不来。
- */
-async function readWebSession(): Promise<AuthUser | null> {
-  try {
-    const status = await fetchWebAuthStatus();
-    if (!status.isAuthenticated) return null;
-    const user = await fetchWebAuthUser();
-    if (!user) return null;
-    // token 留空：web 模式下没有 AIPaSS 身份。空 token 同时让 AIPaSS 保活
-    // 自动跳过（它见到空 token 就不发请求）。
-    return { id: user.id, username: user.username, token: '' };
-  } catch (error) {
-    console.warn('Failed to read the web session state:', error);
-    return null;
-  }
-}
-
 export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [status, setStatus] = useState<AuthStatus>('checking');
@@ -195,18 +237,6 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   // one clearing what the first one just loaded, and the backend restarting
   // twice in a row.
   const accountSwitchQueueRef = useRef<Promise<unknown>>(Promise.resolve());
-
-  /**
-   * The session keep-alive, kept so a forced sign-out can say how long the
-   * session had actually been idle.
-   *
-   * AIPaaS renews its server-side token cache only when a request passes
-   * authentication, and that cache entry expires after an hour by default —
-   * nothing in the renderer keeps it alive, so an idle session used to be
-   * revoked by the server and the user was bounced to the login page even
-   * though their JWT still had days left on it.
-   */
-  const keepAliveRef = useRef<SessionKeepAlive | null>(null);
 
   // The latest `completeExternalLogin`, so the deep-link subscription below
   // can stay mounted for the app's lifetime without re-subscribing on every
@@ -262,54 +292,59 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   const refresh = useCallback(async () => {
     setStatus('checking');
-    if (isWebAuthMode()) {
-      // web 模式：登录态在后端的会话 cookie 里，localStorage 里没有 token。
-      const webUser = await readWebSession();
-      signedInRef.current = webUser !== null;
-      setUser(webUser);
-      setStatus(webUser ? 'authenticated' : 'unauthenticated');
-      setReady(true);
-      return;
-    }
+    // 网页端也用 external_auth 判定登录态 —— 那是 AIPaaS 的身份,
+    // 与桌面端同一份数据、同一套语义。
     const stored = readExternalAuth();
-    if (stored) {
-      signedInRef.current = true;
-      setUser({ id: stored.userId, username: stored.username, token: stored.token });
-      setStatus('authenticated');
-    } else {
+    if (!stored) {
       signedInRef.current = false;
       setUser(null);
       setStatus('unauthenticated');
+      setReady(true);
+      return;
     }
+
+    // 本地存着 token 只说明「曾经登录过」——服务端才有权判断这个会话还在不在。
+    //
+    // 以前这里是直接假定「有 token 就是已登录」，于是启动后第一个业务请求
+    // (首页的知识库列表) 撞上 401 才炸：用户看到的是「登录已过期，请重新登录」
+    // 加一次强制登出，而实际情况只是这个会话早就没了而已。先问一次，失效就
+    // 直接落到登录页 —— 登录页本身就是反馈，不需要再补一句吓人的提示。
+    //
+    // 探活问不出结论时（断网、服务端抽风）按「会话还在」处理：把用户踢出登录页
+    // 的代价（重新登录、丢掉手头的事）远大于先让他用着。
+    const verdict = await probeSession(stored.token);
+    console.info('[aipaas-auth] session probe', { verdict, tokenExpiresAt: describeTokenExpiry(stored.token) });
+
+    if (verdict === 'expired') {
+      // 只改登录态，不动 localStorage：探活可能误判（服务端抖了一下就回 401），
+      // 把凭证删了就再也回不来了。留着它，下次启动再问一次。
+      signedInRef.current = false;
+      setUser(null);
+      setStatus('unauthenticated');
+      setReady(true);
+      return;
+    }
+
+    signedInRef.current = true;
+    // NOTE: the "token expired" guard is deliberately NOT cleared here.
+    // `refresh()` only re-reads the stored session — it does not mean "a
+    // new session started". Clearing the guard here would let any future
+    // caller that refreshes the session (e.g. "refresh on tab focus")
+    // re-arm the guard inside the one-second window between the
+    // "session expired" toast and the sign-out, and the expired session
+    // would then never be signed out.
+    //
+    // The guard is cleared where a session is actually established:
+    // `completeExternalLogin` (desktop deep link) and `completeWebLogin`
+    // (web login form).
+    setUser({ id: stored.userId, username: stored.username, token: stored.token });
+    setStatus('authenticated');
     setReady(true);
   }, []);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  /**
-   * Keep the AIPaaS session alive while the app is open.
-   *
-   * The server renews its token cache on every authenticated request, and
-   * that cache entry expires after an hour by default. Without a request of
-   * its own the renderer never renewed it, so an idle session was revoked
-   * server-side and the next AIPaaS-backed feature bounced the user to the
-   * login page — days before their JWT actually expired.
-   *
-   * The keep-alive is restarted whenever the token changes, and stopped when
-   * the session ends.
-   */
-  useEffect(() => {
-    const token = user?.token;
-    if (!token) return;
-    const keepAlive = startSessionKeepAlive({ getToken: () => token });
-    keepAliveRef.current = keepAlive;
-    return () => {
-      keepAlive.stop();
-      keepAliveRef.current = null;
-    };
-  }, [user?.token]);
 
   const performExternalLogin = useCallback(
     async (token: string, payload: { id: string; username: string }) => {
@@ -319,7 +354,7 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
         username: payload.username,
       };
       try {
-        localStorage.setItem(EXTERNAL_AUTH_STORAGE_KEY, JSON.stringify(record));
+        writeExternalAuth(record);
       } catch (error) {
         console.error('Failed to persist external_auth:', error);
       }
@@ -339,15 +374,11 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
       // Fetch the NewAPI key NOW, before the account switch.
       //
-      // This step only talks to AIPAAS — it does not touch the local backend —
-      // so it can run while the switch below restarts the backend (which
-      // takes seconds). Starting it later would put the external round-trip
-      // behind the restart, and the "系统模型"(默认 / deepseek-v4-flash) is
-      // exactly what the user waits for.
-      //
-      // The promise is handed to `applyNewapiProvider` further down, where
-      // the backend is ready to receive the provider.
-      const preparedCredentials = prepareNewapiCredentials(token).catch((): null => null);
+      // The fetch only talks to AIPAAS — it does not touch the local backend —
+      // so it runs while the switch below restarts the backend (which takes
+      // seconds). The promise is handed to `bootstrapAccountProviders`
+      // further down, where the backend is ready to receive the provider.
+      const preparedCredentials = startNewapiKeyFetch(token);
 
       // Switch the backend to this account's data directory before anything
       // talks to it — the backend may have been serving another account's
@@ -444,27 +475,71 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       if (accountSwitchFailed) {
         console.warn('Skipping the provider bootstrap: the backend still serves the previous account.');
       } else {
-        try {
-          const providerList = await fetchProviders().catch((): null => null);
-          if (providerList) {
-            const apiKey = await preparedCredentials;
-            const merged = apiKey ? await applyNewapiProvider(apiKey, providerList) : providerList;
-            // The user may have signed out while the backend was restarting.
-            // Publishing the list then would put the signed-out account's
-            // models back on screen.
-            if (readExternalAuth()?.token === token) {
-              await writeProvidersCache(merged);
-            }
-          }
-        } catch (error) {
-          console.error('Failed to publish the provider list after login:', error);
-        }
+        await bootstrapAccountProviders(token, preparedCredentials);
       }
       // Fire-and-forget: ensure the default knowledge-base MCP server exists after login.
       void ensureKnowledgeServerMcp();
     },
     [t]
   );
+
+  /**
+   * Complete a web-mode sign-in.
+   *
+   * This is where a NEW session starts on the web build — the same role
+   * `completeExternalLogin` plays for the desktop deep link — so it is also
+   * where the "token expired" guard is cleared. Doing it in `refresh()`
+   * instead would tie the reset to "re-read the stored session", which is a
+   * different event: a caller that refreshes the session later on (the
+   * login page's successor on tab focus, say) would re-arm the guard inside
+   * the one-second window between the expiry toast and the sign-out, and the
+   * expired session would never be signed out.
+   *
+   * Unlike the desktop path there is no account scope to switch to: the web
+   * build has no Electron main process, and the backend (the desktop one, or
+   * the single-directory webui one) keeps serving the same database. So the
+   * post-login bootstrap runs straight away.
+   */
+  const completeWebLogin = useCallback(async (token: string, payload: { id: string; username: string }) => {
+    // A new session is starting, so the guard is cleared synchronously.
+    tokenExpiredFiredRef.current = false;
+    // The session counts as signed in from here on, even while the
+    // post-login bootstrap below is still in flight.
+    signedInRef.current = true;
+
+    const record: ExternalAuthPayload = {
+      token,
+      userId: payload.id,
+      username: payload.username,
+    };
+    try {
+      writeExternalAuth(record);
+    } catch (error) {
+      console.error('Failed to persist external_auth:', error);
+    }
+    setUser({ id: payload.id, username: payload.username, token });
+    setStatus('authenticated');
+    setReady(true);
+
+    // Log when the token itself expires. The token is valid for seven days,
+    // but the server stops honouring it much sooner — this line is what
+    // tells the two apart when a session is refused.
+    const tokenExpiry = decodeTokenExpiry(token);
+    console.info('[aipaas-auth] signed in', {
+      userId: payload.id,
+      tokenExpiresAt: tokenExpiry === null ? null : new Date(tokenExpiry).toISOString(),
+      tokenExpiresInMs: tokenExpiry === null ? null : tokenExpiry - Date.now(),
+    });
+
+    // The backend does not restart here (there is no account switch on
+    // web), so nothing blocks the key fetch — but it is still started
+    // before the provider publish so the external round-trip overlaps the
+    // local one, exactly as on the desktop path.
+    const preparedCredentials = startNewapiKeyFetch(token);
+    await bootstrapAccountProviders(token, preparedCredentials);
+    // Fire-and-forget: ensure the default knowledge-base MCP server exists after login.
+    void ensureKnowledgeServerMcp();
+  }, []);
 
   const completeExternalLogin = useCallback(
     async (token: string, payload: { id: string; username: string }) => {
@@ -509,27 +584,54 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, [completeExternalLogin]);
 
   const logout = useCallback(async () => {
-    // web 模式：没有 AIPaSS token，也没有 Electron 账号作用域——只需要让后端
-    // 作废会话 cookie。
-    if (isWebAuthMode()) {
-      await logoutWebSession();
-      signedInRef.current = false;
-      setUser(null);
-      setStatus('unauthenticated');
-      await resetAccountState();
-      return;
-    }
+    // The token has to be read before the local identity is cleared: the
+    // logout request is authenticated with it, and after the clear there is
+    // nothing left to read.
+    //
+    // Both platforms hold the same AIPaaS JWT — web mode logs in against
+    // AIPaaS too — so both have to invalidate that session server-side. The
+    // token is valid for seven days; without this call a signed-out client
+    // still holds a credential the server accepts.
     const token = readExternalAuth()?.token;
     if (token) {
       try {
+        // The request is bounded: on a slow link it could hang for minutes,
+        // and the sign-out (clearing the local identity) waits for it. A
+        // timeout keeps the sign-out responsive — the request is best effort
+        // anyway, a failure only means the server-side session stays valid.
         await fetch(LOGOUT_ENDPOINT, {
           method: 'POST',
           headers: { token },
+          signal: AbortSignal.timeout(LOGOUT_TIMEOUT_MS),
         });
       } catch (error) {
         console.error('Logout request failed:', error);
       }
     }
+
+    // web 模式：网页端没有 Electron 账号作用域要释放，数据目录也不随登录变化，
+    // 登出就是清掉本地登录态。
+    if (isWebAuthMode()) {
+      signedInRef.current = false;
+      setUser(null);
+      setStatus('unauthenticated');
+      // 先把 external_auth 删掉，再走 resetAccountState()：后者内部没有
+      // try/catch，它一旦抛错，身份必须已经被移除了。resetAccountState() 会
+      // 调 clearAccountStorage()（未传 keepAuth），连带清掉所有账号作用域的
+      // key —— 所以这里的 removeItem 在生产里是 belt-and-braces。
+      //
+      // 这里不用桌面端那套 clearAuthCache()：它按「带 auth/csrf/token 字样」
+      // 扫全表，而浏览器里 localStorage 与同源的其他页面共享，这种清扫在这里
+      // 没有依据。
+      try {
+        localStorage.removeItem(EXTERNAL_AUTH_STORAGE_KEY);
+      } catch (error) {
+        console.error('Failed to clear external_auth:', error);
+      }
+      await resetAccountState();
+      return;
+    }
+
     // Stop the backend and release the account's data directory.
     //
     // Fire-and-forget on purpose: the main process stops the backend, which
@@ -553,45 +655,57 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   const notifyTokenExpired = useCallback(
     (source: TokenExpiredSource) => {
-      // web 模式：AIPaSS 与 web 会话是两套身份。web 模式下的本地账号没有
-      // AIPaSS 的 token，依赖 AIPaSS 的功能（知识库、任务中心）必然 401——
-      // 那说明该功能不可用，不代表 web 会话过期，不能因此把用户踢回登录页。
-      if (isWebAuthMode()) return;
+      // web 与桌面走同一条路径。
+      //
+      // 网页端现在也是用 AIPaaS 登录的：`external_auth` 里存的就是 AIPaaS 的
+      // JWT，refresh() 把它放进 user.token，keep-alive 也拿它打 AIPaaS。
+      // 所以 AIPaaS 侧的 401 不再是「这个功能在 web 下用不了」——它就是会话
+      // 真的过期了。而 AIPaaS 服务端的 token 缓存窗口只有约 1 小时（靠请求
+      // 续期），网页端空闲超过这个窗口后，服务端会拒掉这个 token；用户却会
+      // 带着失效 token 继续停在「已登录」状态，功能一调就 401，既没有提示，
+      // 也永远不会被送回登录页。
+      //
+      // 调用方全部是 AIPaaS 侧的请求：知识库列表、问知识库（kb-chat）、反馈、
+      // 知识库子应用（`auth:expired`）。本地后端不走 AIPaaS 那套 token 鉴权，
+      // 它的 401 也不会流到这里，所以不需要额外区分。
+      //
+      // 注意 kb-chat 上报的是启发式判定，不是真正的 401：主进程
+      // （process/bridge/kbChatBridge.ts）把「2xx 但零字节的 SSE 流」判成
+      // token_expired（它自己的 message 写的是 'Empty SSE stream (token may
+      // be expired)'）。上游任何返回空 SSE 的情况（模型返回空、后端 bug、
+      // 代理截断）都会被误报成会话过期，进而触发这里的登出。这个误报
+      // 桌面端本来就有，本轮只是让网页端也开始响应它；判定逻辑本身不在本轮
+      // 范围内。
 
       // Already signed out: nothing to expire.
       //
       // Signing out invalidates the token, so a request that was already in
       // flight comes back 401 — and that is expected, the user just signed
-      // out on purpose. Reporting it would tell them "登录已过期，请重新登录"
-      // on top of the sign-out they just performed, and the second logout it
-      // triggers would race the first one's account teardown.
+      // out on purpose. Reporting it would tear down an account that is
+      // already being torn down.
       if (!signedInRef.current) return;
       if (tokenExpiredFiredRef.current) return;
       tokenExpiredFiredRef.current = true;
 
-      // Record how long the session had been idle before the server refused
-      // it. A stale session is not the same thing as an expired token: the
-      // token lives for seven days, but the server stops honouring it after
-      // an hour without a request. This line is what tells the two apart.
-      const keepAlive = keepAliveRef.current;
-      const lastSuccessAt = keepAlive?.getLastSuccessAt() ?? null;
       // Read the token back from storage rather than from `user`: this
       // callback is captured by effects with an empty dependency list, so it
-      // must not depend on the render state to stay stable.
-      const tokenExpiry = decodeTokenExpiry(readExternalAuth()?.token ?? '');
+      // must not depend on the render state to stay stable. The log line is
+      // what tells a JWT that truly ran out from one the server refuses early.
       console.warn('[aipaas-auth] session refused by the server', {
         source,
-        lastKeepAlive: keepAlive?.getLastResult() ?? null,
-        idleMinutes: lastSuccessAt === null ? null : Math.round((Date.now() - lastSuccessAt) / 60_000),
-        tokenExpiresAt: tokenExpiry === null ? null : new Date(tokenExpiry).toISOString(),
+        tokenExpiresAt: describeTokenExpiry(readExternalAuth()?.token ?? ''),
       });
 
-      Message.warning(t('common.sessionExpired'));
-      setTimeout(() => {
-        void logout();
-      }, 1000);
+      // Sign out silently.
+      //
+      // The login page the user lands on already says the session is over —
+      // a toast on top of it only repeats what the page says, and it used to
+      // be the thing the user complained about: the app greeted them with
+      // 「登录已过期，请重新登录」 every time they opened it, before it had
+      // even checked whether the session was really gone.
+      void logout();
     },
-    [logout, t]
+    [logout]
   );
 
   const value = useMemo<AuthContextValue>(
@@ -600,11 +714,12 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       user,
       status,
       completeExternalLogin,
+      completeWebLogin,
       logout,
       refresh,
       notifyTokenExpired,
     }),
-    [completeExternalLogin, logout, notifyTokenExpired, ready, refresh, status, user]
+    [completeExternalLogin, completeWebLogin, logout, notifyTokenExpired, ready, refresh, status, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

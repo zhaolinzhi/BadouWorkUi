@@ -241,7 +241,16 @@ const AiWriteTurn: React.FC<AiWriteTurnProps> = ({
       {message.toolActive ? (
         <div className={styles.thinking} data-testid='notes-ai-tool-active'>
           <Spin size={12} />
-          {t('settings.notesAiWriteToolRunning', { defaultValue: '正在调用工具…' })}
+          {/*
+           * 工具名来自后端 `tool_call` 帧 —— 有名字就说清楚是哪个工具，
+           * 没有就回退到通用文案。
+           */}
+          {message.toolName
+            ? t('settings.notesAiWriteToolRunningNamed', {
+                name: message.toolName,
+                defaultValue: '正在调用工具 {{name}}…',
+              })
+            : t('settings.notesAiWriteToolRunning', { defaultValue: '正在调用工具…' })}
         </div>
       ) : null}
 

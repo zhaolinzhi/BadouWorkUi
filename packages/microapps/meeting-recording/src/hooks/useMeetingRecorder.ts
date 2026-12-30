@@ -4,8 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchSttConfig } from '../api/localAsr';
 import { createRecording, transcribeRecording, uploadChunk } from '../api/recordings';
 import { useRecordingName } from './useRecordingName';
+import { createWavChunkRecorder, type WavChunkRecorderHandle } from './wavChunkRecorder';
 
 export type MeetingRecorderStatus = 'idle' | 'requesting' | 'recording' | 'finalizing' | 'error';
 
@@ -59,6 +61,11 @@ export const useMeetingRecorder = () => {
   const chunksRef = useRef<Promise<ArrayBuffer>[]>([]);
   const startedAtRef = useRef(0);
   const mimeTypeRef = useRef<string>('');
+  // 本地引擎需要 WAV 分片（webm 里的 Opus 无法在浏览器/后端解码回 PCM）。
+  // 只有选了本地引擎时才起这条采集链 —— 远程引擎不需要，白传一遍是浪费带宽。
+  const wavRecorderRef = useRef<WavChunkRecorderHandle | null>(null);
+  // 本次录音是否走本地引擎（决定要不要采 PCM）。
+  const localEngineRef = useRef(false);
   // 本次录音的名字:录音设置弹窗里用户填的名字,没填就用自动命名。
   const nameRef = useRef<string>('');
 
@@ -66,6 +73,7 @@ export const useMeetingRecorder = () => {
     return () => {
       recorderRef.current?.stop();
       streamRef.current?.getTracks().forEach((t) => t.stop());
+      wavRecorderRef.current = null;
     };
   }, []);
 
@@ -109,6 +117,20 @@ export const useMeetingRecorder = () => {
       chunksRef.current = [];
       startedAtRef.current = performance.now();
 
+      // 读一次转写配置：本地引擎才需要 PCM 分片。
+      let localEngine = false;
+      try {
+        const config = await fetchSttConfig();
+        localEngine = config?.engine === 'local';
+      } catch {
+        // 读不到配置就按远程处理 —— 不影响录音本身。
+        localEngine = false;
+      }
+      localEngineRef.current = localEngine;
+      if (localEngine) {
+        wavRecorderRef.current = await createWavChunkRecorder(stream);
+      }
+
       recorder.ondataavailable = (event) => {
         if (event.data.size === 0) return;
         // Store the promise itself, not a `.then(...)` push. The promise
@@ -143,6 +165,11 @@ export const useMeetingRecorder = () => {
 
     const effectiveMimeType = recorder.mimeType || mimeTypeRef.current || 'audio/webm';
 
+    // 收 PCM 分片（本地引擎用）。环境不支持 AudioWorklet 时 chunks 为空，
+    // 后端会明确报「本地转写需要 WAV 分片」，不会静默改走远程。
+    const wavChunks = wavRecorderRef.current ? (await wavRecorderRef.current.stop()).chunks : [];
+    wavRecorderRef.current = null;
+
     try {
       // Wait for every queued `arrayBuffer()` Promise to resolve before
       // reading the array. `await stopped` only guarantees the `stop`
@@ -158,10 +185,11 @@ export const useMeetingRecorder = () => {
         durationMs: recordedDurationMs,
       });
 
-      // 2) 逐片上传（串行）。
+      // 2) 逐片上传（串行）。本地引擎时同片附上 WAV。
       for (let index = 0; index < buffers.length; index += 1) {
         const blob = new Blob([buffers[index]], { type: effectiveMimeType });
-        await uploadChunk(id, index, blob);
+        const pcmBlob = wavChunks[index];
+        await uploadChunk(id, index, blob, pcmBlob);
       }
 
       // 3) 让后端起转写（后台任务，立即返回）。
@@ -174,6 +202,8 @@ export const useMeetingRecorder = () => {
 
     recorderRef.current = null;
     streamRef.current = null;
+    wavRecorderRef.current = null;
+    localEngineRef.current = false;
     setStatus('idle');
     setDurationMs(0);
   }, [buildDefaultName]);

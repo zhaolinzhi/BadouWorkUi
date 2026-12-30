@@ -3,6 +3,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, act, screen, waitFor } from '@testing-library/react';
 import { Message } from '@arco-design/web-react';
 
+import { AIPAAS_BASE_URL } from '@/renderer/api';
+
+import { createStubResponse } from '../stubs/response';
+
+/** Same endpoint `logout()` posts to — the stub below must see exactly this. */
+const LOGOUT_ENDPOINT = `${AIPAAS_BASE_URL}/system/security/logout/logout`;
+
 type ExternalLoginCompletedListener = (payload: { token: string; user: { id: string; username: string } }) => void;
 
 /** The provider's `notifyTokenExpired`, so a test can simulate an expired token. */
@@ -81,6 +88,21 @@ function renderProbe() {
   );
 }
 
+/**
+ * The stubbed `fetch`: every call is recorded so assertions can name it.
+ *
+ * A *complete* `Response`, not a bare `{ ok: true }`: the NewAPI key fetch is
+ * not mocked here, so the real implementation runs against this stub and
+ * reads `resp.text()` / `resp.headers` — a stub without those throws inside
+ * its catch block and logs noise that reads like a backend failure.
+ */
+const fetchMock = vi.fn(async (): Promise<Response> => createStubResponse());
+
+/** How many requests went to AIPaaS's sign-out endpoint. */
+function logoutCallCount(): number {
+  return fetchMock.mock.calls.filter((call) => (call as unknown as [string])[0] === LOGOUT_ENDPOINT).length;
+}
+
 describe('AuthContext (external login)', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -88,9 +110,16 @@ describe('AuthContext (external login)', () => {
     mocks.setActive.mockClear();
     mocks.claimPending.mockReset();
     mocks.claimPending.mockResolvedValue(null);
+    // The sign-out posts the session token to AIPAAS to invalidate it
+    // server-side. Stub `fetch` so no request leaves the test process: the
+    // real endpoint rejects the token being tested, and its round-trip is
+    // slow enough to make `waitFor`'s 1s default timeout flaky.
+    fetchMock.mockClear();
+    vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(() => {
     localStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   it('starts unauthenticated when no external_auth is stored', async () => {
@@ -196,11 +225,22 @@ describe('AuthContext (external login)', () => {
     });
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'));
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    // The AIPaaS session is invalidated server-side — asserted on the stub,
+    // never against the real endpoint.
+    expect(fetchMock).toHaveBeenCalledWith(LOGOUT_ENDPOINT, {
+      method: 'POST',
+      headers: { token: 'tok-1' },
+      signal: expect.any(AbortSignal),
+    });
   });
 
-  it('reports an expired session and signs the user out', async () => {
+  it('signs the user out silently when the session is refused', async () => {
     // The real expiry path: the user is still signed in, the token expired.
-    // The user must be told and must end up signed out.
+    //
+    // There is no toast any more: the login page the user lands on already
+    // says the session is over, and the toast used to be the thing the user
+    // complained about — the app greeted them with 「登录已过期，请重新登录」
+    // every time they opened it.
     const warnings: string[] = [];
     const messageSpy = vi.spyOn(Message, 'warning').mockImplementation((content: unknown) => {
       warnings.push(String(content));
@@ -211,52 +251,38 @@ describe('AuthContext (external login)', () => {
       renderProbe();
       await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'));
 
-      await act(async () => {
-        notifyTokenExpiredRef.current?.('knowledge-base');
-      });
-
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain('common.sessionExpired');
-
-      // The logout it schedules runs a second later.
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 1100));
-      });
-      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'));
-    } finally {
-      messageSpy.mockRestore();
-    }
-  });
-
-  it('does not report the session as expired when it expires after a sign-out', async () => {
-    // Signing out invalidates the token, so a request that was already in
-    // flight comes back 401. That is expected — the user just signed out on
-    // purpose. Telling them "登录已过期，请重新登录" on top of the sign-out
-    // they just performed is noise, and the second logout it triggers would
-    // race the first one's account teardown.
-    const warnings: string[] = [];
-    const messageSpy = vi.spyOn(Message, 'warning').mockImplementation((content: unknown) => {
-      warnings.push(String(content));
-    });
-
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'tok-1', userId: 'u1', username: 'alice' }));
-      renderProbe();
-      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'));
-
-      await act(async () => {
-        screen.getByTestId('logout').click();
-      });
-      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'));
-
-      // The in-flight request comes back with an expired token.
       await act(async () => {
         notifyTokenExpiredRef.current?.('knowledge-base');
       });
 
       expect(warnings).toHaveLength(0);
+
+      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'));
     } finally {
       messageSpy.mockRestore();
     }
+  });
+
+  it('does not sign the user out again when the session expires after a sign-out', async () => {
+    // Signing out invalidates the token, so a request that was already in
+    // flight comes back 401. That is expected — the user just signed out on
+    // purpose. Acting on it would start a second teardown on top of the one
+    // already running.
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: 'tok-1', userId: 'u1', username: 'alice' }));
+    renderProbe();
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'));
+
+    await act(async () => {
+      screen.getByTestId('logout').click();
+    });
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'));
+    const signOuts = logoutCallCount();
+
+    // The in-flight request comes back with an expired token.
+    await act(async () => {
+      notifyTokenExpiredRef.current?.('knowledge-base');
+    });
+
+    expect(logoutCallCount()).toBe(signOuts);
   });
 });
