@@ -25,6 +25,8 @@ import { useAutoTitle } from '@/renderer/hooks/chat/useAutoTitle';
 import { getSendBoxDraftHook, type FileOrFolderItem } from '@/renderer/hooks/chat/useSendBoxDraft';
 import { createSetUploadFile, useSendBoxFiles } from '@/renderer/hooks/chat/useSendBoxFiles';
 import { useSlashCommands } from '@/renderer/hooks/chat/useSlashCommands';
+import { useSkillCatalog } from '@/renderer/hooks/chat/useSkillCatalog';
+import { extractInvocableSkillNames } from '@/common/chat/slash/invocableSkills';
 import { useOpenFileSelector } from '@/renderer/hooks/file/useOpenFileSelector';
 import { useLatestRef } from '@/renderer/hooks/ui/useLatestRef';
 import {
@@ -165,6 +167,7 @@ const AionrsSendBox: React.FC<{
     [personalItems, sharedItems]
   );
   const loadedSkills = conversationContext?.loadedSkills ?? [];
+  const { injectableSkillNames } = useSkillCatalog(loadedSkills);
   const loadedMcpStatuses =
     conversationContext?.loadedMcpStatuses ??
     (conversationContext?.loadedMcpServers ?? []).map<IConversationMcpStatus>((name) => ({
@@ -316,11 +319,15 @@ const AionrsSendBox: React.FC<{
         markSendStarted();
         setWaitingResponse(true);
         const selectedMcpServerIds = deriveSelectedMcpServerIds(input, knownKbIds);
+        // A skill the conversation does not carry (imported after it was
+        // created) travels with the turn so the backend can inject it.
+        const injectSkills = extractInvocableSkillNames(input, injectableSkillNames);
         const res = await ipcBridge.conversation.sendMessage.invoke({
           input,
           conversation_id,
           files,
           ...(selectedMcpServerIds ? { selected_mcp_server_ids: selectedMcpServerIds } : {}),
+          ...(injectSkills.length > 0 ? { inject_skills: injectSkills } : {}),
         });
         setActiveMsgId(res.msg_id);
         markSendAccepted(res.turn_id, res.runtime, res.msg_id);
@@ -353,6 +360,7 @@ const AionrsSendBox: React.FC<{
       checkAndUpdateTitle,
       conversation_id,
       current_model?.use_model,
+      injectableSkillNames,
       markSendAccepted,
       markSendFailed,
       markSendStarted,

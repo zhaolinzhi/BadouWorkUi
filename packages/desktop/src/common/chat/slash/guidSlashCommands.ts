@@ -82,7 +82,9 @@ export const buildGuidSlashCommands = ({
   const skillCommands =
     safeAgentCommands.length > 0
       ? []
-      : buildSkillSlashCommands(selectedSkills, descriptionByName, skillFallbackDescription);
+      : // The guide page creates the conversation with the selected skills, so
+        // they are mounted on it — there is nothing to pull in per turn here.
+        buildSkillSlashCommands(selectedSkills, undefined, descriptionByName, skillFallbackDescription);
 
   return mergeSlashCommands(builtinCommands, safeAgentCommands, skillCommands);
 };

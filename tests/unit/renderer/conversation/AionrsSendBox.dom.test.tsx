@@ -81,6 +81,9 @@ vi.mock('@/renderer/components/chat/SendBox', () => ({
         <button type='button' onClick={() => void onSend('Hello').catch(() => {})}>
           send
         </button>
+        <button type='button' onClick={() => void onSend('/browser-skill open the page').catch(() => {})}>
+          send skill
+        </button>
       </div>
     );
   },
@@ -150,6 +153,13 @@ vi.mock('@/renderer/hooks/chat/useSendBoxFiles', () => ({
 }));
 vi.mock('@/renderer/hooks/chat/useSlashCommands', () => ({
   useSlashCommands: () => [],
+}));
+vi.mock('@/renderer/hooks/chat/useSkillCatalog', () => ({
+  useSkillCatalog: () => ({
+    skillIndex: [],
+    injectableSkillNames: ['browser-skill'],
+    mutateSkillsIndex: vi.fn(),
+  }),
 }));
 vi.mock('@/renderer/hooks/file/useOpenFileSelector', () => ({
   useOpenFileSelector: () => ({
@@ -288,6 +298,25 @@ describe('AionrsSendBox', () => {
     ensureConversationRuntimeMock.mockResolvedValue({ recovered: false, config_options: [], runtime: null });
     useTeamPermissionMock.mockReturnValue(null);
     subagentListMock.mockResolvedValue({ parent_conversation_id: 'conv-1', enabled: false, subagents: [] });
+  });
+
+  it('sends the skill the message invokes so the backend can inject it', async () => {
+    render(<AionrsSendBox conversation_id='conv-1' modelSelection={modelSelection} />);
+
+    const sendSkill = await screen.findByText('send skill');
+    await act(async () => {
+      sendSkill.click();
+    });
+
+    await waitFor(() => {
+      expect(sendMessageInvokeMock).toHaveBeenCalled();
+    });
+    expect(sendMessageInvokeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: '/browser-skill open the page',
+        inject_skills: ['browser-skill'],
+      })
+    );
   });
 
   it('offers the subagent capability switch for an aionrs conversation', async () => {

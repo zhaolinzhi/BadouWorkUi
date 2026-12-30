@@ -19,12 +19,17 @@ const acp = (name: string): SlashCommandItem => ({ name, description: `acp ${nam
 
 describe('buildSkillSlashCommands', () => {
   it('returns nothing when no skills are loaded', () => {
-    expect(buildSkillSlashCommands(undefined, new Map(), 'Skill')).toEqual([]);
-    expect(buildSkillSlashCommands([], new Map(), 'Skill')).toEqual([]);
+    expect(buildSkillSlashCommands(undefined, undefined, new Map(), 'Skill')).toEqual([]);
+    expect(buildSkillSlashCommands([], [], new Map(), 'Skill')).toEqual([]);
   });
 
   it('maps each loaded skill to an insert-style template command', () => {
-    const commands = buildSkillSlashCommands(['cron', 'officecli'], new Map([['cron', 'Scheduled tasks']]), 'Skill');
+    const commands = buildSkillSlashCommands(
+      ['cron', 'officecli'],
+      undefined,
+      new Map([['cron', 'Scheduled tasks']]),
+      'Skill'
+    );
 
     expect(commands).toEqual([
       { name: 'cron', description: 'Scheduled tasks', kind: 'template', source: 'skill', selectionBehavior: 'insert' },
@@ -32,11 +37,29 @@ describe('buildSkillSlashCommands', () => {
       { name: 'officecli', description: 'Skill', kind: 'template', source: 'skill', selectionBehavior: 'insert' },
     ]);
   });
+
+  it('lists injectable skills after the mounted ones', () => {
+    const commands = buildSkillSlashCommands(
+      ['cron'],
+      ['browser-skill'],
+      new Map([['browser-skill', 'Automate Chromium']]),
+      'Skill'
+    );
+
+    expect(commands.map((command) => command.name)).toEqual(['cron', 'browser-skill']);
+    expect(commands[1]).toMatchObject({ description: 'Automate Chromium', source: 'skill' });
+  });
+
+  it('does not repeat a skill that is both mounted and injectable', () => {
+    const commands = buildSkillSlashCommands(['cron'], ['cron', 'browser-skill'], new Map(), 'Skill');
+
+    expect(commands.map((command) => command.name)).toEqual(['cron', 'browser-skill']);
+  });
 });
 
 describe('mergeSlashCommands', () => {
   it('keeps priority builtin > acp > skills on name collisions', () => {
-    const skills = buildSkillSlashCommands(['copy', 'cron'], new Map(), 'Skill');
+    const skills = buildSkillSlashCommands(['copy', 'cron'], undefined, new Map(), 'Skill');
     const merged = mergeSlashCommands([builtin('copy')], [acp('copy'), acp('review')], skills);
 
     // `copy` exists in all three groups; builtin wins.
@@ -50,7 +73,7 @@ describe('mergeSlashCommands', () => {
   });
 
   it('surfaces session skills when there are no other commands', () => {
-    const skills = buildSkillSlashCommands(['cron'], new Map([['cron', 'Scheduled tasks']]), 'Skill');
+    const skills = buildSkillSlashCommands(['cron'], undefined, new Map([['cron', 'Scheduled tasks']]), 'Skill');
     const merged = mergeSlashCommands([], [], skills);
 
     expect(merged).toHaveLength(1);
