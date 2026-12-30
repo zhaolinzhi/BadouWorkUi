@@ -6,6 +6,7 @@
 
 import { ipcBridge } from '@/common';
 import { buildGuidSlashCommands } from '@/common/chat/slash/guidSlashCommands';
+import { collectInjectableSkillNames } from '@/common/chat/slash/invocableSkills';
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import type { IMcpServer, TProviderWithModel } from '@/common/config/storage';
 import { resolveLocaleKey } from '@/common/utils';
@@ -89,7 +90,14 @@ const GuidPage: React.FC = () => {
   // Skill metadata comes from the database-backed catalog. Built-in auto-inject
   // skills default checked; the rest are opt-in per conversation or pre-checked
   // by assistant defaults.
-  const [allSkills, setAllSkills] = useState<Array<{ name: string; description: string; isAuto: boolean }>>([]);
+  const [allSkills, setAllSkills] = useState<
+    Array<{
+      name: string;
+      description: string;
+      isAuto: boolean;
+      source: 'builtin' | 'custom' | 'cron' | 'extension';
+    }>
+  >([]);
   const [guidDisabledBuiltinSkills, setGuidDisabledBuiltinSkills] = useState<string[] | undefined>(undefined);
   const [guidEnabledSkills, setGuidEnabledSkills] = useState<string[] | undefined>(undefined);
   const [availableMcpServers, setAvailableMcpServers] = useState<IMcpServer[]>([]);
@@ -104,6 +112,7 @@ const GuidPage: React.FC = () => {
             name: s.name,
             description: s.description,
             isAuto: s.source === 'builtin' && s.is_auto_inject,
+            source: s.source,
           }))
         );
       })
@@ -273,6 +282,13 @@ const GuidPage: React.FC = () => {
     () => new Map(allSkills.map((skill) => [skill.name, skill.description])),
     [allSkills]
   );
+  // User-installed skills (「我的技能」) that are not selected for this
+  // conversation: the conversation won't carry them in its snapshot, so picking
+  // one from the `/` menu sends it with the first message instead.
+  const injectableSkillNames = useMemo(
+    () => collectInjectableSkillNames(selectedSkillNames, allSkills),
+    [allSkills, selectedSkillNames]
+  );
   const guidBuiltinSlashCommands = useMemo<SlashCommandItem[]>(
     () => [
       {
@@ -290,12 +306,14 @@ const GuidPage: React.FC = () => {
         builtinCommands: guidBuiltinSlashCommands,
         agentCommands: agentSelection.currentAgentAvailableCommands,
         selectedSkills: selectedSkillNames,
+        injectableSkills: injectableSkillNames,
         descriptionByName: skillDescriptionByName,
         skillFallbackDescription: t('conversation.skills.slashHint', { defaultValue: 'Skill' }),
       }),
     [
       agentSelection.currentAgentAvailableCommands,
       guidBuiltinSlashCommands,
+      injectableSkillNames,
       selectedSkillNames,
       skillDescriptionByName,
       t,
@@ -357,6 +375,7 @@ const GuidPage: React.FC = () => {
 
     guidDisabledBuiltinSkills,
     guidEnabledSkills,
+    injectableSkillNames,
     assistantDefaultSkillIds: resolvedAssistantDefaults.skillIds,
     assistantDefaultDisabledBuiltinSkillIds: resolvedAssistantDefaults.disabledBuiltinSkillIds,
     availableMcpServers,
@@ -613,6 +632,11 @@ const GuidPage: React.FC = () => {
   // this history entry (e.g. via back navigation), which would otherwise revive
   // the prompt from the still-present location.state.
   const consumedPrefillKeyRef = useRef<string | null>(null);
+  // The draft is cleared once per navigation, keyed on `location.key`. Without
+  // it every render that changes one of this effect's deps (e.g. a new skill
+  // catalog arriving from the index) re-runs it and clears the draft mid-typing;
+  // `setInput('')` on a fresh value also re-renders, so the effect could spin.
+  const clearedDraftKeyRef = useRef<string | null>(null);
   // When a "via chat" navigation also pins an assistant (selectedAssistantId),
   // the assistant-selection cleanup effect below fires a state-clearing
   // replace() that churns location.key. That second pass has no prefillPrompt
@@ -640,7 +664,11 @@ const GuidPage: React.FC = () => {
       // This pass is the state-clearing replace() right after a prefill — keep
       // the seeded input instead of clearing it.
       skipNextClearRef.current = false;
-    } else {
+    } else if (clearedDraftKeyRef.current !== location.key) {
+      // Clear the draft of the navigation we are about to leave. Keyed on
+      // `location.key` so a later dep change cannot clear a draft the user is
+      // still typing into.
+      clearedDraftKeyRef.current = location.key;
       guidInput.setInput('');
       guidInput.setFiles([]);
     }

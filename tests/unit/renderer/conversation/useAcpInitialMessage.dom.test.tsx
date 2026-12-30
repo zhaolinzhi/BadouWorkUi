@@ -122,4 +122,60 @@ describe('useAcpInitialMessage', () => {
     expect(resetState).toHaveBeenCalledTimes(1);
     expect(setAiProcessing).toHaveBeenCalledWith(false);
   });
+
+  it('forwards inject_skills stored by the guide page onto the first message', async () => {
+    sessionStorage.setItem(
+      'acp_initial_message_conv-1',
+      JSON.stringify({ input: '/browser-skill open it', files: [], inject_skills: ['browser-skill'] })
+    );
+    sendMessageInvokeMock.mockResolvedValue({ turn_id: 'turn-1', runtime: {}, msg_id: 'msg-1' });
+
+    renderHook(() =>
+      useAcpInitialMessage({
+        conversation_id: 'conv-1',
+        backend: 'codex',
+        workspacePath: '/tmp/workspace',
+        setAiProcessing: vi.fn(),
+        resetState: vi.fn(),
+        markSendStarted: vi.fn(),
+        markSendAccepted: vi.fn(),
+        markSendFailed: vi.fn(),
+        checkAndUpdateTitle: vi.fn(),
+        addOrUpdateMessage: vi.fn(),
+      })
+    );
+
+    await waitFor(() => expect(sendMessageInvokeMock).toHaveBeenCalledTimes(1));
+    expect(sendMessageInvokeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: '/browser-skill open it',
+        conversation_id: 'conv-1',
+        inject_skills: ['browser-skill'],
+      })
+    );
+  });
+
+  it('omits inject_skills when the stored first message has none', async () => {
+    sessionStorage.setItem('acp_initial_message_conv-1', JSON.stringify({ input: 'hello', files: [] }));
+    sendMessageInvokeMock.mockResolvedValue({ turn_id: 'turn-1', runtime: {}, msg_id: 'msg-1' });
+
+    renderHook(() =>
+      useAcpInitialMessage({
+        conversation_id: 'conv-1',
+        backend: 'codex',
+        workspacePath: '/tmp/workspace',
+        setAiProcessing: vi.fn(),
+        resetState: vi.fn(),
+        markSendStarted: vi.fn(),
+        markSendAccepted: vi.fn(),
+        markSendFailed: vi.fn(),
+        checkAndUpdateTitle: vi.fn(),
+        addOrUpdateMessage: vi.fn(),
+      })
+    );
+
+    await waitFor(() => expect(sendMessageInvokeMock).toHaveBeenCalledTimes(1));
+    const params = sendMessageInvokeMock.mock.calls[0][0] as Record<string, unknown>;
+    expect('inject_skills' in params).toBe(false);
+  });
 });

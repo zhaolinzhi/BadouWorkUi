@@ -13,7 +13,14 @@ type AcpSlashCommandLike = AcpAvailableCommand | AcpSlashCommandApiItem;
 type BuildGuidSlashCommandsInput = {
   builtinCommands: readonly SlashCommandItem[];
   agentCommands?: readonly SlashCommandItem[];
+  /** Skills mounted on the conversation that is about to be created. */
   selectedSkills: readonly string[];
+  /**
+   * User-installed skills the conversation will not carry (not selected on the
+   * guide page). Picking one sends it along with the first message so the
+   * backend injects its instructions for that turn.
+   */
+  injectableSkills?: readonly string[];
   descriptionByName: ReadonlyMap<string, string>;
   skillFallbackDescription: string;
 };
@@ -75,16 +82,20 @@ export const buildGuidSlashCommands = ({
   builtinCommands,
   agentCommands,
   selectedSkills,
+  injectableSkills,
   descriptionByName,
   skillFallbackDescription,
 }: BuildGuidSlashCommandsInput): SlashCommandItem[] => {
   const safeAgentCommands = agentCommands ?? [];
-  const skillCommands =
-    safeAgentCommands.length > 0
-      ? []
-      : // The guide page creates the conversation with the selected skills, so
-        // they are mounted on it — there is nothing to pull in per turn here.
-        buildSkillSlashCommands(selectedSkills, undefined, descriptionByName, skillFallbackDescription);
+  // Skills are always listed: an agent's own commands (`/compact`, `/clear`, …)
+  // and the skills are different things, so advertising the former must not
+  // hide the latter.
+  const skillCommands = buildSkillSlashCommands(
+    selectedSkills,
+    injectableSkills,
+    descriptionByName,
+    skillFallbackDescription
+  );
 
   return mergeSlashCommands(builtinCommands, safeAgentCommands, skillCommands);
 };
