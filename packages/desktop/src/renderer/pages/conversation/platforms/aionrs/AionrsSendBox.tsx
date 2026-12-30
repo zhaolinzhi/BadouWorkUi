@@ -295,7 +295,13 @@ const AionrsSendBox: React.FC<{
   });
 
   const executeCommand = useCallback(
-    async ({ input, files }: Pick<ConversationCommandQueueItem, 'input' | 'files'>) => {
+    async (
+      { input, files }: Pick<ConversationCommandQueueItem, 'input' | 'files'>,
+      // The guide page resolved `inject_skills` while sending its first message
+      // (its skill catalog is already loaded there). Forwarding it here avoids
+      // racing the send box's own catalog fetch on a cold start.
+      injectSkillsOverride?: string[]
+    ) => {
       if (teamPermission) await teamPermission.warmupSession();
       if (!current_model?.use_model) {
         Message.warning(t('conversation.chat.noModelSelected'));
@@ -321,7 +327,10 @@ const AionrsSendBox: React.FC<{
         const selectedMcpServerIds = deriveSelectedMcpServerIds(input, knownKbIds);
         // A skill the conversation does not carry (imported after it was
         // created) travels with the turn so the backend can inject it.
-        const injectSkills = extractInvocableSkillNames(input, injectableSkillNames);
+        const injectSkills =
+          injectSkillsOverride && injectSkillsOverride.length > 0
+            ? injectSkillsOverride
+            : extractInvocableSkillNames(input, injectableSkillNames);
         const res = await ipcBridge.conversation.sendMessage.invoke({
           input,
           conversation_id,
@@ -411,14 +420,17 @@ const AionrsSendBox: React.FC<{
       sessionStorage.removeItem(storageKey);
 
       try {
-        const { input, files: initialFiles } = JSON.parse(storedMessage);
+        const { input, files: initialFiles, inject_skills: initialInjectSkills } = JSON.parse(storedMessage);
         // Guid-page initial files are source-tagged ChatFileRefs (`local` for
         // backend-machine picks, `upload` for device uploads). Legacy string[]
         // entries (a stale pre-upgrade session) coerce to upload refs.
         const initialRefs: ChatFileRef[] = Array.isArray(initialFiles)
           ? initialFiles.map((f: unknown) => (typeof f === 'string' ? uploadFileRef(f) : f)).filter(isChatFileRef)
           : [];
-        await executeCommand({ input, files: initialRefs });
+        const injectSkills = Array.isArray(initialInjectSkills)
+          ? initialInjectSkills.filter((name: unknown): name is string => typeof name === 'string' && name.length > 0)
+          : undefined;
+        await executeCommand({ input, files: initialRefs }, injectSkills);
       } catch (error) {
         console.error('[AionrsSendBox] Failed to send initial message:', error);
         sessionStorage.removeItem(processedKey);

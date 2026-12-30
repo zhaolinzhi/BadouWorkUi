@@ -5,6 +5,7 @@
  */
 
 import { ipcBridge } from '@/common';
+import { extractInvocableSkillNames } from '@/common/chat/slash/invocableSkills';
 import { uuid } from '@/common/utils/utils';
 import { type ChatFileRef, chatFileRefPath } from '@/common/types/chatFile';
 import { resolveAskUserServerToAttach } from '@/common/chat/askUserTool';
@@ -52,6 +53,12 @@ export type GuidSendDeps = {
 
   guidDisabledBuiltinSkills: string[] | undefined;
   guidEnabledSkills: string[] | undefined;
+  /**
+   * User-installed skills this conversation does not carry. A `/name` token in
+   * the first message that names one of them is forwarded as `inject_skills`
+   * so the backend injects its instructions into that turn.
+   */
+  injectableSkillNames?: readonly string[];
   assistantDefaultSkillIds?: string[];
   assistantDefaultDisabledBuiltinSkillIds?: string[];
   availableMcpServers: IMcpServer[];
@@ -108,6 +115,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     current_model,
     guidDisabledBuiltinSkills,
     guidEnabledSkills,
+    injectableSkillNames,
     assistantDefaultSkillIds,
     assistantDefaultDisabledBuiltinSkillIds,
     availableMcpServers,
@@ -169,6 +177,11 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     // sends only attachments (no text), prepend file refs so the model
     // sees what is being attached.
     const baseText = input.trim() ? input : getCleanFileNames(files.map(chatFileRefPath)).join(' ');
+    // A `/skill-name` token naming a skill this conversation does not carry
+    // travels with the first message so the backend injects its instructions
+    // into that turn. Only names of user-installed skills are matched, so an
+    // agent command (`/compact`) or a path fragment never reads as a skill.
+    const injectSkills = extractInvocableSkillNames(baseText, injectableSkillNames ?? []);
 
     const isCustomWorkspace = !!dir;
     const finalWorkspace = dir || '';
@@ -381,6 +394,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
         const initialMessage = {
           input: finalInput,
           files: files.length > 0 ? files : undefined,
+          ...(injectSkills.length > 0 ? { inject_skills: injectSkills } : {}),
         };
         sessionStorage.setItem(`aionrs_initial_message_${conversation.id}`, JSON.stringify(initialMessage));
 
@@ -434,6 +448,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
       const initialMessage = {
         input: finalInput,
         files: files.length > 0 ? files : undefined,
+        ...(injectSkills.length > 0 ? { inject_skills: injectSkills } : {}),
       };
       sessionStorage.setItem(`acp_initial_message_${conversation.id}`, JSON.stringify(initialMessage));
 
@@ -455,6 +470,7 @@ export const useGuidSend = (deps: GuidSendDeps): GuidSendResult => {
     current_model,
     guidDisabledBuiltinSkills,
     guidEnabledSkills,
+    injectableSkillNames,
     assistantDefaultSkillIds,
     assistantDefaultDisabledBuiltinSkillIds,
     availableMcpServers,

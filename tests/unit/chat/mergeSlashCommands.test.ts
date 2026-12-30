@@ -82,7 +82,7 @@ describe('mergeSlashCommands', () => {
 });
 
 describe('buildGuidSlashCommands', () => {
-  it('uses agent metadata commands before selected skill fallbacks', () => {
+  it('lists agent commands and selected skills side by side', () => {
     const commands = buildGuidSlashCommands({
       builtinCommands: [builtin('open')],
       agentCommands: [acp('review'), acp('cron')],
@@ -94,11 +94,32 @@ describe('buildGuidSlashCommands', () => {
       skillFallbackDescription: 'Skill',
     });
 
+    // Agent commands and skills cover different things: advertising the former
+    // must not hide the latter. `cron` collides and the agent command wins.
     expect(commands.map((command) => `${command.source}:${command.name}`)).toEqual([
       'builtin:open',
       'acp:review',
       'acp:cron',
+      'skill:officecli',
     ]);
+  });
+
+  it('lists user-installed skills that the new conversation will not carry', () => {
+    const commands = buildGuidSlashCommands({
+      builtinCommands: [builtin('open')],
+      agentCommands: [acp('compact')],
+      selectedSkills: [],
+      injectableSkills: ['browser-skill'],
+      descriptionByName: new Map([['browser-skill', 'Automate Chromium']]),
+      skillFallbackDescription: 'Skill',
+    });
+
+    expect(commands.map((command) => `${command.source}:${command.name}`)).toEqual([
+      'builtin:open',
+      'acp:compact',
+      'skill:browser-skill',
+    ]);
+    expect(commands[2]).toMatchObject({ description: 'Automate Chromium', selectionBehavior: 'insert' });
   });
 
   it('falls back to selected skills when agent metadata has no commands', () => {
