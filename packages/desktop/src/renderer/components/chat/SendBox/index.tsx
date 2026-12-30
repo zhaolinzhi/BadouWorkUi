@@ -36,6 +36,7 @@ import { ArrowUp, CloseSmall, Plus, Quote } from '@icon-park/react';
 import { chatFileRefKey } from '@/common/types/chatFile';
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import { buildSkillSlashCommands, mergeSlashCommands } from '@/common/chat/slash/mergeSlashCommands';
+import { useSkillCatalog } from '@/renderer/hooks/chat/useSkillCatalog';
 import React, {
   useCallback,
   useDeferredValue,
@@ -47,7 +48,6 @@ import React, {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import useSWR from 'swr';
 import { useCompositionInput } from '@renderer/hooks/chat/useCompositionInput';
 import { useConversationExport } from '@renderer/hooks/file/useConversationExport';
 import { useDragUpload } from '@renderer/hooks/file/useDragUpload';
@@ -557,21 +557,21 @@ const SendBoxInner = (
     return commands;
   }, [conversationContext?.conversation_id, enableBtw, onSlashBuiltinCommand, t]);
 
-  // Skills loaded into this conversation are also invokable via slash. We reuse
-  // the global skills index (shared SWR key `skills-index`) purely to attach a
-  // human-readable description; the loadedSkills snapshot decides which appear.
+  // Skills are invokable via slash. The global skills index (shared SWR key
+  // `skills-index`) provides the descriptions and the skills the user
+  // installed themselves; the conversation's mounted snapshot decides what is
+  // already available to the agent.
   const loadedSkills = conversationContext?.loadedSkills;
-  const { data: skillIndex } = useSWR(loadedSkills && loadedSkills.length > 0 ? 'skills-index' : null, () =>
-    ipcBridge.fs.listAvailableSkills.invoke()
-  );
+  const { skillIndex, injectableSkillNames, mutateSkillsIndex } = useSkillCatalog(loadedSkills);
   const skillSlashCommands = useMemo<SlashCommandItem[]>(() => {
     const descriptionByName = new Map((skillIndex ?? []).map((s) => [s.name, s.description]));
     return buildSkillSlashCommands(
       loadedSkills,
+      injectableSkillNames,
       descriptionByName,
       t('conversation.skills.slashHint', { defaultValue: 'Skill' })
     );
-  }, [loadedSkills, skillIndex, t]);
+  }, [loadedSkills, injectableSkillNames, skillIndex, t]);
 
   // Priority on name collisions: builtin > ACP agent commands > session skills.
   const mergedSlashCommands = useMemo(
@@ -607,6 +607,15 @@ const SendBoxInner = (
       setInput(`/${name} `);
     },
   });
+
+  // A skill can be imported from outside this app (the `aioncore config
+  // skills import` CLI, another window). The shared index is cached and the
+  // app does not refetch on focus, so refresh it when the `/` menu opens —
+  // that is the moment the user looks for the skill.
+  useEffect(() => {
+    if (!slashController.isOpen) return;
+    void mutateSkillsIndex();
+  }, [mutateSkillsIndex, slashController.isOpen]);
 
   const slashMenuItems = useMemo<SlashCommandMenuItem[]>(
     () =>

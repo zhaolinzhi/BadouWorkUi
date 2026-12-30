@@ -28,6 +28,8 @@ import { useAcpModelInfo } from '@/renderer/hooks/agent/useAcpModelInfo';
 import { useAutoTitle } from '@/renderer/hooks/chat/useAutoTitle';
 import { getSendBoxDraftHook, type FileOrFolderItem } from '@/renderer/hooks/chat/useSendBoxDraft';
 import { createSetUploadFile, useSendBoxFiles } from '@/renderer/hooks/chat/useSendBoxFiles';
+import { useSkillCatalog } from '@/renderer/hooks/chat/useSkillCatalog';
+import { extractInvocableSkillNames } from '@/common/chat/slash/invocableSkills';
 import { useConversationContextSafe } from '@/renderer/hooks/context/ConversationContext';
 import { useContextUsage } from '@/renderer/hooks/context/ContextUsageContext';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
@@ -163,6 +165,7 @@ const AcpSendBox: React.FC<{
     [personalItems, sharedItems]
   );
   const loadedSkills = conversationContext?.loadedSkills ?? [];
+  const { injectableSkillNames } = useSkillCatalog(loadedSkills);
   const loadedMcpStatuses =
     conversationContext?.loadedMcpStatuses ??
     (conversationContext?.loadedMcpServers ?? []).map<IConversationMcpStatus>((name) => ({
@@ -328,11 +331,15 @@ const AcpSendBox: React.FC<{
         markSendStarted();
         setAiProcessing(true);
         const selectedMcpServerIds = deriveSelectedMcpServerIds(input, knownKbIds);
+        // A skill the conversation does not carry (imported after it was
+        // created) travels with the turn so the backend can inject it.
+        const injectSkills = extractInvocableSkillNames(input, injectableSkillNames);
         const result = await ipcBridge.acpConversation.sendMessage.invoke({
           input,
           conversation_id,
           files,
           ...(selectedMcpServerIds ? { selected_mcp_server_ids: selectedMcpServerIds } : {}),
+          ...(injectSkills.length > 0 ? { inject_skills: injectSkills } : {}),
         });
         markSendAccepted(result.turn_id, result.runtime, result.msg_id);
         emitter.emit('chat.history.refresh');
@@ -420,6 +427,7 @@ Please check your local CLI tool authentication status`,
       backend,
       checkAndUpdateTitle,
       conversation_id,
+      injectableSkillNames,
       markSendAccepted,
       markSendFailed,
       markSendStarted,
