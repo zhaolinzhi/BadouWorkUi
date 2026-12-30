@@ -19,6 +19,8 @@ export type ISubagentItem = {
   task: string;
   status: SubagentStatus;
   error?: string;
+  /** The subagent's final output (present once it completed). */
+  result?: string;
   created_at: number;
   updated_at: number;
 };
@@ -29,6 +31,8 @@ export type ISubagentListResponse = {
   /** Whether the conversation's agent currently has the `subagent_*` tools. */
   enabled: boolean;
   subagents: ISubagentItem[];
+  /** Guidance for the agent, e.g. to consolidate results and finish. */
+  note?: string;
 };
 
 /** Response of the subagent enable/disable endpoints. */
